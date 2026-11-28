@@ -20,7 +20,7 @@ supported.
 The libraries build against *installed* copies of these, so this package can
 be released and packaged separately from protobuf-c itself.
 
-It builds up to seven libraries, each with its own pkg-config file and headers, so
+It builds up to eight libraries, each with its own pkg-config file and headers, so
 distributions can split it into separate packages:
 
 | library                     | needs            | provides |
@@ -28,14 +28,15 @@ distributions can split it into separate packages:
 | `protobuf-c-grpc2`          | protobuf-c, nghttp2-v2 | the HTTP/2+gRPC engine, servers and clients, and the plugin interfaces (no event loop or TLS) |
 | `protobuf-c-grpc2-uv`       | libuv            | a libuv I/O system |
 | `protobuf-c-grpc2-poll`     | POSIX            | a small poll(2) event loop and I/O system, for programs without an event loop of their own |
+| `protobuf-c-grpc2-uring`    | Linux 5.6+, liburing | an io_uring event loop and I/O system, for programs without an event loop of their own |
 | `protobuf-c-grpc2-dispatch` | protobuf-c-rpc (with prepare functions) | an I/O system on protobuf-c-rpc's `ProtobufCRPCDispatch`, to share a main-loop with protobuf-c-rpc services |
 | `protobuf-c-grpc2-glib`     | GLib >= 2.36, GIO | an I/O system on a `GMainContext`, to run gRPC from a GLib or GTK main-loop |
 | `protobuf-c-grpc2-openssl`  | OpenSSL          | an OpenSSL secure transport |
 | `protobuf-c-grpc2-gnutls`   | GnuTLS           | a GnuTLS secure transport |
 
-`--without-uv` / `--without-poll` / `--without-dispatch` / `--without-glib` /
+`--without-uv` / `--without-poll` / `--without-uring` / `--without-dispatch` / `--without-glib` /
 `--without-openssl` / `--without-gnutls` (or `-DWITH_UV=OFF` / `-DWITH_POLL=OFF` /
-`-DWITH_DISPATCH=OFF` / `-DWITH_GLIB=OFF` / `-DWITH_OPENSSL=OFF` / `-DWITH_GNUTLS=OFF`) skip an adapter; they are otherwise built when found.
+`-DWITH_URING=OFF` / `-DWITH_DISPATCH=OFF` / `-DWITH_GLIB=OFF` / `-DWITH_OPENSSL=OFF` / `-DWITH_GNUTLS=OFF`) skip an adapter; they are otherwise built when found.
 
 ## Building
 
@@ -56,7 +57,7 @@ working when fields are added), then set what you need and leave the rest
 zero.
 
 The constructors of the adapters (`protobuf_c_grpc2_io_system_new_uv()`,
-`_poll()`, `_glib()`, `_dispatch()` and
+`_poll()`, `_uring()`, `_glib()`, `_dispatch()` and
 `protobuf_c_grpc2_secure_transport_system_new_openssl()` / `_gnutls()`) take
 options structs in the same way (`ProtobufCGrpc2UvOptions`,
 `ProtobufCGrpc2PollOptions`, ... with `PROTOBUF_C_GRPC2_*_OPTIONS_INIT`). Those
@@ -207,6 +208,31 @@ it (failing if anything created on it is still alive). Host names given to
 never block. `poll(2)` is linear in the number of descriptors, which is fine
 for thousands of connections but not for far more.
 
+### On io_uring: the uring adapter
+
+`protobuf-c-grpc2-uring.h` is the same kind of loop as the poll adapter (you
+run it yourself, and a server and a client can share it) on Linux's io_uring,
+through liburing. Accepting, connecting and receiving are ring operations, and
+what an iteration of the loop queues is submitted with a single system call, so
+the cost per connection does not grow with the number of connections the way
+`poll(2)`'s does. It needs Linux 5.6 or later:
+
+    ProtobufCGrpc2UringLoop *loop = protobuf_c_grpc2_uring_loop_new(NULL);
+    if (loop == NULL)
+        ...                 /* no io_uring (too old, or blocked: Docker's
+                               default seccomp profile does): use poll */
+    ProtobufCGrpc2UringOptions uo = PROTOBUF_C_GRPC2_URING_OPTIONS_INIT;
+    uo.loop = loop;
+    o.io = protobuf_c_grpc2_io_system_new_uring(&uo);
+    ...
+    protobuf_c_grpc2_uring_loop_run(loop);
+
+`_run_once()`, `_stop()` and `_close()` are as for the poll adapter, and the I/O
+system has `post`, so it serves thread safe clients and servers. Output is sent
+with `send(2)` straight away, and only what the socket will not take is
+handed to the ring. Host names given to `connect` are resolved with a blocking
+`getaddrinfo()`, as with the poll adapter.
+
 ### With protobuf-c-rpc: the dispatch adapter
 
 A program that already runs `protobuf-c-rpc` services has a
@@ -288,7 +314,7 @@ the caller has already returned.
 `protobuf_c_grpc2_client_new()`, `_get_service()`, `_free()` and
 `_service_set_timeout_ms()` stay on the loop thread; stop the other threads
 before freeing the client. The I/O system must have a `post` function (the uv,
-poll and GLib adapters do; the dispatch adapter cannot, because a
+poll, uring and GLib adapters do; the dispatch adapter cannot, because a
 `ProtobufCRPCDispatch` cannot be woken from another thread), or
 `protobuf_c_grpc2_client_new()` fails. Posted calls do not keep the loop
 running, so keep it alive as you would to wait for a network event. A

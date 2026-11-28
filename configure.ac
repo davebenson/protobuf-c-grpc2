@@ -36,6 +36,13 @@ AC_SEARCH_LIBS([pthread_mutex_init], [pthread])
 AC_ARG_WITH([poll], AS_HELP_STRING([--without-poll], [do not build the poll(2) adapter]))
 AM_CONDITIONAL([WITH_POLL], [test "x$with_poll" != xno])
 
+# The io_uring adapter needs liburing (Linux only).
+AC_ARG_WITH([uring], AS_HELP_STRING([--without-uring], [do not build the io_uring adapter]))
+have_uring=no
+AS_IF([test "x$with_uring" != xno],
+      [PKG_CHECK_MODULES([LIBURING], [liburing], [have_uring=yes], [have_uring=no])])
+AM_CONDITIONAL([WITH_URING], [test "$have_uring" = yes])
+
 # The ProtobufCDispatch adapter needs protobuf-c-rpc with prepare functions.
 AC_ARG_WITH([dispatch], AS_HELP_STRING([--without-dispatch], [do not build the ProtobufCDispatch adapter]))
 have_dispatch=no
@@ -86,6 +93,10 @@ AM_CONDITIONAL([BUILD_POLL_TESTS],
                [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a "x$with_poll" != xno])
 AM_CONDITIONAL([BUILD_POLL_ENDPOINTS_TEST],
                [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a "x$with_poll" != xno -a "$have_openssl" = yes])
+AM_CONDITIONAL([BUILD_URING_TESTS],
+               [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a "$have_uring" = yes])
+AM_CONDITIONAL([BUILD_URING_ENDPOINTS_TEST],
+               [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a "$have_uring" = yes -a "$have_openssl" = yes])
 AM_CONDITIONAL([BUILD_DISPATCH_TESTS],
                [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a "$have_dispatch" = yes])
 AM_CONDITIONAL([BUILD_DISPATCH_ENDPOINTS_TEST],
@@ -109,5 +120,5 @@ AM_CONDITIONAL([BUILD_EXAMPLES],
                [test "x$enable_examples" != xno -a "$have_uv" = yes -a -n "$PROTOC" -a -n "$PROTOC_GEN_C"])
 AM_CONDITIONAL([EXAMPLES_OPENSSL], [test "$have_openssl" = yes])
 
-AC_CONFIG_FILES([Makefile libprotobuf-c-grpc2.pc libprotobuf-c-grpc2-uv.pc libprotobuf-c-grpc2-poll.pc libprotobuf-c-grpc2-dispatch.pc libprotobuf-c-grpc2-glib.pc libprotobuf-c-grpc2-openssl.pc libprotobuf-c-grpc2-gnutls.pc])
+AC_CONFIG_FILES([Makefile libprotobuf-c-grpc2.pc libprotobuf-c-grpc2-uv.pc libprotobuf-c-grpc2-poll.pc libprotobuf-c-grpc2-uring.pc libprotobuf-c-grpc2-dispatch.pc libprotobuf-c-grpc2-glib.pc libprotobuf-c-grpc2-openssl.pc libprotobuf-c-grpc2-gnutls.pc])
 AC_OUTPUT
