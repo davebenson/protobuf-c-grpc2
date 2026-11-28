@@ -258,8 +258,7 @@ typedef void (*ProtobufCGrpc2CheckPasswordDone)(void *done_data, bool matches);
  * like the others of this file: embed the struct as the first member of your
  * own (to keep a thread pool, a cost setting... in it) and fill in the
  * function pointers. A checker that needs no state can be one static object
- * with `destroy` and `ref` NULL, which the library then neither frees nor
- * counts.
+ * with a NULL `destroy`.
  */
 typedef struct ProtobufCGrpc2PasswordChecker ProtobufCGrpc2PasswordChecker;
 struct ProtobufCGrpc2PasswordChecker {
@@ -279,13 +278,10 @@ struct ProtobufCGrpc2PasswordChecker {
 	void (*check)(ProtobufCGrpc2PasswordChecker *self,
 		      const char *password, const char *hashed_password,
 		      ProtobufCGrpc2CheckPasswordDone done, void *done_data);
-	/** Optional. Release one reference, freeing the object with the last;
-	 *  see ProtobufCGrpc2CallCredentials::destroy. Not called until every
-	 *  check that is still outstanding has answered. */
+	/** Optional. Frees the checker. Called once, when the authenticator
+	 *  it was given to is destroyed, and not until every check that is
+	 *  still outstanding has answered. */
 	void (*destroy)(ProtobufCGrpc2PasswordChecker *self);
-	/** Optional. Take one reference; floating, as for
-	 *  ProtobufCGrpc2IoSystem::ref. */
-	void (*ref)(ProtobufCGrpc2PasswordChecker *self);
 };
 
 /**
@@ -320,9 +316,8 @@ typedef struct ProtobufCGrpc2BasicAuthOptions {
 	const ProtobufCGrpc2BasicAuthUser *users;
 	size_t n_users;
 	/** Required: the password checker. The authenticator takes
-	 *  ownership as the other plugins do (`ref`, then `destroy` when the
-	 *  authenticator is destroyed; neither if it has none). Not touched
-	 *  if the constructor fails. */
+	 *  ownership of it (it calls `destroy` when it is destroyed itself),
+	 *  unless the constructor fails, which leaves the checker alone. */
 	ProtobufCGrpc2PasswordChecker *password_checker;
 	/** Optional: a hash, in the format the checker takes, that is
 	 *  checked (and its result ignored) when the user name is unknown.

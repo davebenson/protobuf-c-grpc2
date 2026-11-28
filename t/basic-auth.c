@@ -64,15 +64,6 @@ release_held(void)
 	d(held_data, held_matches);
 }
 
-static int checker_refs_taken;
-
-static void
-checker_ref(ProtobufCGrpc2PasswordChecker *self)
-{
-	(void) self;
-	checker_refs_taken++;
-}
-
 static void
 checker_destroy(ProtobufCGrpc2PasswordChecker *self)
 {
@@ -81,7 +72,7 @@ checker_destroy(ProtobufCGrpc2PasswordChecker *self)
 }
 
 static ProtobufCGrpc2PasswordChecker the_checker = {
-	"test", checker_check, checker_destroy, checker_ref
+	"test", checker_check, checker_destroy
 };
 
 /* ---- authorizers ---- */
@@ -206,13 +197,11 @@ main(void)
 	o.users = NULL;
 	assert(protobuf_c_grpc2_server_auth_new_basic(&o) == NULL);
 	assert(checker_freed == 0 && authorizers_freed == 0);	/* not ours yet */
-	assert(checker_refs_taken == 0);
 
 	o.users = users;
 	o.n_users = 4;
 	auth = protobuf_c_grpc2_server_auth_new_basic(&o);
 	assert(auth != NULL);
-	assert(checker_refs_taken == 1);	/* taken over by the authenticator */
 	auth->ref(auth);			/* claim the floating reference */
 
 	/* the fast path: the verdict is in before check returns */

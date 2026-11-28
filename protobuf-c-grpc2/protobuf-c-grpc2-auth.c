@@ -536,8 +536,6 @@ protobuf_c_grpc2_server_auth_new_basic(const ProtobufCGrpc2BasicAuthOptions *opt
 			goto fail;
 	}
 	a->checker = o.password_checker;
-	if (a->checker->ref != NULL)		/* else ownership is transferred */
-		a->checker->ref(a->checker);
 	a->base.check = basic_check;
 	a->base.destroy = basic_auth_destroy;
 	a->base.ref = basic_auth_ref;
@@ -569,7 +567,7 @@ plain_check(ProtobufCGrpc2PasswordChecker *self, const char *password,
 	done(done_data, diff == 0);
 }
 
-static ProtobufCGrpc2PasswordChecker plain_checker = { "plain", plain_check, NULL, NULL };
+static ProtobufCGrpc2PasswordChecker plain_checker = { "plain", plain_check, NULL };
 
 ProtobufCGrpc2PasswordChecker *
 protobuf_c_grpc2_password_checker_plain(void)
