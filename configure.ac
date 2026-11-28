@@ -43,6 +43,28 @@ AS_IF([test "x$with_uring" != xno],
       [PKG_CHECK_MODULES([LIBURING], [liburing], [have_uring=yes], [have_uring=no])])
 AM_CONDITIONAL([WITH_URING], [test "$have_uring" = yes])
 
+# The password checkers need crypt_r(3) or libsodium.
+AC_ARG_WITH([password], AS_HELP_STRING([--without-password], [do not build the password checkers]))
+have_crypt=no
+have_sodium=no
+PASSWORD_CPPFLAGS=
+PASSWORD_LIBS=
+AS_IF([test "x$with_password" != xno],
+      [AC_CHECK_HEADER([crypt.h],
+         [save_LIBS=$LIBS
+          AC_SEARCH_LIBS([crypt_r], [crypt], [have_crypt=yes], [])
+          AS_IF([test "$have_crypt" = yes],
+                [PASSWORD_LIBS="$LIBS"
+                 PASSWORD_CPPFLAGS="$PASSWORD_CPPFLAGS -DHAVE_CRYPT=1"])
+          LIBS=$save_LIBS])
+       PKG_CHECK_MODULES([LIBSODIUM], [libsodium], [have_sodium=yes], [have_sodium=no])
+       AS_IF([test "$have_sodium" = yes],
+             [PASSWORD_CPPFLAGS="$PASSWORD_CPPFLAGS -DHAVE_SODIUM=1 $LIBSODIUM_CFLAGS"
+              PASSWORD_LIBS="$PASSWORD_LIBS $LIBSODIUM_LIBS"])])
+AC_SUBST([PASSWORD_CPPFLAGS])
+AC_SUBST([PASSWORD_LIBS])
+AM_CONDITIONAL([WITH_PASSWORD], [test "$have_crypt" = yes -o "$have_sodium" = yes])
+
 # The ProtobufCDispatch adapter needs protobuf-c-rpc with prepare functions.
 AC_ARG_WITH([dispatch], AS_HELP_STRING([--without-dispatch], [do not build the ProtobufCDispatch adapter]))
 have_dispatch=no
@@ -93,6 +115,8 @@ AM_CONDITIONAL([BUILD_POLL_TESTS],
                [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a "x$with_poll" != xno])
 AM_CONDITIONAL([BUILD_POLL_ENDPOINTS_TEST],
                [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a "x$with_poll" != xno -a "$have_openssl" = yes])
+AM_CONDITIONAL([BUILD_PASSWORD_TESTS],
+               [test \( "$have_crypt" = yes -o "$have_sodium" = yes \) -a "x$with_poll" != xno])
 AM_CONDITIONAL([BUILD_URING_TESTS],
                [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a "$have_uring" = yes])
 AM_CONDITIONAL([BUILD_URING_ENDPOINTS_TEST],
@@ -120,5 +144,5 @@ AM_CONDITIONAL([BUILD_EXAMPLES],
                [test "x$enable_examples" != xno -a "$have_uv" = yes -a -n "$PROTOC" -a -n "$PROTOC_GEN_C"])
 AM_CONDITIONAL([EXAMPLES_OPENSSL], [test "$have_openssl" = yes])
 
-AC_CONFIG_FILES([Makefile libprotobuf-c-grpc2.pc libprotobuf-c-grpc2-uv.pc libprotobuf-c-grpc2-poll.pc libprotobuf-c-grpc2-uring.pc libprotobuf-c-grpc2-dispatch.pc libprotobuf-c-grpc2-glib.pc libprotobuf-c-grpc2-openssl.pc libprotobuf-c-grpc2-gnutls.pc])
+AC_CONFIG_FILES([Makefile libprotobuf-c-grpc2.pc libprotobuf-c-grpc2-uv.pc libprotobuf-c-grpc2-poll.pc libprotobuf-c-grpc2-uring.pc libprotobuf-c-grpc2-password.pc libprotobuf-c-grpc2-dispatch.pc libprotobuf-c-grpc2-glib.pc libprotobuf-c-grpc2-openssl.pc libprotobuf-c-grpc2-gnutls.pc])
 AC_OUTPUT

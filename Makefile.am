@@ -15,12 +15,12 @@ grpc2includedir = $(includedir)/protobuf-c-grpc2
 
 EXTRA_DIST = CMakeLists.txt \
 	libprotobuf-c-grpc2.pc.in libprotobuf-c-grpc2-uv.pc.in \
-	libprotobuf-c-grpc2-openssl.pc.in libprotobuf-c-grpc2-poll.pc.in libprotobuf-c-grpc2-uring.pc.in \
+	libprotobuf-c-grpc2-openssl.pc.in libprotobuf-c-grpc2-poll.pc.in libprotobuf-c-grpc2-uring.pc.in libprotobuf-c-grpc2-password.pc.in \
 	libprotobuf-c-grpc2-dispatch.pc.in libprotobuf-c-grpc2-gnutls.pc.in \
 	libprotobuf-c-grpc2-glib.pc.in \
 	protobuf-c-grpc2/protobuf-c-grpc2-internal.h \
 	t/loopback.proto t/loopback.c t/endpoints.c t/client.c t/protocol.c \
-	t/bulk.c t/poll.c t/dispatch.c t/loop-backend.h t/loop-backend-uv.c t/loop-backend-poll.c t/uring.c t/loop-backend-uring.c \
+	t/bulk.c t/poll.c t/dispatch.c t/loop-backend.h t/loop-backend-uv.c t/loop-backend-poll.c t/uring.c t/loop-backend-uring.c t/password.c \
 	t/loop-backend-dispatch.c t/loop-backend-dispatch-embed.c \
 	t/threads.c t/threads-server.c t/auth.c t/stats.c t/basic-auth.c t/mtls.c t/glib.c t/glib-iterate.h t/loop-backend-glib.c \
 	t/free-port.h t/tls-backend.h t/tls-backend-openssl.c t/tls-backend-gnutls.c t/tls-test-certs.h t/tls-interop.c \
@@ -77,6 +77,16 @@ libprotobuf_c_grpc2_dispatch_la_LDFLAGS = -version-info 0:0:0 -no-undefined
 grpc2include_HEADERS += protobuf-c-grpc2/protobuf-c-grpc2-dispatch.h
 pkgconfig_DATA += libprotobuf-c-grpc2-dispatch.pc
 endif
+if WITH_PASSWORD
+lib_LTLIBRARIES += libprotobuf-c-grpc2-password.la
+libprotobuf_c_grpc2_password_la_SOURCES = password/protobuf-c-grpc2-password.c
+libprotobuf_c_grpc2_password_la_CPPFLAGS = $(AM_CPPFLAGS) $(PASSWORD_CPPFLAGS)
+libprotobuf_c_grpc2_password_la_LIBADD = libprotobuf-c-grpc2.la $(PASSWORD_LIBS)
+libprotobuf_c_grpc2_password_la_LDFLAGS = -version-info 0:0:0 -no-undefined
+grpc2include_HEADERS += protobuf-c-grpc2/protobuf-c-grpc2-password.h
+pkgconfig_DATA += libprotobuf-c-grpc2-password.pc
+endif
+
 if WITH_URING
 lib_LTLIBRARIES += libprotobuf-c-grpc2-uring.la
 libprotobuf_c_grpc2_uring_la_SOURCES = uring/protobuf-c-grpc2-uring.c
@@ -579,6 +589,15 @@ stress_stress_glib_CPPFLAGS = $(AM_CPPFLAGS) $(GLIB_CFLAGS) -I$(srcdir)/t -I$(bu
 stress_stress_glib_LDADD = libprotobuf-c-grpc2-glib.la libprotobuf-c-grpc2.la $(GLIB_LIBS)
 endif
 
+
+# ---- password checkers ----
+if BUILD_PASSWORD_TESTS
+check_PROGRAMS += t/test-password
+TESTS += t/test-password
+t_test_password_SOURCES = t/password.c
+t_test_password_CPPFLAGS = $(AM_CPPFLAGS) $(PASSWORD_CPPFLAGS)
+t_test_password_LDADD = libprotobuf-c-grpc2-password.la libprotobuf-c-grpc2-poll.la libprotobuf-c-grpc2.la $(PASSWORD_LIBS)
+endif
 
 # ---- io_uring ----
 if BUILD_URING_TESTS

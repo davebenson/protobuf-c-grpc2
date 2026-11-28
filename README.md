@@ -20,7 +20,7 @@ supported.
 The libraries build against *installed* copies of these, so this package can
 be released and packaged separately from protobuf-c itself.
 
-It builds up to eight libraries, each with its own pkg-config file and headers, so
+It builds up to nine libraries, each with its own pkg-config file and headers, so
 distributions can split it into separate packages:
 
 | library                     | needs            | provides |
@@ -28,15 +28,16 @@ distributions can split it into separate packages:
 | `protobuf-c-grpc2`          | protobuf-c, nghttp2-v2 | the HTTP/2+gRPC engine, servers and clients, and the plugin interfaces (no event loop or TLS) |
 | `protobuf-c-grpc2-uv`       | libuv            | a libuv I/O system |
 | `protobuf-c-grpc2-poll`     | POSIX            | a small poll(2) event loop and I/O system, for programs without an event loop of their own |
+| `protobuf-c-grpc2-password` | crypt_r(3) and/or libsodium | password checkers for basic authentication (bcrypt via crypt, argon2/scrypt via libsodium) |
 | `protobuf-c-grpc2-uring`    | Linux 5.6+, liburing | an io_uring event loop and I/O system, for programs without an event loop of their own |
 | `protobuf-c-grpc2-dispatch` | protobuf-c-rpc (with prepare functions) | an I/O system on protobuf-c-rpc's `ProtobufCRPCDispatch`, to share a main-loop with protobuf-c-rpc services |
 | `protobuf-c-grpc2-glib`     | GLib >= 2.36, GIO | an I/O system on a `GMainContext`, to run gRPC from a GLib or GTK main-loop |
 | `protobuf-c-grpc2-openssl`  | OpenSSL          | an OpenSSL secure transport |
 | `protobuf-c-grpc2-gnutls`   | GnuTLS           | a GnuTLS secure transport |
 
-`--without-uv` / `--without-poll` / `--without-uring` / `--without-dispatch` / `--without-glib` /
+`--without-uv` / `--without-poll` / `--without-uring` / `--without-password` / `--without-dispatch` / `--without-glib` /
 `--without-openssl` / `--without-gnutls` (or `-DWITH_UV=OFF` / `-DWITH_POLL=OFF` /
-`-DWITH_URING=OFF` / `-DWITH_DISPATCH=OFF` / `-DWITH_GLIB=OFF` / `-DWITH_OPENSSL=OFF` / `-DWITH_GNUTLS=OFF`) skip an adapter; they are otherwise built when found.
+`-DWITH_URING=OFF` / `-DWITH_PASSWORD=OFF` / `-DWITH_DISPATCH=OFF` / `-DWITH_GLIB=OFF` / `-DWITH_OPENSSL=OFF` / `-DWITH_GNUTLS=OFF`) skip an adapter; they are otherwise built when found.
 
 ## Building
 
@@ -494,7 +495,26 @@ principal is the user name (or what the authorizer answers with instead).
 Unknown users and wrong passwords get the same `UNAUTHENTICATED` answer; to
 also hide *when* a user is unknown, set `unknown_user_hashed_password` so that
 a decoy check takes the same time. `protobuf_c_grpc2_password_checker_plain()`
-compares plain text, for tests only. The password arrives in the clear: use
+compares plain text, for tests only.
+
+Ready-made checkers for real hashes are in `protobuf-c-grpc2-password.h`
+(library `protobuf-c-grpc2-password`, built when `crypt_r(3)` or libsodium is
+found; `--without-password` / `-DWITH_PASSWORD=OFF` skip it).
+`protobuf_c_grpc2_password_checker_new_crypt()` verifies what the system's
+`crypt_r` knows: bcrypt (`$2b$`), sha512-crypt, yescrypt... (bcrypt is not
+there on macOS), and `_new_sodium()` verifies libsodium's argon2id/argon2i
+(`crypto_pwhash_str()`) and scrypt hashes, everywhere. Both run the check on a
+small pool of worker threads and answer on the loop thread through the I/O
+system's `post`, so they need one with `post`:
+
+    ProtobufCGrpc2ThreadedCheckerOptions co =
+        PROTOBUF_C_GRPC2_THREADED_CHECKER_OPTIONS_INIT;
+    co.io = io;  co.n_threads = 4;          /* default 2 */
+    ba.password_checker = protobuf_c_grpc2_password_checker_new_sodium(&co);
+
+A hash a checker does not recognise never matches. Each constructor returns
+NULL if its library was not available when this one was built. The password
+arrives in the clear: use
 basic authentication only on TLS connections.
 
 ## Building a client
