@@ -63,7 +63,8 @@ typedef struct ProtobufCGrpc2CallInfo {
  * error status (typically UNAUTHENTICATED or UNAVAILABLE) and a `message`,
  * which fails the call. Header names must be lower case, must not start with
  * ':' or "grpc-", and are not to be content-type, te or user-agent; a bad
- * header fails the call with INTERNAL.
+ * header fails the call with INTERNAL. The library copies the headers during
+ * the call to `done`; they need only live that long.
  */
 typedef void (*ProtobufCGrpc2CredentialsDone)(
 	void *done_data, int status, const char *message,
@@ -75,7 +76,8 @@ struct ProtobufCGrpc2CallCredentials {
 	 * Supply the headers for one call that is about to start (at most
 	 * once per call; the call waits for the answer, and its deadline keeps
 	 * running meanwhile). `io` is the client's I/O system, for timers and
-	 * the like.
+	 * the like. `info` is valid only until `get` returns (copy what you
+	 * need to keep).
 	 */
 	void (*get)(ProtobufCGrpc2CallCredentials *self,
 		    ProtobufCGrpc2IoSystem *io,
@@ -123,6 +125,11 @@ struct ProtobufCGrpc2ServerAuth {
 	 * headers that the request had, possibly none. While the answer is
 	 * outstanding the library holds back the request's data, which flow
 	 * control limits to one window, and the call's deadline keeps running.
+	 *
+	 * `info`, `headers` and everything they point to (names, values) are
+	 * valid only until `check` returns, even if the answer comes later:
+	 * copy what you need to keep. (`info->service` and `info->method`
+	 * describe static data and stay valid; `info->peer` does not.)
 	 */
 	void (*check)(ProtobufCGrpc2ServerAuth *self,
 		      const ProtobufCGrpc2CallInfo *info,
@@ -191,7 +198,8 @@ ProtobufCGrpc2CallCredentials *protobuf_c_grpc2_call_credentials_new_basic(
 /**
  * Checks a bearer token. Called with the token from the request (the
  * "authorization" header without its "Bearer " prefix); answer through `done`,
- * now or later.
+ * now or later. `token` and `info` are valid only until this function
+ * returns, even if the answer comes later: copy what you need to keep.
  */
 typedef void (*ProtobufCGrpc2BearerVerifyFn)(
 	void *user_data, const char *token, const ProtobufCGrpc2CallInfo *info,

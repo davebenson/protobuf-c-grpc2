@@ -993,6 +993,16 @@ server_auth_begin(Call *c, ProtobufCGrpc2ServerAuth *auth, int fin)
 	auth->check(auth, &info, headers, n, server_auth_done, c);
 	if (headers != small)
 		free(headers);
+	/* The authenticator may not keep these past its return (documented);
+	 * freeing them now makes a verifier that does fail under ASan. */
+	for (i = 0; i < c->n_auth_headers; i++) {
+		free(c->auth_names[i]);
+		free(c->auth_values[i]);
+	}
+	free(c->auth_names);
+	free(c->auth_values);
+	c->auth_names = c->auth_values = NULL;
+	c->n_auth_headers = 0;
 	if (c->auth_state == AUTH_REPLIED) {	/* the fast path */
 		c->auth_state = AUTH_DONE;
 		server_auth_verdict(c);
