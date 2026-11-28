@@ -362,6 +362,13 @@ the credentials for its headers, normally `authorization: Bearer <token>`:
     bc.token = "s3cret";
     co.credentials = protobuf_c_grpc2_call_credentials_new_bearer(&bc);
 
+For HTTP basic authentication (RFC 7617) use
+`protobuf_c_grpc2_call_credentials_new_basic()` with a
+`ProtobufCGrpc2BasicCredentialsOptions` (`username`, which must not contain a
+colon, and `password`); it sends `authorization: Basic <base64(user:password)>`.
+Since that is the password itself, the TLS rule below applies to it with full
+force. A server checks it with a `ProtobufCGrpc2ServerAuth` of its own.
+
 Your own `ProtobufCGrpc2CallCredentials` implements `get(self, io, info, done,
 done_data)` and answers by calling `done(done_data, status, message, headers,
 n)`: with the headers to send, or with an error status (say `UNAVAILABLE` when

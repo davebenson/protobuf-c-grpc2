@@ -162,6 +162,32 @@ typedef struct ProtobufCGrpc2BearerCredentialsOptions {
 ProtobufCGrpc2CallCredentials *protobuf_c_grpc2_call_credentials_new_bearer(
 	const ProtobufCGrpc2BearerCredentialsOptions *options);
 
+/** Options for protobuf_c_grpc2_call_credentials_new_basic(). */
+typedef struct ProtobufCGrpc2BasicCredentialsOptions {
+	/** sizeof(ProtobufCGrpc2BasicCredentialsOptions). */
+	size_t struct_size;
+	/** Required: the user name, which must not contain ':'; copied. */
+	const char *username;
+	/** Required: the password; copied. */
+	const char *password;
+} ProtobufCGrpc2BasicCredentialsOptions;
+
+#define PROTOBUF_C_GRPC2_BASIC_CREDENTIALS_OPTIONS_INIT \
+	{ sizeof(ProtobufCGrpc2BasicCredentialsOptions) }
+
+/**
+ * Credentials that send "authorization: Basic <base64(user:password)>" (RFC
+ * 7617) with every call. Like all call credentials they are refused without
+ * TLS unless the client allows insecure credentials: basic authentication
+ * sends the password itself. Created floating. Returns NULL on failure (or if
+ * the user name contains ':').
+ *
+ * There is no server counterpart: a server decides with a
+ * ProtobufCGrpc2ServerAuth of its own that watches "authorization".
+ */
+ProtobufCGrpc2CallCredentials *protobuf_c_grpc2_call_credentials_new_basic(
+	const ProtobufCGrpc2BasicCredentialsOptions *options);
+
 /**
  * Checks a bearer token. Called with the token from the request (the
  * "authorization" header without its "Bearer " prefix); answer through `done`,

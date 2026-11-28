@@ -1,6 +1,6 @@
 /*
- * Ready-made authentication plugins: bearer-token credentials for clients and
- * a bearer-token authenticator for servers.
+ * Ready-made authentication plugins: bearer-token and basic-auth credentials
+ * for clients and a bearer-token authenticator for servers.
  */
 #include <strings.h>
 #include <stdlib.h>
@@ -56,34 +56,117 @@ bearer_destroy(ProtobufCGrpc2CallCredentials *self)
 	free(b);
 }
 
-ProtobufCGrpc2CallCredentials *
-protobuf_c_grpc2_call_credentials_new_bearer(
-	const ProtobufCGrpc2BearerCredentialsOptions *options)
+/* Credentials that send `prefix` + `text` as the authorization header. */
+static ProtobufCGrpc2CallCredentials *
+fixed_credentials_new(const char *value)
 {
-	ProtobufCGrpc2BearerCredentialsOptions o;
-	BearerCredentials *b;
-	size_t n;
+	BearerCredentials *b = calloc(1, sizeof(*b));
 
-	if (options == NULL ||
-	    PROTOBUF_C_GRPC2__COPY_OPTIONS(&o, options) != 0 || o.token == NULL)
-		return NULL;
-	b = calloc(1, sizeof(*b));
 	if (b == NULL)
 		return NULL;
-	n = strlen(o.token) + sizeof "Bearer ";
-	b->value = malloc(n);
+	b->value = strdup(value);
 	if (b->value == NULL) {
 		free(b);
 		return NULL;
 	}
-	strcpy(b->value, "Bearer ");
-	strcat(b->value, o.token);
 	b->base.get = bearer_get;
 	b->base.destroy = bearer_destroy;
 	b->base.ref = bearer_ref;
 	b->refs = 1;
 	b->floating = 1;
 	return &b->base;
+}
+
+ProtobufCGrpc2CallCredentials *
+protobuf_c_grpc2_call_credentials_new_bearer(
+	const ProtobufCGrpc2BearerCredentialsOptions *options)
+{
+	ProtobufCGrpc2BearerCredentialsOptions o;
+	ProtobufCGrpc2CallCredentials *c;
+	char *value;
+
+	if (options == NULL ||
+	    PROTOBUF_C_GRPC2__COPY_OPTIONS(&o, options) != 0 || o.token == NULL)
+		return NULL;
+	value = malloc(strlen(o.token) + sizeof "Bearer ");
+	if (value == NULL)
+		return NULL;
+	strcpy(value, "Bearer ");
+	strcat(value, o.token);
+	c = fixed_credentials_new(value);
+	memset(value, 0, strlen(value));	/* a secret */
+	free(value);
+	return c;
+}
+
+/* ---- client: basic authentication (RFC 7617) ---- */
+
+static const char b64_alphabet[] =
+	"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+/* Standard base64 with padding, written to `out` (4 * ceil(n / 3) bytes,
+ * plus a NUL). */
+static void
+base64_encode(const unsigned char *in, size_t n, char *out)
+{
+	while (n >= 3) {
+		out[0] = b64_alphabet[in[0] >> 2];
+		out[1] = b64_alphabet[((in[0] & 3) << 4) | (in[1] >> 4)];
+		out[2] = b64_alphabet[((in[1] & 15) << 2) | (in[2] >> 6)];
+		out[3] = b64_alphabet[in[2] & 63];
+		in += 3; n -= 3; out += 4;
+	}
+	if (n > 0) {
+		out[0] = b64_alphabet[in[0] >> 2];
+		if (n == 1) {
+			out[1] = b64_alphabet[(in[0] & 3) << 4];
+			out[2] = '=';
+		} else {
+			out[1] = b64_alphabet[((in[0] & 3) << 4) | (in[1] >> 4)];
+			out[2] = b64_alphabet[(in[1] & 15) << 2];
+		}
+		out[3] = '=';
+		out += 4;
+	}
+	*out = 0;
+}
+
+ProtobufCGrpc2CallCredentials *
+protobuf_c_grpc2_call_credentials_new_basic(
+	const ProtobufCGrpc2BasicCredentialsOptions *options)
+{
+	ProtobufCGrpc2BasicCredentialsOptions o;
+	ProtobufCGrpc2CallCredentials *c;
+	size_t nu, np, n;
+	unsigned char *pair;
+	char *value;
+
+	if (options == NULL ||
+	    PROTOBUF_C_GRPC2__COPY_OPTIONS(&o, options) != 0 ||
+	    o.username == NULL || o.password == NULL ||
+	    strchr(o.username, ':') != NULL)	/* it would end the user-id */
+		return NULL;
+	nu = strlen(o.username);
+	np = strlen(o.password);
+	n = nu + 1 + np;
+	pair = malloc(n);
+	value = malloc(sizeof "Basic " + (n + 2) / 3 * 4);
+	if (pair == NULL || value == NULL) {
+		free(pair);
+		free(value);
+		return NULL;
+	}
+	memcpy(pair, o.username, nu);
+	pair[nu] = ':';
+	memcpy(pair + nu + 1, o.password, np);
+	strcpy(value, "Basic ");
+	base64_encode(pair, n, value + 6);
+	c = fixed_credentials_new(value);
+	memset(pair, 0, n);			/* secrets */
+	memset(value, 0, strlen(value));
+	free(pair);
+	free(value);
+	return c;
 }
 
 /* ---- server: bearer tokens, decided by a callback ---- */

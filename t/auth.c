@@ -341,6 +341,59 @@ on_reply(const Example__HelloReply *r, void *ud)
 		snprintf(cs->reply, sizeof cs->reply, "%s", r->message);
 }
 
+/* ---- stock basic credentials: the header, with the RFC 7617 example ---- */
+
+static char basic_seen[256];
+
+static void
+basic_done(void *data, int status, const char *message,
+	   const ProtobufCGrpc2Header *headers, size_t n)
+{
+	(void) data; (void) message;
+	assert(status == PROTOBUF_C_GRPC2_OK && n == 1);
+	assert(strcmp(headers[0].name, "authorization") == 0);
+	snprintf(basic_seen, sizeof basic_seen, "%s", headers[0].value);
+}
+
+static void
+basic_expect(const char *user, const char *pass, const char *expected)
+{
+	ProtobufCGrpc2BasicCredentialsOptions o =
+		PROTOBUF_C_GRPC2_BASIC_CREDENTIALS_OPTIONS_INIT;
+	ProtobufCGrpc2CallCredentials *c;
+
+	o.username = user;
+	o.password = pass;
+	c = protobuf_c_grpc2_call_credentials_new_basic(&o);
+	assert(c != NULL);
+	c->get(c, NULL, NULL, basic_done, NULL);
+	assert(strcmp(basic_seen, expected) == 0);
+	c->ref(c);		/* claim the floating reference */
+	c->destroy(c);
+}
+
+static void
+check_basic(void)
+{
+	ProtobufCGrpc2BasicCredentialsOptions o =
+		PROTOBUF_C_GRPC2_BASIC_CREDENTIALS_OPTIONS_INIT;
+
+	basic_expect("Aladdin", "open sesame", "Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ==");
+	/* every padding length */
+	basic_expect("a", "", "Basic YTo=");
+	basic_expect("a", "b", "Basic YTpi");
+	basic_expect("ab", "c", "Basic YWI6Yw==");
+	basic_expect("", "", "Basic Og==");
+	/* colons are fine in the password, not in the user name */
+	basic_expect("u", "p:q", "Basic dTpwOnE=");
+	o.username = "a:b";
+	o.password = "c";
+	assert(protobuf_c_grpc2_call_credentials_new_basic(&o) == NULL);
+	o.username = "a";
+	o.password = NULL;
+	assert(protobuf_c_grpc2_call_credentials_new_basic(&o) == NULL);
+}
+
 int
 main(void)
 {
@@ -368,6 +421,7 @@ main(void)
 
 		assert(protobuf_c_grpc2_server_auth_new_bearer(&none) == NULL);
 		assert(protobuf_c_grpc2_call_credentials_new_bearer(&cnone) == NULL);
+		check_basic();
 	}
 
 	bo.verify = verify;
