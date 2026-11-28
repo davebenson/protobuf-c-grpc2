@@ -6,6 +6,7 @@
  *
  * Everything runs on the loop thread: plain integers, no locks.
  */
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -45,38 +46,67 @@ typedef struct {
 } ServiceEntry;
 
 typedef struct {
-	ServiceEntry *services;
+	ServiceEntry *services;		/* sorted by descriptor address */
 	size_t n_services;
 	size_t last;			/* the entry used last: calls come in runs */
 } MethodTable;
 
+/* The place of `d` in the sorted entries: the first entry that is not
+ * before it (so, where it is, if it is there). Addresses are compared as
+ * integers, as unrelated pointers cannot be compared otherwise. */
+static size_t
+table_lower_bound(const MethodTable *t, const ProtobufCServiceDescriptor *d)
+{
+	size_t lo = 0, hi = t->n_services;
+
+	while (lo < hi) {
+		size_t mid = lo + (hi - lo) / 2;
+
+		if ((uintptr_t) t->services[mid].descriptor < (uintptr_t) d)
+			lo = mid + 1;
+		else
+			hi = mid;
+	}
+	return lo;
+}
+
+/* The entry of a service, found by binary search, and made (one insertion
+ * into the sorted array) if `create` and it is not there. NULL if it is not
+ * there and not made, or out of memory. */
 static ServiceEntry *
 table_find(MethodTable *t, const ProtobufCServiceDescriptor *d, bool create)
 {
 	ServiceEntry *e;
-	size_t i;
+	Counters *methods;
+	size_t pos;
 
 	if (t->last < t->n_services && t->services[t->last].descriptor == d)
 		return &t->services[t->last];
-	for (i = 0; i < t->n_services; i++)
-		if (t->services[i].descriptor == d) {
-			t->last = i;
-			return &t->services[i];
-		}
+	pos = table_lower_bound(t, d);
+	if (pos < t->n_services && t->services[pos].descriptor == d) {
+		t->last = pos;
+		return &t->services[pos];
+	}
 	if (!create)
 		return NULL;
+	methods = calloc(d->n_methods ? d->n_methods : 1, sizeof(Counters));
+	if (methods == NULL)
+		return NULL;
 	e = realloc(t->services, (t->n_services + 1) * sizeof(*e));
-	if (e == NULL)
+	if (e == NULL) {
+		free(methods);
 		return NULL;
+	}
 	t->services = e;
-	e = &t->services[t->n_services];
-	e->descriptor = d;
-	e->n_methods = d->n_methods;
-	e->methods = calloc(d->n_methods ? d->n_methods : 1, sizeof(Counters));
-	if (e->methods == NULL)
-		return NULL;
-	t->last = t->n_services++;
-	return e;
+	/* insertion: move the larger entries up one place. (The counters stay
+	 * where they are, so the cookies of calls in flight stay good.) */
+	memmove(&e[pos + 1], &e[pos], (t->n_services - pos) * sizeof(*e));
+	e[pos].descriptor = d;
+	e[pos].methods = methods;
+	e[pos].n_methods = d->n_methods;
+	t->n_services++;
+	t->last = pos;
+	return &e[pos];
 }
 
 static void
@@ -98,22 +128,43 @@ table_method(MethodTable *t, const ProtobufCServiceDescriptor *d, unsigned index
 	return e != NULL && index < e->n_methods ? &e->methods[index] : NULL;
 }
 
-/* Fill in the methods of a snapshot (all the methods of the services that are
- * known, in the order they became known). 0, or -1 if out of memory. */
+static const char *
+service_name(const ServiceEntry *e)
+{
+	return e->descriptor->name != NULL ? e->descriptor->name : "";
+}
+
+/* Fill in the methods of a snapshot: all the methods of the services that are
+ * known, services in the order of their names (the table's own order is by
+ * address, which differs from run to run). 0, or -1 if out of memory. */
 static int
 table_snapshot(const MethodTable *t, ProtobufCGrpc2Stats *s)
 {
+	const ServiceEntry **order;
 	size_t i, j, n = 0, total = 0;
 
 	for (i = 0; i < t->n_services; i++)
 		total += t->services[i].n_methods;
 	if (total == 0)
 		return 0;
+	order = malloc(t->n_services * sizeof(*order));
 	s->methods = calloc(total, sizeof(*s->methods));
-	if (s->methods == NULL)
+	if (order == NULL || s->methods == NULL) {
+		free(order);
+		free(s->methods);
+		s->methods = NULL;
 		return -1;
-	for (i = 0; i < t->n_services; i++) {
+	}
+	for (i = 0; i < t->n_services; i++) {	/* insertion sort by name */
 		const ServiceEntry *e = &t->services[i];
+
+		for (j = i; j > 0 &&
+		     strcmp(service_name(order[j - 1]), service_name(e)) > 0; j--)
+			order[j] = order[j - 1];
+		order[j] = e;
+	}
+	for (i = 0; i < t->n_services; i++) {
+		const ServiceEntry *e = order[i];
 
 		for (j = 0; j < e->n_methods; j++) {
 			const Counters *c = &e->methods[j];
@@ -133,6 +184,7 @@ table_snapshot(const MethodTable *t, ProtobufCGrpc2Stats *s)
 			n++;
 		}
 	}
+	free(order);
 	s->n_methods = n;
 	return 0;
 }

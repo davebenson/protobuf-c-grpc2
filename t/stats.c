@@ -294,6 +294,33 @@ greeter_collect(Example__Greeter_Service *s, const Example__HelloRequest *first,
 	return &ss->base;
 }
 
+/* ---- more services, to put the client's table through its paces ---- */
+
+#define N_FAKE 8
+static ProtobufCMethodDescriptor fake_methods[N_FAKE][2];
+static ProtobufCServiceDescriptor fake[N_FAKE];
+
+static void
+fake_services_init(void)
+{
+	int i;
+
+	for (i = 0; i < N_FAKE; i++) {
+		static char names[N_FAKE][8];
+
+		snprintf(names[i], sizeof names[i], "s%d", i);
+		fake_methods[i][0].name = "Alpha";
+		fake_methods[i][1].name = "Beta";
+		fake[i].magic = PROTOBUF_C__SERVICE_DESCRIPTOR_MAGIC;
+		fake[i].name = names[i];
+		fake[i].short_name = names[i];
+		fake[i].c_name = names[i];
+		fake[i].package = "";
+		fake[i].n_methods = 2;
+		fake[i].methods = fake_methods[i];
+	}
+}
+
 /* ---- the run ---- */
 
 static void
@@ -301,6 +328,7 @@ check_everything(void *unused)
 {
 	ProtobufCGrpc2Stats *srv, *cli, *dead;
 	ProtobufCGrpc2MethodStats t;
+	int k;
 	(void) unused;
 
 	srv = protobuf_c_grpc2_server_get_stats(server);
@@ -309,7 +337,7 @@ check_everything(void *unused)
 	assert(srv != NULL && cli != NULL && dead != NULL);
 	assert(srv->struct_size == sizeof *srv);
 	assert(srv->is_server && !cli->is_server);
-	assert(srv->n_methods == 3 && cli->n_methods == 3);
+	assert(srv->n_methods == 3 && cli->n_methods == 3 + 2 * N_FAKE);
 
 	/* SayHello: five calls, one of which fails; the server gets every
 	 * request and answers those that did not */
@@ -323,6 +351,16 @@ check_everything(void *unused)
 	expect("client", &cli->methods[2], 0, 1, 0, 1, 3);
 	assert(srv->methods[0].service == &example__greeter__descriptor);
 	assert(strcmp(srv->methods[2].method->name, "Collect") == 0);
+
+	/* the other services, handed out in a scrambled order, are listed in the
+	 * order of their names after "example.Greeter" */
+	for (k = 0; k < N_FAKE; k++) {
+		const ProtobufCGrpc2MethodStats *m = &cli->methods[3 + 2 * k];
+
+		assert(m->service == &fake[k] && strcmp(m->method->name, "Alpha") == 0);
+		assert(strcmp(m[1].method->name, "Beta") == 0);
+		expect("client", m, 0, 0, 0, 0, 0);
+	}
 
 	/* the totals */
 	t = totals(srv);
@@ -482,6 +520,12 @@ main(void)
 	svc = protobuf_c_grpc2_client_get_service(client, &example__greeter__descriptor);
 	assert(svc != NULL);
 
+	fake_services_init();
+	for (k = 0; k < N_FAKE / 2; k++) {
+		static const int first[] = { 4, 0, 6, 2 };
+
+		assert(protobuf_c_grpc2_client_get_service(client, &fake[first[k]]) != NULL);
+	}
 	req.name = "a";
 	for (k = 0; k < 4; k++)
 		example__greeter__say_hello(svc, &req, on_reply, NULL);
@@ -500,6 +544,14 @@ main(void)
 		example__hello_request__input_stream__send(in, &req);
 	}
 	example__hello_request__input_stream__send(in, NULL);
+
+	/* services handed out while calls are in flight: the table is
+	 * reshuffled under their cookies */
+	for (k = 0; k < N_FAKE / 2; k++) {
+		static const int later[] = { 7, 3, 1, 5 };
+
+		assert(protobuf_c_grpc2_client_get_service(client, &fake[later[k]]) != NULL);
+	}
 
 	/* nobody listens on dead_port */
 	dco.host = "127.0.0.1";
