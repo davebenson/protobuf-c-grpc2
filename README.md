@@ -523,6 +523,39 @@ Deadlines are driven by the same timer as the HTTP/2 protocol timers
 (`protobuf_c_grpc2_conn_get_timeout_ns()` / `..._handle_expiry()`); the
 built-in pump does this for you.
 
+## Statistics
+
+Servers and clients count their calls per method:
+
+    static void show(const ProtobufCGrpc2MethodStats *s, void *data)
+    {
+        printf("%s.%s: %llu pending, %llu completed (%llu failed), %llu in, %llu out\n",
+               s->service->name, s->method->name,
+               (unsigned long long) s->pending, (unsigned long long) s->completed,
+               (unsigned long long) s->failed, (unsigned long long) s->inbound,
+               (unsigned long long) s->outbound);
+    }
+    protobuf_c_grpc2_server_foreach_method_stats(server, show, NULL);
+    protobuf_c_grpc2_client_foreach_method_stats(client, show, NULL);
+
+`pending` calls have begun and are not over, `completed` calls are over, and
+`failed` is the part of those that ended with a status other than OK.
+`inbound` and `outbound` count messages, from the point of view of whoever is
+asked: a server's inbound messages are requests and its outbound ones
+responses, a client's the other way round. For a unary method on a server,
+`inbound` is therefore about `completed + pending` and `outbound` about
+`completed - failed`; streaming methods count every message. A server lists
+all the methods of its services; a client those of the services it has handed
+out handles for, adding up all the handles of a service and all its
+connections. A server counts a call from the moment it knows the method (so
+calls an authenticator turns down count as failed) and ignores requests for
+methods it does not have; a client counts a call when it is invoked, including
+one that fails at once. The numbers can be read from any thread while the loop
+runs (each counter on its own, so they are not an exact cross-section); the
+callback is called after the snapshot, so it may call into the library.
+Clients and servers made only with the sans-I/O API's connections
+(`protobuf_c_grpc2_conn_client_new()`) have no statistics to ask for.
+
 ## Without the built-in pump (sans-I/O)
 
 You can also own the sockets yourself:

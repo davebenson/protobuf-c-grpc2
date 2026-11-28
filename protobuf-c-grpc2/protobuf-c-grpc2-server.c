@@ -202,7 +202,7 @@ server_maybe_finish(ProtobufCGrpc2Server *server)
 		server->sts->destroy(server->sts);
 	protobuf_c_grpc2__server_release_auth(server);
 	free(server->listeners);
-	free(server->services);
+	protobuf_c_grpc2__server_free_registry(server);
 	free(server);
 }
 
@@ -278,6 +278,15 @@ server_accepted(void *data, void *stream)
 /* ------------------------------------------------------------------ */
 /* server */
 
+/* The services and their statistics (not the server itself). */
+void
+protobuf_c_grpc2__server_free_registry(ProtobufCGrpc2Server *server)
+{
+	free(server->services);
+	free(server->service_stats);
+	protobuf_c_grpc2__stats_free(server->stats);
+}
+
 ProtobufCGrpc2Server *
 protobuf_c_grpc2_server_new(const ProtobufCGrpc2ServerOptions *options)
 {
@@ -297,9 +306,14 @@ protobuf_c_grpc2_server_new(const ProtobufCGrpc2ServerOptions *options)
 	server = calloc(1, sizeof(*server));
 	if (server == NULL)
 		return NULL;
+	server->stats = protobuf_c_grpc2__stats_new();
+	if (server->stats == NULL) {
+		free(server);
+		return NULL;
+	}
 	for (i = 0; i < o.n_services; i++) {
 		if (protobuf_c_grpc2_server_add_service(server, o.services[i]) != 0) {
-			free(server->services);
+			protobuf_c_grpc2__server_free_registry(server);
 			free(server);
 			return NULL;
 		}
@@ -311,7 +325,7 @@ protobuf_c_grpc2_server_new(const ProtobufCGrpc2ServerOptions *options)
 			for (k = 0; k < server->n_auth_names; k++)
 				free(server->auth_names[k]);
 			free(server->auth_names);
-			free(server->services);
+			protobuf_c_grpc2__server_free_registry(server);
 			free(server);
 			return NULL;
 		}
@@ -328,7 +342,7 @@ protobuf_c_grpc2_server_new(const ProtobufCGrpc2ServerOptions *options)
 		if (server->hook == NULL) {
 			/* io and secure_transport stay with the caller */
 			protobuf_c_grpc2__server_release_auth(server);
-			free(server->services);
+			protobuf_c_grpc2__server_free_registry(server);
 			free(server);
 			return NULL;
 		}
@@ -337,7 +351,7 @@ protobuf_c_grpc2_server_new(const ProtobufCGrpc2ServerOptions *options)
 			if (server->shared == NULL) {
 				o.io->remove_iteration_hook(o.io, server->hook);
 				protobuf_c_grpc2__server_release_auth(server);
-				free(server->services);
+				protobuf_c_grpc2__server_free_registry(server);
 				free(server);
 				return NULL;
 			}

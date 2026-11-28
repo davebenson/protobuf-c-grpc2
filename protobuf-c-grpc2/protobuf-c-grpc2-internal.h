@@ -4,6 +4,7 @@
 
 #include <stdbool.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <string.h>
 
 #include "protobuf-c-grpc2.h"
@@ -66,6 +67,48 @@ ConnPump *protobuf_c_grpc2__pump_new(
 void protobuf_c_grpc2__pump_flush(ConnPump *pump);
 void protobuf_c_grpc2__pump_close(ConnPump *pump);
 
+/* ---- statistics (stats.c) ---- */
+
+/* The counters of one method; see ProtobufCGrpc2MethodStats. `started` less
+ * `completed` is the number of calls pending. */
+typedef struct MethodCounters {
+	_Atomic uint64_t started, completed, failed, inbound, outbound;
+} MethodCounters;
+
+typedef struct ServiceStats {
+	const ProtobufCServiceDescriptor *descriptor;
+	MethodCounters *methods;	/* one per method of the descriptor */
+	size_t n_methods;
+} ServiceStats;
+
+typedef struct StatsTable StatsTable;
+
+StatsTable *protobuf_c_grpc2__stats_new(void);
+void protobuf_c_grpc2__stats_free(StatsTable *table);
+/* The entry of a service descriptor, made if need be; NULL if out of memory.
+ * Entries stay where they are until the table is freed. */
+ServiceStats *protobuf_c_grpc2__stats_service(StatsTable *table,
+					      const ProtobufCServiceDescriptor *d);
+int protobuf_c_grpc2__stats_foreach(StatsTable *table,
+				    ProtobufCGrpc2MethodStatsFn fn, void *data);
+
+static inline void
+protobuf_c_grpc2__stat_inc(_Atomic uint64_t *counter)
+{
+	atomic_fetch_add(counter, 1);
+}
+
+/* A call that failed before it could begin (nothing to count it with). */
+static inline void
+protobuf_c_grpc2__stat_instant_failure(MethodCounters *mc)
+{
+	if (mc != NULL) {
+		protobuf_c_grpc2__stat_inc(&mc->started);
+		protobuf_c_grpc2__stat_inc(&mc->completed);
+		protobuf_c_grpc2__stat_inc(&mc->failed);
+	}
+}
+
 /* ---- servers ---- */
 
 struct Call;	/* one RPC; defined in protobuf-c-grpc2.c */
@@ -82,6 +125,8 @@ typedef struct ServerShared {
 struct ProtobufCGrpc2Server {
 	ProtobufCService **services;
 	size_t n_services;
+	StatsTable *stats;		/* one entry per service ... */
+	ServiceStats **service_stats;	/* ... and its place, parallel to `services` */
 
 	/* Set up by protobuf_c_grpc2_server_new() when it is given an I/O
 	 * system; NULL io means a plain registry for the sans-I/O API. */
@@ -104,6 +149,7 @@ struct ProtobufCGrpc2Server {
 };
 
 /* server.c */
+void protobuf_c_grpc2__server_free_registry(ProtobufCGrpc2Server *server);
 void protobuf_c_grpc2__server_release_auth(ProtobufCGrpc2Server *server);
 void protobuf_c_grpc2__server_shared_unref(ServerShared *shared);
 /* The closure to give a handler instead of the call's own, for a thread_safe
@@ -142,6 +188,9 @@ ProtobufCInputStream *protobuf_c_grpc2__client_invoke_local(
 	ProtobufCService *service, uint64_t timeout_ms,
 	unsigned index_and_flags, const ProtobufCMessage *input,
 	ProtobufCClosure closure, void *closure_data);
+
+/* the client's statistics table */
+StatsTable *protobuf_c_grpc2__client_stats(ProtobufCGrpc2Client *client);
 
 /* protobuf-c-grpc2.c: a client service handle bound to a client */
 ProtobufCService *protobuf_c_grpc2__client_service_new(

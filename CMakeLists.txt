@@ -96,7 +96,8 @@ add_library(protobuf-c-grpc2
   protobuf-c-grpc2/protobuf-c-grpc2-pump.c
   protobuf-c-grpc2/protobuf-c-grpc2-server.c
   protobuf-c-grpc2/protobuf-c-grpc2-client.c
-  protobuf-c-grpc2/protobuf-c-grpc2-auth.c)
+  protobuf-c-grpc2/protobuf-c-grpc2-auth.c
+  protobuf-c-grpc2/protobuf-c-grpc2-stats.c)
 target_include_directories(protobuf-c-grpc2 PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/protobuf-c-grpc2>
@@ -386,6 +387,16 @@ if(BUILD_TESTS)
     target_link_libraries(test-auth-${backend} protobuf-c-grpc2-${lib})
     add_test(NAME auth-${backend} COMMAND test-auth-${backend})
     set_tests_properties(auth-${backend} PROPERTIES TIMEOUT 60)
+
+    add_executable(test-stats-${backend} t/stats.c
+      t/loop-backend-${backend}.c
+      ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.pb-c.c)
+    target_include_directories(test-stats-${backend} PRIVATE
+      ${CMAKE_CURRENT_SOURCE_DIR}/t
+      ${CMAKE_CURRENT_BINARY_DIR}/examples)
+    target_link_libraries(test-stats-${backend} protobuf-c-grpc2-${lib})
+    add_test(NAME stats-${backend} COMMAND test-stats-${backend})
+    set_tests_properties(stats-${backend} PROPERTIES TIMEOUT 60)
 
     add_executable(test-client-${backend} t/client.c
       t/loop-backend-${backend}.c

@@ -193,6 +193,15 @@ on_sum(const Example__HelloReply *r, void *d)
 
 static ProtobufCService *svc;	/* obtained on the loop thread */
 
+/* statistics may be read from any thread, while the loop runs */
+static void
+stats_look(const ProtobufCGrpc2MethodStats *st, void *data)
+{
+	(void) data;
+	assert(st->struct_size >= sizeof *st);
+	assert(st->method != NULL);
+}
+
 static void *
 worker(void *arg)
 {
@@ -209,6 +218,8 @@ worker(void *arg)
 		atomic_fetch_add(&outstanding, 3);
 		snprintf(name, sizeof name, "w%ld-%d", w, i);
 		req.name = name;		/* copied: the stack is reused */
+		assert(protobuf_c_grpc2_client_foreach_method_stats(client, stats_look, NULL) == 0);
+		assert(protobuf_c_grpc2_server_foreach_method_stats(server, stats_look, NULL) == 0);
 		example__greeter__say_hello(svc, &req, on_hello, (void *) 1);
 		req.count = 3;
 		example__greeter__say_hello_many(svc, &req, on_many, NULL);

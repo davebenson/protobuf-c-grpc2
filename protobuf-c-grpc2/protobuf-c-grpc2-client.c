@@ -59,6 +59,7 @@ struct ProtobufCGrpc2Client {
 
 	ProtobufCService **handles;
 	size_t n_handles;
+	StatsTable *stats;
 	bool shutting_down;
 
 	/* thread_safe clients: calls from other threads are posted to the
@@ -70,6 +71,22 @@ struct ProtobufCGrpc2Client {
 	size_t pending_posts;		/* posted, not yet run */
 	bool accepting;			/* 0 once client_free() has begun */
 };
+
+StatsTable *
+protobuf_c_grpc2__client_stats(ProtobufCGrpc2Client *client)
+{
+	return client->stats;
+}
+
+int
+protobuf_c_grpc2_client_foreach_method_stats(const ProtobufCGrpc2Client *client,
+					     ProtobufCGrpc2MethodStatsFn fn,
+					     void *data)
+{
+	if (client == NULL)
+		return -1;
+	return protobuf_c_grpc2__stats_foreach(client->stats, fn, data);
+}
 
 const ProtobufCGrpc2ConnOptions *
 protobuf_c_grpc2__client_options(const ProtobufCGrpc2Client *client)
@@ -117,6 +134,13 @@ protobuf_c_grpc2_client_new(const ProtobufCGrpc2ClientOptions *options)
 		return NULL;
 	}
 	c->thread_safe = o.thread_safe != 0;
+	c->stats = protobuf_c_grpc2__stats_new();
+	if (c->stats == NULL) {
+		if (c->thread_safe)
+			pthread_mutex_destroy(&c->mu);
+		free(c);
+		return NULL;
+	}
 	c->home = pthread_self();
 	c->accepting = true;
 	c->host = dup_or_null(o.host);
@@ -136,6 +160,7 @@ protobuf_c_grpc2_client_new(const ProtobufCGrpc2ClientOptions *options)
 		free(c->server_name);
 		free(c->scheme);
 		free(c->authority);
+		protobuf_c_grpc2__stats_free(c->stats);
 		if (c->thread_safe)
 			pthread_mutex_destroy(&c->mu);
 		free(c);
@@ -226,6 +251,7 @@ client_finalize_if_done(ProtobufCGrpc2Client *c)
 	for (i = 0; i < c->n_handles; i++)
 		protobuf_c_grpc2__client_service_free(c->handles[i]);
 	free(c->handles);
+	protobuf_c_grpc2__stats_free(c->stats);
 	free(c->host);
 	free(c->server_name);
 	free(c->authority);
