@@ -482,6 +482,34 @@ check_everything(void *unused)
 	}
 	assert(dead->connections_opened == 0);
 
+	/* as text: the server (untimed) has no durations, the client has */
+	{
+		char *text = protobuf_c_grpc2_stats_to_string(srv);
+		char *ctext = protobuf_c_grpc2_stats_to_string(cli);
+		char *dtext = protobuf_c_grpc2_stats_to_string(dead);
+
+		assert(text != NULL && ctext != NULL && dtext != NULL);
+		static const char first[] =
+			"server: 7 calls (0 pending, 7 completed, 1 failed), "
+			"9 in, 8 out; 1 connections opened, 0 closed\n";
+
+		assert(strncmp(text, first, sizeof first - 1) == 0);
+		assert(strstr(text, "  example.Greeter/SayHello: 0 pending, 5 completed "
+			      "(1 failed), 5 in, 4 out\n") != NULL);
+		assert(strstr(text, "total") == NULL);
+		assert(strncmp(ctext, "client: 7 calls", 15) == 0);
+		assert(strstr(ctext, "0 connection attempts failed, total ") != NULL);
+		assert(strstr(ctext, "mean") != NULL && strstr(ctext, "max") != NULL);
+		assert(strstr(ctext, "Collect: 0 pending, 1 completed (0 failed), "
+			      "1 in, 3 out, total ") != NULL);
+		assert(strstr(dtext, "client: 2 calls") == dtext);
+		assert(strchr(dtext, '\n') == dtext + strlen(dtext) - 1);	/* one line */
+		free(text);
+		free(ctext);
+		free(dtext);
+		assert(protobuf_c_grpc2_stats_to_string(NULL) == NULL);
+	}
+
 	protobuf_c_grpc2_server_free_stats(server, srv);
 	protobuf_c_grpc2_client_free_stats(client, cli);
 	protobuf_c_grpc2_client_free_stats(dead_client, dead);

@@ -101,6 +101,19 @@ typedef struct ProtobufCGrpc2Stats {
 	ProtobufCGrpc2MethodStats *methods;
 } ProtobufCGrpc2Stats;
 
+/**
+ * The snapshot as text for a log or a console, one line for the totals and
+ * one for every method, each ending in a newline:
+ *
+ *   server: 7 calls (0 pending, 7 completed, 1 failed), 9 in, 8 out; 1 connections opened, 0 closed
+ *     example.Greeter/SayHello: 0 pending, 5 completed (1 failed), 5 in, 4 out, total 1.2 ms, mean 240.0 us, max 600.0 us
+ *
+ * Durations appear only if `has_timings` is set. The format is meant for
+ * people, and may change. Returns a string to give to free(), or NULL if
+ * `stats` is NULL or memory is short.
+ */
+char *protobuf_c_grpc2_stats_to_string(const ProtobufCGrpc2Stats *stats);
+
 /* ------------------------------------------------------------------ */
 /* The plugin interface */
 

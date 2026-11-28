@@ -550,6 +550,10 @@ responses, a client's the other way round. For a unary method on a server,
 has the numbers of connections made and ended and, for a client, connection
 attempts that failed.
 
+`protobuf_c_grpc2_stats_to_string(st)` formats a snapshot for a log (a line of
+totals, then a line per method, with the durations if `has_timings` is set) as
+a string to `free()`.
+
 A server counts a call from the moment it knows the method (so calls an
 authenticator turns down count as failed) and ignores requests for methods it
 does not have; a client counts a call when it is invoked, including one that

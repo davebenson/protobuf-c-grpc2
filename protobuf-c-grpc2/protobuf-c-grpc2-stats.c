@@ -6,7 +6,9 @@
  *
  * Everything runs on the loop thread: plain integers, no locks.
  */
+#include <stdarg.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -747,4 +749,125 @@ protobuf_c_grpc2_server_free_stats(ProtobufCGrpc2Server *server,
 {
 	if (server != NULL && stats != NULL)
 		server->stats->base.free_stats(&server->stats->base, stats);
+}
+
+/* ---- text ---- */
+
+typedef struct {
+	char *p;
+	size_t len, cap;
+	bool failed;
+} Text;
+
+static void
+text_printf(Text *t, const char *fmt, ...)
+{
+	va_list ap;
+	int n;
+
+	if (t->failed)
+		return;
+	for (;;) {
+		va_start(ap, fmt);
+		n = vsnprintf(t->p != NULL ? t->p + t->len : NULL,
+			      t->cap - t->len, fmt, ap);
+		va_end(ap);
+		if (n < 0) {
+			t->failed = true;
+			return;
+		}
+		if (t->p != NULL && (size_t) n < t->cap - t->len) {
+			t->len += (size_t) n;
+			return;
+		}
+		{
+			size_t cap = t->cap ? t->cap * 2 : 256;
+			char *np;
+
+			while (cap - t->len <= (size_t) n)
+				cap *= 2;
+			np = realloc(t->p, cap);
+			if (np == NULL) {
+				t->failed = true;
+				return;
+			}
+			t->p = np;
+			t->cap = cap;
+		}
+	}
+}
+
+/* 123 ns, 1.5 us, 2.0 ms, 3.00 s */
+static void
+format_duration(char out[24], uint64_t ns)
+{
+	if (ns < 1000)
+		snprintf(out, 24, "%llu ns", (unsigned long long) ns);
+	else if (ns < 1000000)
+		snprintf(out, 24, "%.1f us", (double) ns / 1e3);
+	else if (ns < 1000000000)
+		snprintf(out, 24, "%.1f ms", (double) ns / 1e6);
+	else
+		snprintf(out, 24, "%.2f s", (double) ns / 1e9);
+}
+
+static void
+text_timings(Text *t, uint64_t completed, uint64_t total, uint64_t max)
+{
+	char a[24], b[24], c[24];
+
+	format_duration(a, total);
+	format_duration(b, completed > 0 ? total / completed : 0);
+	format_duration(c, max);
+	text_printf(t, ", total %s, mean %s, max %s", a, b, c);
+}
+
+char *
+protobuf_c_grpc2_stats_to_string(const ProtobufCGrpc2Stats *s)
+{
+	Text t = { NULL, 0, 0, false };
+	size_t i;
+
+	if (s == NULL)
+		return NULL;
+	text_printf(&t, "%s: %llu calls (%llu pending, %llu completed, %llu failed), "
+		    "%llu in, %llu out; %llu connections opened, %llu closed",
+		    s->is_server ? "server" : "client",
+		    (unsigned long long) (s->pending + s->completed),
+		    (unsigned long long) s->pending,
+		    (unsigned long long) s->completed,
+		    (unsigned long long) s->failed,
+		    (unsigned long long) s->inbound,
+		    (unsigned long long) s->outbound,
+		    (unsigned long long) s->connections_opened,
+		    (unsigned long long) s->connections_closed);
+	if (!s->is_server)
+		text_printf(&t, ", %llu connection attempts failed",
+			    (unsigned long long) s->connect_failures);
+	if (s->has_timings)
+		text_timings(&t, s->completed, s->total_duration_ns,
+			     s->max_duration_ns);
+	text_printf(&t, "\n");
+	for (i = 0; i < s->n_methods; i++) {
+		const ProtobufCGrpc2MethodStats *m = &s->methods[i];
+
+		text_printf(&t, "  %s/%s: %llu pending, %llu completed (%llu failed), "
+			    "%llu in, %llu out",
+			    m->service->name != NULL ? m->service->name : "?",
+			    m->method->name,
+			    (unsigned long long) m->pending,
+			    (unsigned long long) m->completed,
+			    (unsigned long long) m->failed,
+			    (unsigned long long) m->inbound,
+			    (unsigned long long) m->outbound);
+		if (s->has_timings)
+			text_timings(&t, m->completed, m->total_duration_ns,
+				     m->max_duration_ns);
+		text_printf(&t, "\n");
+	}
+	if (t.failed) {
+		free(t.p);
+		return NULL;
+	}
+	return t.p;
 }
