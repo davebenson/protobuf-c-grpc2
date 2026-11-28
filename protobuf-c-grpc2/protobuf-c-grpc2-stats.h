@@ -1,0 +1,201 @@
+/*
+ * Statistics for protobuf-c-grpc2: what a server or client counts, and the
+ * plugin interface that does the counting.
+ *
+ * A server or client owns a *stats updater*, made by a *factory* named in its
+ * options (`stats_factory`), and tells it what happens: calls beginning, ending
+ * and exchanging messages, connections coming and going. The updater only
+ * counts, so its methods are meant to be very cheap, and they are all called
+ * from the thread that runs the event loop, like every other callback of this
+ * library: updaters need no locking, and neither do the snapshots they hand
+ * out, which are asked for on that thread too (post to it from elsewhere).
+ *
+ * Servers and clients have different kinds of updater (a server counts
+ * accepted connections, a client connection attempts, and so on), so that an
+ * implementation can keep exactly what it needs and nothing else. Both embed
+ * the common ProtobufCGrpc2StatsUpdater as their first member.
+ *
+ * Two factories come with the library: protobuf_c_grpc2_stats_factory_default()
+ * counts calls and messages in total and for every method, and
+ * protobuf_c_grpc2_stats_factory_small() only in total, which costs a few
+ * numbers instead of a table. For anything else (exporting to a metrics
+ * system as the events happen, say), write your own.
+ */
+#ifndef PROTOBUF_C_GRPC2_STATS_H
+#define PROTOBUF_C_GRPC2_STATS_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include <protobuf-c/protobuf-c.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/**
+ * Counters for one method of a service, as seen by one server or client.
+ * "Inbound" and "outbound" are from the point of view of the server or client
+ * that is asked: a server's inbound messages are requests and its outbound
+ * ones responses; a client's are the other way round.
+ */
+typedef struct ProtobufCGrpc2MethodStats {
+	/** sizeof(ProtobufCGrpc2MethodStats) in the library that made it:
+	 *  fields are only ever added at the end, so read a field only if
+	 *  struct_size covers it. */
+	size_t struct_size;
+	const ProtobufCServiceDescriptor *service;
+	const ProtobufCMethodDescriptor *method;
+	/** Calls that have begun and are not over. */
+	uint64_t pending;
+	/** Calls that are over, however they ended. */
+	uint64_t completed;
+	/** Of the `completed`, those that ended with a status other than OK
+	 *  (including calls cancelled, timed out or cut off). */
+	uint64_t failed;
+	/** Messages received (requests on a server, responses on a client). */
+	uint64_t inbound;
+	/** Messages sent (responses on a server, requests on a client). */
+	uint64_t outbound;
+} ProtobufCGrpc2MethodStats;
+
+/**
+ * A snapshot of the statistics of a server or client, from
+ * protobuf_c_grpc2_server_get_stats() or protobuf_c_grpc2_client_get_stats();
+ * give it back with the matching _free_stats() function. For a unary method on
+ * a server, `inbound` is about `completed + pending` and `outbound` about
+ * `completed - failed`; streaming methods count every message.
+ */
+typedef struct ProtobufCGrpc2Stats {
+	/** sizeof(ProtobufCGrpc2Stats) in the library that made it: read a
+	 *  field only if struct_size covers it. */
+	size_t struct_size;
+	bool is_server;
+
+	/* Calls and messages, over all methods; see ProtobufCGrpc2MethodStats. */
+	uint64_t pending, completed, failed, inbound, outbound;
+
+	/**
+	 * Connections, as the I/O system delivers them: for a server those it
+	 * accepted, for a client those it made, and how many of them have
+	 * ended since.
+	 */
+	uint64_t connections_opened, connections_closed;
+	/** Clients: connection attempts that failed (including timeouts).
+	 *  Always 0 for servers. */
+	uint64_t connect_failures;
+
+	/** The methods, if the updater keeps track of them (the "small"
+	 *  factory does not: 0 and NULL then). */
+	size_t n_methods;
+	ProtobufCGrpc2MethodStats *methods;
+} ProtobufCGrpc2Stats;
+
+/* ------------------------------------------------------------------ */
+/* The plugin interface */
+
+typedef struct ProtobufCGrpc2StatsUpdater ProtobufCGrpc2StatsUpdater;
+
+/**
+ * What every updater does. The server or client calls these as calls happen
+ * (all of them required, except `destroy`; they are called on the loop
+ * thread, and must not call back into the server or client).
+ */
+struct ProtobufCGrpc2StatsUpdater {
+	/**
+	 * A call to method number `method_index` of `service` begins: on a
+	 * server, when the method has been found (so calls an authenticator
+	 * turns down count too); on a client, when the call is invoked, even
+	 * if it then fails at once. Returns a cookie that is handed back to the
+	 * other methods for this call: whatever lets them find their counters
+	 * quickly, or NULL if there is no need (the library does not look at
+	 * it). Every call that starts ends, exactly once, with `method_end`.
+	 */
+	void *(*method_start)(ProtobufCGrpc2StatsUpdater *self,
+			      const ProtobufCServiceDescriptor *service,
+			      unsigned method_index);
+	/** The call received a message (a request on a server, a response on
+	 *  a client). */
+	void (*method_input)(ProtobufCGrpc2StatsUpdater *self, void *method);
+	/** The call sent a message. */
+	void (*method_output)(ProtobufCGrpc2StatsUpdater *self, void *method);
+	/** The call is over, with a gRPC status (PROTOBUF_C_GRPC2_OK, ...). */
+	void (*method_end)(ProtobufCGrpc2StatsUpdater *self, void *method,
+			   int status);
+	/**
+	 * A service is registered with the server, or the client hands out a
+	 * handle for it: a chance to set up for its methods before the first
+	 * call, and to list them in a snapshot though no call has come yet.
+	 * Returns 0, or -1 if out of memory (a server then refuses the
+	 * service, a client the handle).
+	 */
+	int (*service_added)(ProtobufCGrpc2StatsUpdater *self,
+			     const ProtobufCServiceDescriptor *service);
+	/** A snapshot of the numbers; NULL if out of memory. It stays valid
+	 *  until it is given to `free_stats`, or until the updater is
+	 *  destroyed. */
+	ProtobufCGrpc2Stats *(*get_stats)(ProtobufCGrpc2StatsUpdater *self);
+	void (*free_stats)(ProtobufCGrpc2StatsUpdater *self,
+			   ProtobufCGrpc2Stats *stats);
+	/** Optional. Frees the updater, when its server or client is freed. */
+	void (*destroy)(ProtobufCGrpc2StatsUpdater *self);
+};
+
+/** The updater of a server. */
+typedef struct ProtobufCGrpc2ServerStatsUpdater ProtobufCGrpc2ServerStatsUpdater;
+struct ProtobufCGrpc2ServerStatsUpdater {
+	ProtobufCGrpc2StatsUpdater base;	/* must be first */
+	/** A connection was accepted. */
+	void (*connection_opened)(ProtobufCGrpc2ServerStatsUpdater *self);
+	/** A connection that was counted by `connection_opened` is over. */
+	void (*connection_closed)(ProtobufCGrpc2ServerStatsUpdater *self);
+};
+
+/** The updater of a client. */
+typedef struct ProtobufCGrpc2ClientStatsUpdater ProtobufCGrpc2ClientStatsUpdater;
+struct ProtobufCGrpc2ClientStatsUpdater {
+	ProtobufCGrpc2StatsUpdater base;	/* must be first */
+	/** A connection to the server was made. */
+	void (*connection_opened)(ProtobufCGrpc2ClientStatsUpdater *self);
+	/** A connection that was counted by `connection_opened` is over. */
+	void (*connection_closed)(ProtobufCGrpc2ClientStatsUpdater *self);
+	/** A connection attempt failed or timed out. */
+	void (*connect_failed)(ProtobufCGrpc2ClientStatsUpdater *self);
+};
+
+/**
+ * Makes the updaters. A server or client asks its factory once, when it is
+ * created, and does not keep it: the factory stays the caller's, to be freed
+ * (if it needs that) once the server or client is created; the updater it
+ * made belongs to the server or client from then on.
+ */
+typedef struct ProtobufCGrpc2StatsUpdaterFactory ProtobufCGrpc2StatsUpdaterFactory;
+struct ProtobufCGrpc2StatsUpdaterFactory {
+	/** Optional: what it counts with, for logs ("default", "small"...). */
+	const char *name;
+	/** A new updater for a client; NULL if out of memory. */
+	ProtobufCGrpc2ClientStatsUpdater *(*new_client)(
+		ProtobufCGrpc2StatsUpdaterFactory *self);
+	/** A new updater for a server; NULL if out of memory. */
+	ProtobufCGrpc2ServerStatsUpdater *(*new_server)(
+		ProtobufCGrpc2StatsUpdaterFactory *self);
+};
+
+/**
+ * The factory a server or client uses when its options have none: totals and
+ * a breakdown for every method. A static object, valid forever.
+ */
+ProtobufCGrpc2StatsUpdaterFactory *protobuf_c_grpc2_stats_factory_default(void);
+
+/**
+ * Totals only, without the per-method breakdown (`n_methods` is 0 in the
+ * snapshots): a handful of counters per server or client. A static object.
+ */
+ProtobufCGrpc2StatsUpdaterFactory *protobuf_c_grpc2_stats_factory_small(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* PROTOBUF_C_GRPC2_STATS_H */

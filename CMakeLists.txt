@@ -115,6 +115,7 @@ install(FILES
   protobuf-c-grpc2/protobuf-c-grpc2.h
   protobuf-c-grpc2/protobuf-c-grpc2-io.h
   protobuf-c-grpc2/protobuf-c-grpc2-auth.h
+  protobuf-c-grpc2/protobuf-c-grpc2-stats.h
   DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/protobuf-c-grpc2)
 grpc2_pc(protobuf-c-grpc2)
 

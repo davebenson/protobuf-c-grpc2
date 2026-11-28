@@ -39,7 +39,6 @@ struct ClientService {
 	ProtobufCGrpc2Client *client;	/* channel mode: the connection comes
 					 * from here (it may change) */
 	ProtobufCGrpc2Conn *conn;	/* direct mode */
-	ServiceStats *stats;		/* channel mode: its methods' counters */
 	ClientService *next;
 };
 
@@ -106,7 +105,8 @@ struct Call {
 	bool stream_gone;		/* nghttp2 stream closed */
 	bool remote_ended;		/* peer finished sending */
 	int done;			/* final status determined */
-	MethodCounters *stats;		/* its method's counters; NULL: not counted */
+	ProtobufCGrpc2StatsUpdater *su;	/* counts the call; NULL: not counted */
+	void *su_cookie;		/* what method_start returned */
 
 	/* server side */
 	char *path;
@@ -338,13 +338,24 @@ nv_lit(const char *name, const char *value)
 /* ------------------------------------------------------------------ */
 /* call lifetime */
 
-/* The call counts towards `mc` (if not NULL) from now on. */
+/* The call is counted by `su` (if not NULL) from now on. */
 static void
-call_count_start(Call *c, MethodCounters *mc)
+call_count_start(Call *c, ProtobufCGrpc2StatsUpdater *su,
+		 const ProtobufCServiceDescriptor *d, unsigned method_index)
 {
-	c->stats = mc;
-	if (mc != NULL)
-		protobuf_c_grpc2__stat_inc(&mc->started);
+	c->su = su;
+	if (su != NULL)
+		c->su_cookie = su->method_start(su, d, method_index);
+}
+
+/* A call that fails before there is a Call to count it with. */
+static void
+count_instant_failure(ProtobufCGrpc2StatsUpdater *su,
+		      const ProtobufCServiceDescriptor *d, unsigned method_index)
+{
+	if (su != NULL)
+		su->method_end(su, su->method_start(su, d, method_index),
+			       PROTOBUF_C_GRPC2_UNAVAILABLE);
 }
 
 /* The call's final status is determined: say so, once. */
@@ -352,11 +363,8 @@ static void
 call_mark_done(Call *c, int status)
 {
 	c->done = 1;
-	if (c->stats != NULL) {
-		protobuf_c_grpc2__stat_inc(&c->stats->completed);
-		if (status != PROTOBUF_C_GRPC2_OK)
-			protobuf_c_grpc2__stat_inc(&c->stats->failed);
-	}
+	if (c->su != NULL)
+		c->su->method_end(c->su, c->su_cookie, status);
 }
 
 static Call *
@@ -461,8 +469,8 @@ call_queue_message(Call *c, const ProtobufCMessage *msg)
 	p[4] = (uint8_t) size;
 	protobuf_c_message_pack(msg, p + FRAME_HEADER_LEN);
 	c->pend_len += FRAME_HEADER_LEN + size;
-	if (c->stats != NULL)
-		protobuf_c_grpc2__stat_inc(&c->stats->outbound);
+	if (c->su != NULL)
+		c->su->method_output(c->su, c->su_cookie);
 	if (c->stream_id >= 0)		/* else not submitted yet: it is sent then */
 		nghttp2_conn_resume_stream(c->conn->ng, c->stream_id);
 	return 0;
@@ -796,8 +804,8 @@ server_on_message(Call *c, const uint8_t *data, size_t len)
 	msg = protobuf_c_message_unpack(c->method->input, NULL, len, data);
 	if (msg == NULL)
 		return PROTOBUF_C_GRPC2_INTERNAL;	/* request parse failure */
-	if (c->stats != NULL)
-		protobuf_c_grpc2__stat_inc(&c->stats->inbound);
+	if (c->su != NULL)
+		c->su->method_input(c->su, c->su_cookie);
 	if (c->stream_flags & PROTOBUF_C_INPUT_STREAMING) {
 		if (c->sink != NULL) {
 			protobuf_c_boolean ok;
@@ -1075,7 +1083,8 @@ server_on_headers_end(Call *c, bool fin)
 			if (d->methods[j].name != NULL &&
 			    strcmp(d->methods[j].name, slash + 1) == 0) {
 				c->service = srv->services[i];
-				call_count_start(c, &srv->service_stats[i]->methods[j]);
+				call_count_start(c, &srv->stats->base, d,
+						 (unsigned) j);
 				c->method = &d->methods[j];
 				c->method_index = (unsigned) j;
 				c->stream_flags = d->methods[j].flags &
@@ -1155,8 +1164,8 @@ client_on_message(Call *c, const uint8_t *data, size_t len)
 	msg = protobuf_c_message_unpack(c->method->output, NULL, len, data);
 	if (msg == NULL)
 		return PROTOBUF_C_GRPC2_INTERNAL;
-	if (c->stats != NULL)
-		protobuf_c_grpc2__stat_inc(&c->stats->inbound);
+	if (c->su != NULL)
+		c->su->method_input(c->su, c->su_cookie);
 	c->delivered = true;
 	if (c->closure != NULL)
 		c->closure(msg, c->closure_data);
@@ -1359,19 +1368,18 @@ protobuf_c_grpc2__client_invoke_local(ProtobufCService *service,
 	char *path;
 	size_t plen;
 	int64_t sid;
-
-	MethodCounters *mc;
+	ProtobufCGrpc2StatsUpdater *su = cs->client
+		? protobuf_c_grpc2__client_stats_updater(cs->client) : NULL;
 
 	assert(index < d->n_methods);
 	m = &d->methods[index];
 	assert(flags == (m->flags & PROTOBUF_C_STREAMING_MASK));
-	mc = cs->stats != NULL ? &cs->stats->methods[index] : NULL;
 
 	if (conn == NULL && cs->client != NULL && m->name != NULL) {
 		/* the client is backing off after a failed connection attempt */
 		const ProtobufCGrpc2ConnOptions *o =
 			protobuf_c_grpc2__client_options(cs->client);
-		protobuf_c_grpc2__stat_instant_failure(mc);
+		count_instant_failure(su, d, index);
 		if (o->on_call_done != NULL)
 			o->on_call_done(m, PROTOBUF_C_GRPC2_UNAVAILABLE,
 					"connection failed; backing off",
@@ -1381,7 +1389,7 @@ protobuf_c_grpc2__client_invoke_local(ProtobufCService *service,
 		return NULL;
 	}
 	if (conn == NULL || conn->ng == NULL || m->name == NULL || d->name == NULL) {
-		protobuf_c_grpc2__stat_instant_failure(mc);
+		count_instant_failure(su, d, index);
 		if (closure != NULL)
 			closure(NULL, closure_data);
 		return NULL;
@@ -1390,7 +1398,7 @@ protobuf_c_grpc2__client_invoke_local(ProtobufCService *service,
 	path = malloc(plen);
 	c = call_new(conn, 0);
 	if (path == NULL || c == NULL) {
-		protobuf_c_grpc2__stat_instant_failure(mc);
+		count_instant_failure(su, d, index);
 		free(path);
 		if (c != NULL)
 			call_unref(c);
@@ -1399,7 +1407,7 @@ protobuf_c_grpc2__client_invoke_local(ProtobufCService *service,
 		return NULL;
 	}
 	snprintf(path, plen, "/%s/%s", d->name, m->name);
-	call_count_start(c, mc);
+	call_count_start(c, su, d, index);
 	c->method = m;
 	c->method_index = index;
 	c->stream_flags = flags;
@@ -1533,12 +1541,6 @@ protobuf_c_grpc2__client_service_new(ProtobufCGrpc2Client *client,
 	cs->base.destroy = client_service_destroy;
 	cs->timeout_ms = timeout_ms;
 	cs->client = client;
-	cs->stats = protobuf_c_grpc2__stats_service(
-		protobuf_c_grpc2__client_stats(client), descriptor);
-	if (cs->stats == NULL) {
-		free(cs);
-		return NULL;
-	}
 	return &cs->base;
 }
 
@@ -2059,7 +2061,6 @@ protobuf_c_grpc2_server_add_service(ProtobufCGrpc2Server *server, ProtobufCServi
 {
 	const char *name = service->descriptor->name;
 	ProtobufCService **n;
-	ServiceStats **ns, *ss;
 	size_t i;
 
 	if (name == NULL)
@@ -2067,16 +2068,13 @@ protobuf_c_grpc2_server_add_service(ProtobufCGrpc2Server *server, ProtobufCServi
 	for (i = 0; i < server->n_services; i++)
 		if (strcmp(server->services[i]->descriptor->name, name) == 0)
 			return -1;
-	ss = protobuf_c_grpc2__stats_service(server->stats, service->descriptor);
-	ns = realloc(server->service_stats,
-		     (server->n_services + 1) * sizeof(*ns));
-	if (ns != NULL)
-		server->service_stats = ns;
 	n = realloc(server->services, (server->n_services + 1) * sizeof(*n));
-	if (ss == NULL || ns == NULL || n == NULL)
+	if (n == NULL)
 		return -1;
 	server->services = n;
-	ns[server->n_services] = ss;
+	if (server->stats->base.service_added(&server->stats->base,
+					      service->descriptor) != 0)
+		return -1;
 	n[server->n_services++] = service;
 	return 0;
 }

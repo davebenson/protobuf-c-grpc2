@@ -59,7 +59,7 @@ struct ProtobufCGrpc2Client {
 
 	ProtobufCService **handles;
 	size_t n_handles;
-	StatsTable *stats;
+	ProtobufCGrpc2ClientStatsUpdater *stats;
 	bool shutting_down;
 
 	/* thread_safe clients: calls from other threads are posted to the
@@ -72,20 +72,26 @@ struct ProtobufCGrpc2Client {
 	bool accepting;			/* 0 once client_free() has begun */
 };
 
-StatsTable *
-protobuf_c_grpc2__client_stats(ProtobufCGrpc2Client *client)
+ProtobufCGrpc2StatsUpdater *
+protobuf_c_grpc2__client_stats_updater(ProtobufCGrpc2Client *client)
 {
-	return client->stats;
+	return &client->stats->base;
 }
 
-int
-protobuf_c_grpc2_client_foreach_method_stats(const ProtobufCGrpc2Client *client,
-					     ProtobufCGrpc2MethodStatsFn fn,
-					     void *data)
+ProtobufCGrpc2Stats *
+protobuf_c_grpc2_client_get_stats(ProtobufCGrpc2Client *client)
 {
 	if (client == NULL)
-		return -1;
-	return protobuf_c_grpc2__stats_foreach(client->stats, fn, data);
+		return NULL;
+	return client->stats->base.get_stats(&client->stats->base);
+}
+
+void
+protobuf_c_grpc2_client_free_stats(ProtobufCGrpc2Client *client,
+				   ProtobufCGrpc2Stats *stats)
+{
+	if (client != NULL && stats != NULL)
+		client->stats->base.free_stats(&client->stats->base, stats);
 }
 
 const ProtobufCGrpc2ConnOptions *
@@ -111,6 +117,7 @@ protobuf_c_grpc2_client_new(const ProtobufCGrpc2ClientOptions *options)
 {
 	ProtobufCGrpc2ClientOptions o;
 	ProtobufCGrpc2Client *c;
+	ProtobufCGrpc2StatsUpdaterFactory *factory;
 	char text[300];
 
 	if (options == NULL ||
@@ -134,7 +141,9 @@ protobuf_c_grpc2_client_new(const ProtobufCGrpc2ClientOptions *options)
 		return NULL;
 	}
 	c->thread_safe = o.thread_safe != 0;
-	c->stats = protobuf_c_grpc2__stats_new();
+	factory = o.stats_factory != NULL ? o.stats_factory
+					  : protobuf_c_grpc2_stats_factory_default();
+	c->stats = factory->new_client(factory);
 	if (c->stats == NULL) {
 		if (c->thread_safe)
 			pthread_mutex_destroy(&c->mu);
@@ -160,7 +169,8 @@ protobuf_c_grpc2_client_new(const ProtobufCGrpc2ClientOptions *options)
 		free(c->server_name);
 		free(c->scheme);
 		free(c->authority);
-		protobuf_c_grpc2__stats_free(c->stats);
+		if (c->stats->base.destroy != NULL)
+			c->stats->base.destroy(&c->stats->base);
 		if (c->thread_safe)
 			pthread_mutex_destroy(&c->mu);
 		free(c);
@@ -251,7 +261,8 @@ client_finalize_if_done(ProtobufCGrpc2Client *c)
 	for (i = 0; i < c->n_handles; i++)
 		protobuf_c_grpc2__client_service_free(c->handles[i]);
 	free(c->handles);
-	protobuf_c_grpc2__stats_free(c->stats);
+	if (c->stats->base.destroy != NULL)
+		c->stats->base.destroy(&c->stats->base);
 	free(c->host);
 	free(c->server_name);
 	free(c->authority);
@@ -296,6 +307,8 @@ client_attempt_failed(ProtobufCGrpc2Client *c)
 {
 	ProtobufCGrpc2Conn *conn = c->conn;
 
+	if (!c->shutting_down)
+		c->stats->connect_failed(c->stats);
 	c->conn = NULL;
 	if (!c->shutting_down)
 		client_enter_backoff(c);
@@ -343,6 +356,7 @@ client_pump_closed(void *arg, bool established)
 {
 	ProtobufCGrpc2Client *c = arg;
 	(void) established;
+	c->stats->connection_closed(c->stats);
 	c->pending_closes--;
 	client_finalize_if_done(c);
 }
@@ -386,6 +400,7 @@ client_connected(void *arg, void *stream, int error)
 	}
 	c->pump = p;
 	c->pending_closes++;
+	c->stats->connection_opened(c->stats);
 	c->state = C_READY;
 }
 
@@ -445,6 +460,10 @@ protobuf_c_grpc2_client_get_service(ProtobufCGrpc2Client *c,
 						   c->options.default_timeout_ms);
 	if (svc == NULL)
 		return NULL;
+	if (c->stats->base.service_added(&c->stats->base, descriptor) != 0) {
+		protobuf_c_grpc2__client_service_free(svc);
+		return NULL;
+	}
 	h = realloc(c->handles, (c->n_handles + 1) * sizeof(*h));
 	if (h == NULL) {
 		protobuf_c_grpc2__client_service_free(svc);

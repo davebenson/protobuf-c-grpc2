@@ -1,143 +1,616 @@
 /*
- * Per-method call statistics, shared by servers and clients.
+ * The stock stats updaters: "default" (totals and every method) and "small"
+ * (totals only), each in a flavour for servers and one for clients. The two
+ * flavours are different structs, so that neither carries what only the
+ * other needs.
  *
- * Counters are only ever added to, by the thread that runs the loop, and are
- * atomic so that any thread may read them. A table keeps one ServiceStats per
- * service descriptor; entries are never moved or freed before the table, so
- * calls keep plain pointers to their method's counters. The table's mutex
- * guards only its list of services (they are added while a server is set up
- * and when a client first hands out a service), never the counters.
+ * Everything runs on the loop thread: plain integers, no locks.
  */
 #include <stdlib.h>
 #include <string.h>
 
 #include "protobuf-c-grpc2-internal.h"
 
-struct StatsTable {
-	pthread_mutex_t lock;
-	ServiceStats **services;
+/* ---- shared pieces ---- */
+
+typedef struct {
+	uint64_t started, completed, failed, inbound, outbound;
+} Counters;
+
+static void
+counters_end(Counters *c, int status)
+{
+	c->completed++;
+	if (status != PROTOBUF_C_GRPC2_OK)
+		c->failed++;
+}
+
+static void
+fill_totals(ProtobufCGrpc2Stats *s, const Counters *c)
+{
+	s->struct_size = sizeof *s;
+	s->completed = c->completed;
+	s->pending = c->started > c->completed ? c->started - c->completed : 0;
+	s->failed = c->failed;
+	s->inbound = c->inbound;
+	s->outbound = c->outbound;
+}
+
+/* The per-method counters of the "default" updaters. A call's cookie is a
+ * pointer to its method's Counters; the arrays do not move once made. */
+typedef struct {
+	const ProtobufCServiceDescriptor *descriptor;
+	Counters *methods;
+	size_t n_methods;
+} ServiceEntry;
+
+typedef struct {
+	ServiceEntry *services;
 	size_t n_services;
-};
+	size_t last;			/* the entry used last: calls come in runs */
+} MethodTable;
 
-StatsTable *
-protobuf_c_grpc2__stats_new(void)
+static ServiceEntry *
+table_find(MethodTable *t, const ProtobufCServiceDescriptor *d, bool create)
 {
-	StatsTable *t = calloc(1, sizeof(*t));
-
-	if (t == NULL)
-		return NULL;
-	if (pthread_mutex_init(&t->lock, NULL) != 0) {
-		free(t);
-		return NULL;
-	}
-	return t;
-}
-
-void
-protobuf_c_grpc2__stats_free(StatsTable *t)
-{
+	ServiceEntry *e;
 	size_t i;
 
-	if (t == NULL)
-		return;
-	for (i = 0; i < t->n_services; i++) {
-		free(t->services[i]->methods);
-		free(t->services[i]);
-	}
-	free(t->services);
-	pthread_mutex_destroy(&t->lock);
-	free(t);
-}
-
-ServiceStats *
-protobuf_c_grpc2__stats_service(StatsTable *t,
-				const ProtobufCServiceDescriptor *d)
-{
-	ServiceStats *s = NULL, **n;
-	size_t i;
-
-	pthread_mutex_lock(&t->lock);
+	if (t->last < t->n_services && t->services[t->last].descriptor == d)
+		return &t->services[t->last];
 	for (i = 0; i < t->n_services; i++)
-		if (t->services[i]->descriptor == d) {
-			s = t->services[i];
-			goto out;
+		if (t->services[i].descriptor == d) {
+			t->last = i;
+			return &t->services[i];
 		}
-	s = calloc(1, sizeof(*s));
-	if (s == NULL)
-		goto out;
-	s->descriptor = d;
-	s->n_methods = d->n_methods;
-	s->methods = calloc(d->n_methods ? d->n_methods : 1, sizeof(*s->methods));
-	n = realloc(t->services, (t->n_services + 1) * sizeof(*n));
-	if (s->methods == NULL || n == NULL) {
-		free(s->methods);
-		free(s);
-		s = NULL;
-		goto out;
-	}
-	t->services = n;
-	n[t->n_services++] = s;
-out:
-	pthread_mutex_unlock(&t->lock);
-	return s;
+	if (!create)
+		return NULL;
+	e = realloc(t->services, (t->n_services + 1) * sizeof(*e));
+	if (e == NULL)
+		return NULL;
+	t->services = e;
+	e = &t->services[t->n_services];
+	e->descriptor = d;
+	e->n_methods = d->n_methods;
+	e->methods = calloc(d->n_methods ? d->n_methods : 1, sizeof(Counters));
+	if (e->methods == NULL)
+		return NULL;
+	t->last = t->n_services++;
+	return e;
 }
 
-int
-protobuf_c_grpc2__stats_foreach(StatsTable *t, ProtobufCGrpc2MethodStatsFn fn,
-				void *data)
+static void
+table_free(MethodTable *t)
 {
-	ProtobufCGrpc2MethodStats *snap;
-	size_t total = 0, n = 0, i, j;
+	size_t i;
 
-	if (fn == NULL)
-		return -1;
-	pthread_mutex_lock(&t->lock);
 	for (i = 0; i < t->n_services; i++)
-		total += t->services[i]->n_methods;
-	snap = malloc((total ? total : 1) * sizeof(*snap));
-	if (snap == NULL) {
-		pthread_mutex_unlock(&t->lock);
+		free(t->services[i].methods);
+	free(t->services);
+}
+
+/* Counters of a method, or NULL (out of memory: then only the totals count). */
+static Counters *
+table_method(MethodTable *t, const ProtobufCServiceDescriptor *d, unsigned index)
+{
+	ServiceEntry *e = table_find(t, d, true);
+
+	return e != NULL && index < e->n_methods ? &e->methods[index] : NULL;
+}
+
+/* Fill in the methods of a snapshot (all the methods of the services that are
+ * known, in the order they became known). 0, or -1 if out of memory. */
+static int
+table_snapshot(const MethodTable *t, ProtobufCGrpc2Stats *s)
+{
+	size_t i, j, n = 0, total = 0;
+
+	for (i = 0; i < t->n_services; i++)
+		total += t->services[i].n_methods;
+	if (total == 0)
+		return 0;
+	s->methods = calloc(total, sizeof(*s->methods));
+	if (s->methods == NULL)
 		return -1;
-	}
 	for (i = 0; i < t->n_services; i++) {
-		const ServiceStats *s = t->services[i];
+		const ServiceEntry *e = &t->services[i];
 
-		for (j = 0; j < s->n_methods; j++) {
-			const MethodCounters *mc = &s->methods[j];
-			ProtobufCGrpc2MethodStats *o = &snap[n];
-			uint64_t completed, started;
+		for (j = 0; j < e->n_methods; j++) {
+			const Counters *c = &e->methods[j];
+			ProtobufCGrpc2MethodStats *m = &s->methods[n];
 
-			if (s->descriptor->methods[j].name == NULL)
+			if (e->descriptor->methods[j].name == NULL)
 				continue;
-			/* completed first: a call is started before it is
-			 * completed, so `started` is then at least as new */
-			completed = atomic_load(&mc->completed);
-			started = atomic_load(&mc->started);
-			memset(o, 0, sizeof *o);
-			o->struct_size = sizeof *o;
-			o->service = s->descriptor;
-			o->method = &s->descriptor->methods[j];
-			o->completed = completed;
-			o->pending = started > completed ? started - completed : 0;
-			o->failed = atomic_load(&mc->failed);
-			o->inbound = atomic_load(&mc->inbound);
-			o->outbound = atomic_load(&mc->outbound);
+			m->struct_size = sizeof *m;
+			m->service = e->descriptor;
+			m->method = &e->descriptor->methods[j];
+			m->completed = c->completed;
+			m->pending = c->started > c->completed
+				? c->started - c->completed : 0;
+			m->failed = c->failed;
+			m->inbound = c->inbound;
+			m->outbound = c->outbound;
 			n++;
 		}
 	}
-	pthread_mutex_unlock(&t->lock);
-	for (i = 0; i < n; i++)		/* outside the lock: fn may call us */
-		fn(&snap[i], data);
-	free(snap);
+	s->n_methods = n;
 	return 0;
 }
 
-int
-protobuf_c_grpc2_server_foreach_method_stats(const ProtobufCGrpc2Server *server,
-					     ProtobufCGrpc2MethodStatsFn fn,
-					     void *data)
+static void
+stats_free(ProtobufCGrpc2StatsUpdater *self, ProtobufCGrpc2Stats *s)
+{
+	(void) self;
+	if (s != NULL) {
+		free(s->methods);
+		free(s);
+	}
+}
+
+/* ---- "default" ---- */
+
+typedef struct {
+	ProtobufCGrpc2ServerStatsUpdater base;	/* must be first */
+	Counters total;
+	uint64_t opened, closed;
+	MethodTable table;
+} DefaultServer;
+
+typedef struct {
+	ProtobufCGrpc2ClientStatsUpdater base;	/* must be first */
+	Counters total;
+	uint64_t opened, closed, connect_failures;
+	MethodTable table;
+} DefaultClient;
+
+/* A call begins: the same for both flavours, which hand over their totals
+ * and tables. */
+static void *
+default_start(Counters *total, MethodTable *table,
+	      const ProtobufCServiceDescriptor *d, unsigned index)
+{
+	Counters *m = table_method(table, d, index);
+
+	total->started++;
+	if (m != NULL)
+		m->started++;
+	return m;
+}
+
+static void *
+dserver_start(ProtobufCGrpc2StatsUpdater *u, const ProtobufCServiceDescriptor *d,
+	      unsigned index)
+{
+	DefaultServer *s = (DefaultServer *) u;
+
+	return default_start(&s->total, &s->table, d, index);
+}
+
+static void *
+dclient_start(ProtobufCGrpc2StatsUpdater *u, const ProtobufCServiceDescriptor *d,
+	      unsigned index)
+{
+	DefaultClient *c = (DefaultClient *) u;
+
+	return default_start(&c->total, &c->table, d, index);
+}
+
+static void
+dserver_input(ProtobufCGrpc2StatsUpdater *u, void *m)
+{
+	((DefaultServer *) u)->total.inbound++;
+	if (m != NULL)
+		((Counters *) m)->inbound++;
+}
+
+static void
+dclient_input(ProtobufCGrpc2StatsUpdater *u, void *m)
+{
+	((DefaultClient *) u)->total.inbound++;
+	if (m != NULL)
+		((Counters *) m)->inbound++;
+}
+
+static void
+dserver_output(ProtobufCGrpc2StatsUpdater *u, void *m)
+{
+	((DefaultServer *) u)->total.outbound++;
+	if (m != NULL)
+		((Counters *) m)->outbound++;
+}
+
+static void
+dclient_output(ProtobufCGrpc2StatsUpdater *u, void *m)
+{
+	((DefaultClient *) u)->total.outbound++;
+	if (m != NULL)
+		((Counters *) m)->outbound++;
+}
+
+static void
+dserver_end(ProtobufCGrpc2StatsUpdater *u, void *m, int status)
+{
+	counters_end(&((DefaultServer *) u)->total, status);
+	if (m != NULL)
+		counters_end((Counters *) m, status);
+}
+
+static void
+dclient_end(ProtobufCGrpc2StatsUpdater *u, void *m, int status)
+{
+	counters_end(&((DefaultClient *) u)->total, status);
+	if (m != NULL)
+		counters_end((Counters *) m, status);
+}
+
+static int
+dserver_service_added(ProtobufCGrpc2StatsUpdater *u,
+		      const ProtobufCServiceDescriptor *d)
+{
+	return table_find(&((DefaultServer *) u)->table, d, true) != NULL ? 0 : -1;
+}
+
+static int
+dclient_service_added(ProtobufCGrpc2StatsUpdater *u,
+		      const ProtobufCServiceDescriptor *d)
+{
+	return table_find(&((DefaultClient *) u)->table, d, true) != NULL ? 0 : -1;
+}
+
+static ProtobufCGrpc2Stats *
+dserver_get(ProtobufCGrpc2StatsUpdater *u)
+{
+	DefaultServer *d = (DefaultServer *) u;
+	ProtobufCGrpc2Stats *s = calloc(1, sizeof(*s));
+
+	if (s == NULL)
+		return NULL;
+	fill_totals(s, &d->total);
+	s->is_server = true;
+	s->connections_opened = d->opened;
+	s->connections_closed = d->closed;
+	if (table_snapshot(&d->table, s) != 0) {
+		free(s);
+		return NULL;
+	}
+	return s;
+}
+
+static ProtobufCGrpc2Stats *
+dclient_get(ProtobufCGrpc2StatsUpdater *u)
+{
+	DefaultClient *d = (DefaultClient *) u;
+	ProtobufCGrpc2Stats *s = calloc(1, sizeof(*s));
+
+	if (s == NULL)
+		return NULL;
+	fill_totals(s, &d->total);
+	s->connections_opened = d->opened;
+	s->connections_closed = d->closed;
+	s->connect_failures = d->connect_failures;
+	if (table_snapshot(&d->table, s) != 0) {
+		free(s);
+		return NULL;
+	}
+	return s;
+}
+
+static void
+dserver_destroy(ProtobufCGrpc2StatsUpdater *u)
+{
+	DefaultServer *d = (DefaultServer *) u;
+
+	table_free(&d->table);
+	free(d);
+}
+
+static void
+dclient_destroy(ProtobufCGrpc2StatsUpdater *u)
+{
+	DefaultClient *d = (DefaultClient *) u;
+
+	table_free(&d->table);
+	free(d);
+}
+
+static void
+dserver_opened(ProtobufCGrpc2ServerStatsUpdater *u)
+{
+	((DefaultServer *) u)->opened++;
+}
+
+static void
+dserver_closed(ProtobufCGrpc2ServerStatsUpdater *u)
+{
+	((DefaultServer *) u)->closed++;
+}
+
+static void
+dclient_opened(ProtobufCGrpc2ClientStatsUpdater *u)
+{
+	((DefaultClient *) u)->opened++;
+}
+
+static void
+dclient_closed(ProtobufCGrpc2ClientStatsUpdater *u)
+{
+	((DefaultClient *) u)->closed++;
+}
+
+static void
+dclient_connect_failed(ProtobufCGrpc2ClientStatsUpdater *u)
+{
+	((DefaultClient *) u)->connect_failures++;
+}
+
+static ProtobufCGrpc2ServerStatsUpdater *
+default_new_server(ProtobufCGrpc2StatsUpdaterFactory *f)
+{
+	DefaultServer *d = calloc(1, sizeof(*d));
+
+	(void) f;
+	if (d == NULL)
+		return NULL;
+	d->base.base.method_start = dserver_start;
+	d->base.base.method_input = dserver_input;
+	d->base.base.method_output = dserver_output;
+	d->base.base.method_end = dserver_end;
+	d->base.base.service_added = dserver_service_added;
+	d->base.base.get_stats = dserver_get;
+	d->base.base.free_stats = stats_free;
+	d->base.base.destroy = dserver_destroy;
+	d->base.connection_opened = dserver_opened;
+	d->base.connection_closed = dserver_closed;
+	return &d->base;
+}
+
+static ProtobufCGrpc2ClientStatsUpdater *
+default_new_client(ProtobufCGrpc2StatsUpdaterFactory *f)
+{
+	DefaultClient *d = calloc(1, sizeof(*d));
+
+	(void) f;
+	if (d == NULL)
+		return NULL;
+	d->base.base.method_start = dclient_start;
+	d->base.base.method_input = dclient_input;
+	d->base.base.method_output = dclient_output;
+	d->base.base.method_end = dclient_end;
+	d->base.base.service_added = dclient_service_added;
+	d->base.base.get_stats = dclient_get;
+	d->base.base.free_stats = stats_free;
+	d->base.base.destroy = dclient_destroy;
+	d->base.connection_opened = dclient_opened;
+	d->base.connection_closed = dclient_closed;
+	d->base.connect_failed = dclient_connect_failed;
+	return &d->base;
+}
+
+static ProtobufCGrpc2StatsUpdaterFactory default_factory = {
+	"default", default_new_client, default_new_server
+};
+
+ProtobufCGrpc2StatsUpdaterFactory *
+protobuf_c_grpc2_stats_factory_default(void)
+{
+	return &default_factory;
+}
+
+/* ---- "small": totals only ---- */
+
+typedef struct {
+	ProtobufCGrpc2ServerStatsUpdater base;	/* must be first */
+	Counters total;
+	uint64_t opened, closed;
+} SmallServer;
+
+typedef struct {
+	ProtobufCGrpc2ClientStatsUpdater base;	/* must be first */
+	Counters total;
+	uint64_t opened, closed, connect_failures;
+} SmallClient;
+
+static void *
+sserver_start(ProtobufCGrpc2StatsUpdater *u, const ProtobufCServiceDescriptor *d,
+	      unsigned index)
+{
+	(void) d; (void) index;
+	((SmallServer *) u)->total.started++;
+	return NULL;
+}
+
+static void *
+sclient_start(ProtobufCGrpc2StatsUpdater *u, const ProtobufCServiceDescriptor *d,
+	      unsigned index)
+{
+	(void) d; (void) index;
+	((SmallClient *) u)->total.started++;
+	return NULL;
+}
+
+static void
+sserver_input(ProtobufCGrpc2StatsUpdater *u, void *m)
+{
+	(void) m;
+	((SmallServer *) u)->total.inbound++;
+}
+
+static void
+sclient_input(ProtobufCGrpc2StatsUpdater *u, void *m)
+{
+	(void) m;
+	((SmallClient *) u)->total.inbound++;
+}
+
+static void
+sserver_output(ProtobufCGrpc2StatsUpdater *u, void *m)
+{
+	(void) m;
+	((SmallServer *) u)->total.outbound++;
+}
+
+static void
+sclient_output(ProtobufCGrpc2StatsUpdater *u, void *m)
+{
+	(void) m;
+	((SmallClient *) u)->total.outbound++;
+}
+
+static void
+sserver_end(ProtobufCGrpc2StatsUpdater *u, void *m, int status)
+{
+	(void) m;
+	counters_end(&((SmallServer *) u)->total, status);
+}
+
+static void
+sclient_end(ProtobufCGrpc2StatsUpdater *u, void *m, int status)
+{
+	(void) m;
+	counters_end(&((SmallClient *) u)->total, status);
+}
+
+static int
+small_service_added(ProtobufCGrpc2StatsUpdater *u,
+		    const ProtobufCServiceDescriptor *d)
+{
+	(void) u; (void) d;
+	return 0;
+}
+
+static ProtobufCGrpc2Stats *
+sserver_get(ProtobufCGrpc2StatsUpdater *u)
+{
+	SmallServer *d = (SmallServer *) u;
+	ProtobufCGrpc2Stats *s = calloc(1, sizeof(*s));
+
+	if (s == NULL)
+		return NULL;
+	fill_totals(s, &d->total);
+	s->is_server = true;
+	s->connections_opened = d->opened;
+	s->connections_closed = d->closed;
+	return s;
+}
+
+static ProtobufCGrpc2Stats *
+sclient_get(ProtobufCGrpc2StatsUpdater *u)
+{
+	SmallClient *d = (SmallClient *) u;
+	ProtobufCGrpc2Stats *s = calloc(1, sizeof(*s));
+
+	if (s == NULL)
+		return NULL;
+	fill_totals(s, &d->total);
+	s->connections_opened = d->opened;
+	s->connections_closed = d->closed;
+	s->connect_failures = d->connect_failures;
+	return s;
+}
+
+static void
+small_destroy(ProtobufCGrpc2StatsUpdater *u)
+{
+	free(u);			/* `base` is first in both flavours */
+}
+
+static void
+sserver_opened(ProtobufCGrpc2ServerStatsUpdater *u)
+{
+	((SmallServer *) u)->opened++;
+}
+
+static void
+sserver_closed(ProtobufCGrpc2ServerStatsUpdater *u)
+{
+	((SmallServer *) u)->closed++;
+}
+
+static void
+sclient_opened(ProtobufCGrpc2ClientStatsUpdater *u)
+{
+	((SmallClient *) u)->opened++;
+}
+
+static void
+sclient_closed(ProtobufCGrpc2ClientStatsUpdater *u)
+{
+	((SmallClient *) u)->closed++;
+}
+
+static void
+sclient_connect_failed(ProtobufCGrpc2ClientStatsUpdater *u)
+{
+	((SmallClient *) u)->connect_failures++;
+}
+
+static ProtobufCGrpc2ServerStatsUpdater *
+small_new_server(ProtobufCGrpc2StatsUpdaterFactory *f)
+{
+	SmallServer *d = calloc(1, sizeof(*d));
+
+	(void) f;
+	if (d == NULL)
+		return NULL;
+	d->base.base.method_start = sserver_start;
+	d->base.base.method_input = sserver_input;
+	d->base.base.method_output = sserver_output;
+	d->base.base.method_end = sserver_end;
+	d->base.base.service_added = small_service_added;
+	d->base.base.get_stats = sserver_get;
+	d->base.base.free_stats = stats_free;
+	d->base.base.destroy = small_destroy;
+	d->base.connection_opened = sserver_opened;
+	d->base.connection_closed = sserver_closed;
+	return &d->base;
+}
+
+static ProtobufCGrpc2ClientStatsUpdater *
+small_new_client(ProtobufCGrpc2StatsUpdaterFactory *f)
+{
+	SmallClient *d = calloc(1, sizeof(*d));
+
+	(void) f;
+	if (d == NULL)
+		return NULL;
+	d->base.base.method_start = sclient_start;
+	d->base.base.method_input = sclient_input;
+	d->base.base.method_output = sclient_output;
+	d->base.base.method_end = sclient_end;
+	d->base.base.service_added = small_service_added;
+	d->base.base.get_stats = sclient_get;
+	d->base.base.free_stats = stats_free;
+	d->base.base.destroy = small_destroy;
+	d->base.connection_opened = sclient_opened;
+	d->base.connection_closed = sclient_closed;
+	d->base.connect_failed = sclient_connect_failed;
+	return &d->base;
+}
+
+static ProtobufCGrpc2StatsUpdaterFactory small_factory = {
+	"small", small_new_client, small_new_server
+};
+
+ProtobufCGrpc2StatsUpdaterFactory *
+protobuf_c_grpc2_stats_factory_small(void)
+{
+	return &small_factory;
+}
+
+/* ---- the entry points of servers and clients ---- */
+
+ProtobufCGrpc2Stats *
+protobuf_c_grpc2_server_get_stats(ProtobufCGrpc2Server *server)
 {
 	if (server == NULL)
-		return -1;
-	return protobuf_c_grpc2__stats_foreach(server->stats, fn, data);
+		return NULL;
+	return server->stats->base.get_stats(&server->stats->base);
+}
+
+void
+protobuf_c_grpc2_server_free_stats(ProtobufCGrpc2Server *server,
+				   ProtobufCGrpc2Stats *stats)
+{
+	if (server != NULL && stats != NULL)
+		server->stats->base.free_stats(&server->stats->base, stats);
 }

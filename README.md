@@ -525,36 +525,56 @@ built-in pump does this for you.
 
 ## Statistics
 
-Servers and clients count their calls per method:
+Servers and clients count their calls and connections, and hand out a
+snapshot on request:
 
-    static void show(const ProtobufCGrpc2MethodStats *s, void *data)
-    {
-        printf("%s.%s: %llu pending, %llu completed (%llu failed), %llu in, %llu out\n",
-               s->service->name, s->method->name,
-               (unsigned long long) s->pending, (unsigned long long) s->completed,
-               (unsigned long long) s->failed, (unsigned long long) s->inbound,
-               (unsigned long long) s->outbound);
+    ProtobufCGrpc2Stats *st = protobuf_c_grpc2_server_get_stats(server);
+    printf("%llu calls pending, %llu completed (%llu failed)\n",
+           (unsigned long long) st->pending, (unsigned long long) st->completed,
+           (unsigned long long) st->failed);
+    for (size_t i = 0; i < st->n_methods; i++) {
+        const ProtobufCGrpc2MethodStats *m = &st->methods[i];
+        printf("  %s.%s: %llu in, %llu out\n", m->service->name, m->method->name,
+               (unsigned long long) m->inbound, (unsigned long long) m->outbound);
     }
-    protobuf_c_grpc2_server_foreach_method_stats(server, show, NULL);
-    protobuf_c_grpc2_client_foreach_method_stats(client, show, NULL);
+    protobuf_c_grpc2_server_free_stats(server, st);
 
-`pending` calls have begun and are not over, `completed` calls are over, and
-`failed` is the part of those that ended with a status other than OK.
-`inbound` and `outbound` count messages, from the point of view of whoever is
-asked: a server's inbound messages are requests and its outbound ones
+(`protobuf_c_grpc2_client_get_stats()` and `_free_stats()` are the same for a
+client.) `pending` calls have begun and are not over, `completed` calls are
+over, and `failed` is the part of those that ended with a status other than
+OK. `inbound` and `outbound` count messages, from the point of view of whoever
+is asked: a server's inbound messages are requests and its outbound ones
 responses, a client's the other way round. For a unary method on a server,
 `inbound` is therefore about `completed + pending` and `outbound` about
-`completed - failed`; streaming methods count every message. A server lists
-all the methods of its services; a client those of the services it has handed
-out handles for, adding up all the handles of a service and all its
-connections. A server counts a call from the moment it knows the method (so
-calls an authenticator turns down count as failed) and ignores requests for
-methods it does not have; a client counts a call when it is invoked, including
-one that fails at once. The numbers can be read from any thread while the loop
-runs (each counter on its own, so they are not an exact cross-section); the
-callback is called after the snapshot, so it may call into the library.
-Clients and servers made only with the sans-I/O API's connections
-(`protobuf_c_grpc2_conn_client_new()`) have no statistics to ask for.
+`completed - failed`; streaming methods count every message. The snapshot also
+has the numbers of connections made and ended and, for a client, connection
+attempts that failed.
+
+A server counts a call from the moment it knows the method (so calls an
+authenticator turns down count as failed) and ignores requests for methods it
+does not have; a client counts a call when it is invoked, including one that
+fails at once. A server lists all the methods of its services; a client those
+of the services it has handed out handles for, adding up all the handles of a
+service and all its connections.
+
+The counting is done by a plugin, defined in `protobuf-c-grpc2-stats.h`, a
+*stats updater* that the server or client makes with the `stats_factory` of its
+options and then tells what happens: `method_start` (which returns a cookie
+for the other calls), `method_input`, `method_output`, `method_end`,
+`service_added`, `get_stats` and, for the two kinds of updater, which are
+different structs so that neither carries what only the other needs, the
+connection events (`connection_opened`, `connection_closed`, and for a client
+`connect_failed`). They only increment counters. Without a `stats_factory`
+you get `protobuf_c_grpc2_stats_factory_default()`, which keeps totals and a
+breakdown per method; `protobuf_c_grpc2_stats_factory_small()` keeps the
+totals only (`n_methods` is then 0), a few numbers instead of a table. Write a
+factory of your own to feed a metrics system as things happen.
+
+Updaters run on the loop thread, like everything else in the library, and have
+no locking: ask for snapshots on that thread too (post to it from another
+thread, with the I/O system's `post`). Clients and servers made only with the
+sans-I/O API's connections (`protobuf_c_grpc2_conn_client_new()`) have no
+statistics to ask for.
 
 ## Without the built-in pump (sans-I/O)
 

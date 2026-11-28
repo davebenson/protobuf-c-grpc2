@@ -25,6 +25,7 @@
 #include <protobuf-c/protobuf-c.h>
 
 #include "protobuf-c-grpc2-io.h"
+#include "protobuf-c-grpc2-stats.h"
 #include "protobuf-c-grpc2-auth.h"
 
 #ifdef __cplusplus
@@ -293,6 +294,13 @@ struct ProtobufCGrpc2ServerOptions {
 	 * system too, for connections you drive yourself.
 	 */
 	ProtobufCGrpc2ServerAuth *auth;
+	/**
+	 * Optional: what counts the server's calls and connections (see
+	 * protobuf-c-grpc2-stats.h). NULL means
+	 * protobuf_c_grpc2_stats_factory_default(). The factory is only used
+	 * by protobuf_c_grpc2_server_new() and stays yours.
+	 */
+	ProtobufCGrpc2StatsUpdaterFactory *stats_factory;
 };
 
 #define PROTOBUF_C_GRPC2_SERVER_OPTIONS_INIT \
@@ -395,6 +403,8 @@ typedef struct ProtobufCGrpc2ClientOptions {
 	 */
 	ProtobufCGrpc2CallCredentials *credentials;
 	bool allow_insecure_credentials;
+	/** As for the server's: NULL means the default factory. */
+	ProtobufCGrpc2StatsUpdaterFactory *stats_factory;
 } ProtobufCGrpc2ClientOptions;
 
 #define PROTOBUF_C_GRPC2_CLIENT_OPTIONS_INIT \
@@ -428,70 +438,38 @@ ProtobufCService *protobuf_c_grpc2_client_get_service(
 void protobuf_c_grpc2_client_free(ProtobufCGrpc2Client *client);
 
 /* ------------------------------------------------------------------ */
-/* Statistics */
+/* Statistics (see protobuf-c-grpc2-stats.h) */
 
 /**
- * Counters for one method of a service, as seen by one server or client.
- * "Inbound" and "outbound" are from the point of view of the server or client
- * that is asked: a server's inbound messages are requests and its outbound
- * ones responses; a client's are the other way round. Calls and messages are
- * counted as they happen, so for a unary method on a server `inbound` is
- * about `completed + pending` (every call that got its request) and
- * `outbound` about `completed - failed` (every call that was answered).
- */
-typedef struct ProtobufCGrpc2MethodStats {
-	/** sizeof(ProtobufCGrpc2MethodStats) in the library that made it:
-	 *  fields are only ever added at the end, so read a field only if
-	 *  struct_size covers it. */
-	size_t struct_size;
-	const ProtobufCServiceDescriptor *service;
-	const ProtobufCMethodDescriptor *method;
-	/** Calls that have begun and are not over. */
-	uint64_t pending;
-	/** Calls that are over, however they ended. */
-	uint64_t completed;
-	/** Of the `completed`, those that ended with a status other than OK
-	 *  (including calls cancelled, timed out or cut off). */
-	uint64_t failed;
-	/** Messages received (requests on a server, responses on a client). */
-	uint64_t inbound;
-	/** Messages sent (responses on a server, requests on a client). */
-	uint64_t outbound;
-} ProtobufCGrpc2MethodStats;
-
-typedef void (*ProtobufCGrpc2MethodStatsFn)(
-	const ProtobufCGrpc2MethodStats *stats, void *data);
-
-/**
- * Call `fn` for every method of every service of the server, with a snapshot
- * of its counters (each counter is read on its own, so a snapshot taken while
- * calls are running is not an exact cross-section). Services come in the
- * order they were added. A server counts the calls whose service and method
- * it found: requests for services or methods it does not have are not
- * counted. A call is "started" when the method is found, so calls an
- * authenticator rejects are counted, as failed.
+ * A snapshot of what the server has counted: calls and messages in total and
+ * (with the default factory) for every method of its services, and its
+ * connections. A server counts a call from the moment it knows the method, so
+ * calls an authenticator turns down count as failed; requests for services or
+ * methods it does not have are not counted. Give the snapshot back with
+ * protobuf_c_grpc2_server_free_stats() (it is the server's updater that frees
+ * it, so do that before the server is freed).
  *
- * May be called from any thread, as long as the server is not freed
- * meanwhile. `fn` is called after the snapshot is complete (it may call back
- * into the library). Returns 0, or -1 if out of memory.
+ * Like everything else about a server, to be called on the loop thread. NULL
+ * if out of memory.
  */
-int protobuf_c_grpc2_server_foreach_method_stats(
-	const ProtobufCGrpc2Server *server,
-	ProtobufCGrpc2MethodStatsFn fn, void *data);
+ProtobufCGrpc2Stats *protobuf_c_grpc2_server_get_stats(
+	ProtobufCGrpc2Server *server);
+void protobuf_c_grpc2_server_free_stats(ProtobufCGrpc2Server *server,
+					ProtobufCGrpc2Stats *stats);
 
 /**
- * The same for a client: every method of every service for which the client
- * has handed out a handle with protobuf_c_grpc2_client_get_service(), in the
- * order the handles were first obtained, adding up the calls of all the
- * handles of one service, across reconnections. A call is "started" when it
- * is invoked, including calls that fail at once, as when the client is
- * backing off after a failed connection attempt. (With a `thread_safe` client
- * calls from other threads are counted when the loop thread takes them up.)
- * Same threading rules and return value as for servers.
+ * The same for a client. Its per-method counters cover the services it has
+ * handed out handles for with protobuf_c_grpc2_client_get_service(), adding
+ * up all the handles of a service and all its connections. A call counts from
+ * the moment it is invoked, including one that fails at once, as when the
+ * client is backing off after a failed connection attempt (with a
+ * `thread_safe` client, calls made on other threads count when the loop
+ * thread takes them up).
  */
-int protobuf_c_grpc2_client_foreach_method_stats(
-	const ProtobufCGrpc2Client *client,
-	ProtobufCGrpc2MethodStatsFn fn, void *data);
+ProtobufCGrpc2Stats *protobuf_c_grpc2_client_get_stats(
+	ProtobufCGrpc2Client *client);
+void protobuf_c_grpc2_client_free_stats(ProtobufCGrpc2Client *client,
+					ProtobufCGrpc2Stats *stats);
 
 #ifdef __cplusplus
 }

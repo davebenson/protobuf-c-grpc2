@@ -42,7 +42,8 @@ libprotobuf_c_grpc2_la_LDFLAGS = -version-info 0:0:0 -no-undefined
 grpc2include_HEADERS += \
 	protobuf-c-grpc2/protobuf-c-grpc2.h \
 	protobuf-c-grpc2/protobuf-c-grpc2-io.h \
-	protobuf-c-grpc2/protobuf-c-grpc2-auth.h
+	protobuf-c-grpc2/protobuf-c-grpc2-auth.h \
+	protobuf-c-grpc2/protobuf-c-grpc2-stats.h
 pkgconfig_DATA += libprotobuf-c-grpc2.pc
 
 # ---- libuv adapter ----
