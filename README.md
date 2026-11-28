@@ -570,11 +570,15 @@ breakdown per method; `protobuf_c_grpc2_stats_factory_small()` keeps the
 totals only (`n_methods` is then 0), a few numbers instead of a table. Write a
 factory of your own to feed a metrics system as things happen.
 
-An updater may also ask for timing: if it sets the optional
-`method_finished_duration`, the library reads the clock when a call starts and
-ends and calls it, after `method_end`, with the call's duration in
-nanoseconds. Without it the clock is never read. (The stock updaters do not
-use it.)
+Timing is optional too. An updater that sets `method_finished_duration` gets
+each call's duration in nanoseconds, after `method_end`; the library reads the
+clock only for updaters that do. Of the stock factories,
+`protobuf_c_grpc2_stats_factory_default_timed()` and
+`protobuf_c_grpc2_stats_factory_small_timed()` do (the others do not, and cost
+no clock reads): their snapshots have `has_timings` set, and the total and
+longest duration of all calls and of every method (`total_duration_ns` with
+`completed` gives the mean). A logger should print the durations only when
+`has_timings` is true, as they are 0 otherwise.
 
 Updaters run on the loop thread, like everything else in the library, and have
 no locking: ask for snapshots on that thread too (post to it from another

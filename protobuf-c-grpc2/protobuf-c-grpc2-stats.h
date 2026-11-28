@@ -58,6 +58,11 @@ typedef struct ProtobufCGrpc2MethodStats {
 	uint64_t inbound;
 	/** Messages sent (responses on a server, requests on a client). */
 	uint64_t outbound;
+	/** The time the calls took, in nanoseconds (see
+	 *  ProtobufCGrpc2StatsUpdater::method_finished_duration): the sum over
+	 *  the `completed` calls, which with their number makes the mean, and
+	 *  the longest. Both 0 unless the snapshot's `has_timings` is true. */
+	uint64_t total_duration_ns, max_duration_ns;
 } ProtobufCGrpc2MethodStats;
 
 /**
@@ -72,9 +77,13 @@ typedef struct ProtobufCGrpc2Stats {
 	 *  field only if struct_size covers it. */
 	size_t struct_size;
 	bool is_server;
+	/** Whether the updater measures call durations. If not, all the
+	 *  duration fields below are 0 and not worth printing. */
+	bool has_timings;
 
 	/* Calls and messages, over all methods; see ProtobufCGrpc2MethodStats. */
 	uint64_t pending, completed, failed, inbound, outbound;
+	uint64_t total_duration_ns, max_duration_ns;
 
 	/**
 	 * Connections, as the I/O system delivers them: for a server those it
@@ -199,15 +208,27 @@ struct ProtobufCGrpc2StatsUpdaterFactory {
 
 /**
  * The factory a server or client uses when its options have none: totals and
- * a breakdown for every method. A static object, valid forever.
+ * a breakdown for every method, without timing. A static object, valid
+ * forever.
  */
 ProtobufCGrpc2StatsUpdaterFactory *protobuf_c_grpc2_stats_factory_default(void);
 
 /**
  * Totals only, without the per-method breakdown (`n_methods` is 0 in the
- * snapshots): a handful of counters per server or client. A static object.
+ * snapshots) and without timing: a handful of counters per server or client.
+ * A static object.
  */
 ProtobufCGrpc2StatsUpdaterFactory *protobuf_c_grpc2_stats_factory_small(void);
+
+/**
+ * As the default factory, and measuring the duration of every call: the
+ * snapshots have `has_timings` set and the total and longest duration, of all
+ * calls and of every method. Reads the clock twice per call.
+ */
+ProtobufCGrpc2StatsUpdaterFactory *protobuf_c_grpc2_stats_factory_default_timed(void);
+
+/** As the small factory, with the totals of durations. */
+ProtobufCGrpc2StatsUpdaterFactory *protobuf_c_grpc2_stats_factory_small_timed(void);
 
 #ifdef __cplusplus
 }

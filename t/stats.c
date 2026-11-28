@@ -336,6 +336,55 @@ fake_services_init(void)
 	}
 }
 
+/* ---- the stock updaters, driven by hand ---- */
+
+static void
+check_stock(ProtobufCGrpc2StatsUpdaterFactory *f, bool methods, bool timed)
+{
+	ProtobufCGrpc2ClientStatsUpdater *cu = f->new_client(f);
+	ProtobufCGrpc2ServerStatsUpdater *su = f->new_server(f);
+	ProtobufCGrpc2StatsUpdater *u[2];
+	int i;
+
+	assert(cu != NULL && su != NULL);
+	u[0] = &cu->base;
+	u[1] = &su->base;
+	for (i = 0; i < 2; i++) {
+		ProtobufCGrpc2Stats *s;
+		void *a, *b;
+
+		assert((u[i]->method_finished_duration != NULL) == timed);
+		assert(u[i]->service_added(u[i], &example__greeter__descriptor) == 0);
+		a = u[i]->method_start(u[i], &example__greeter__descriptor, 0);
+		b = u[i]->method_start(u[i], &example__greeter__descriptor, 0);
+		u[i]->method_input(u[i], a);
+		u[i]->method_output(u[i], a);
+		u[i]->method_end(u[i], a, PROTOBUF_C_GRPC2_OK);
+		if (timed)
+			u[i]->method_finished_duration(u[i], a, PROTOBUF_C_GRPC2_OK, 5000);
+		u[i]->method_end(u[i], b, PROTOBUF_C_GRPC2_CANCELLED);
+		if (timed)
+			u[i]->method_finished_duration(u[i], b, PROTOBUF_C_GRPC2_CANCELLED, 9000);
+		s = u[i]->get_stats(u[i]);
+		assert(s != NULL);
+		assert(s->is_server == (i == 1));
+		assert(s->has_timings == timed);
+		assert(s->completed == 2 && s->failed == 1 && s->pending == 0);
+		assert(s->total_duration_ns == (timed ? 14000 : 0));
+		assert(s->max_duration_ns == (timed ? 9000 : 0));
+		if (methods) {
+			assert(s->n_methods == 3 && s->methods[0].completed == 2);
+			assert(s->methods[0].total_duration_ns == (timed ? 14000 : 0));
+			assert(s->methods[0].max_duration_ns == (timed ? 9000 : 0));
+			assert(s->methods[1].completed == 0);
+		} else {
+			assert(s->n_methods == 0 && s->methods == NULL);
+		}
+		u[i]->free_stats(u[i], s);
+		u[i]->destroy(u[i]);
+	}
+}
+
 /* ---- the run ---- */
 
 static void
@@ -403,6 +452,34 @@ check_everything(void *unused)
 	assert(dead->pending == 0 && dead->completed == DEAD_CALLS &&
 	       dead->failed == DEAD_CALLS && dead->inbound == 0);
 	assert(dead->connect_failures >= 1);
+	assert(dead->has_timings);		/* small_timed: totals only */
+	assert(dead->max_duration_ns <= dead->total_duration_ns);
+
+	/* timing: the client measured every call, the server (default factory
+	 * under the tally) none */
+	assert(cli->has_timings && !srv->has_timings && !dead->methods);
+	assert(cli->total_duration_ns > 0 && cli->max_duration_ns > 0);
+	assert(cli->max_duration_ns <= cli->total_duration_ns);
+	assert(srv->total_duration_ns == 0 && srv->max_duration_ns == 0);
+	assert(srv->methods[0].total_duration_ns == 0);
+	for (k = 0; k < 3; k++) {
+		assert(cli->methods[k].total_duration_ns > 0);
+		assert(cli->methods[k].max_duration_ns <= cli->methods[k].total_duration_ns);
+		assert(cli->methods[k].max_duration_ns > 0);
+	}
+	for (k = 3; k < 3 + 2 * N_FAKE; k++)	/* never called */
+		assert(cli->methods[k].total_duration_ns == 0);
+	/* the sum of the methods' times is the total */
+	{
+		uint64_t sum = 0, longest = 0;
+
+		for (k = 0; k < (int) cli->n_methods; k++) {
+			sum += cli->methods[k].total_duration_ns;
+			if (cli->methods[k].max_duration_ns > longest)
+				longest = cli->methods[k].max_duration_ns;
+		}
+		assert(sum == cli->total_duration_ns && longest == cli->max_duration_ns);
+	}
 	assert(dead->connections_opened == 0);
 
 	protobuf_c_grpc2_server_free_stats(server, srv);
@@ -496,6 +573,11 @@ main(void)
 	size_t i;
 	int k;
 
+	check_stock(protobuf_c_grpc2_stats_factory_default(), true, false);
+	check_stock(protobuf_c_grpc2_stats_factory_default_timed(), true, true);
+	check_stock(protobuf_c_grpc2_stats_factory_small(), false, false);
+	check_stock(protobuf_c_grpc2_stats_factory_small_timed(), false, true);
+
 	services[0] = &greeter.base;
 	loop = test_loop_new();
 	assert(loop != NULL);
@@ -528,6 +610,7 @@ main(void)
 	co.port = port;
 	co.io = test_loop_new_io(loop);
 	co.on_call_done = on_done;
+	co.stats_factory = protobuf_c_grpc2_stats_factory_default_timed();
 	client = protobuf_c_grpc2_client_new(&co);
 	assert(client != NULL);
 	/* a client lists nothing until it has handed out a service */
@@ -576,7 +659,7 @@ main(void)
 	dco.io = test_loop_new_io(loop);
 	dco.on_call_done = on_dead_done;
 	dco.initial_backoff_ms = 500;
-	dco.stats_factory = protobuf_c_grpc2_stats_factory_small();
+	dco.stats_factory = protobuf_c_grpc2_stats_factory_small_timed();
 	dead_client = protobuf_c_grpc2_client_new(&dco);
 	assert(dead_client != NULL);
 	dead_svc = protobuf_c_grpc2_client_get_service(dead_client,
