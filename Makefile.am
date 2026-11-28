@@ -22,7 +22,7 @@ EXTRA_DIST = CMakeLists.txt \
 	t/loopback.proto t/loopback.c t/endpoints.c t/client.c t/protocol.c \
 	t/bulk.c t/poll.c t/dispatch.c t/loop-backend.h t/loop-backend-uv.c t/loop-backend-poll.c \
 	t/loop-backend-dispatch.c t/loop-backend-dispatch-embed.c \
-	t/threads.c t/threads-server.c t/auth.c t/mtls.c t/glib.c t/glib-iterate.h t/loop-backend-glib.c \
+	t/threads.c t/threads-server.c t/auth.c t/basic-auth.c t/mtls.c t/glib.c t/glib-iterate.h t/loop-backend-glib.c \
 	t/free-port.h t/tls-backend.h t/tls-backend-openssl.c t/tls-backend-gnutls.c t/tls-test-certs.h t/tls-interop.c \
 	examples/greeter.proto examples/libuv-server.c \
 	examples/libuv-client.c examples/smoke-test.sh examples/background-rpc.c \
@@ -120,6 +120,11 @@ TESTS += t/test-protocol
 t_test_protocol_SOURCES = t/protocol.c t/loopback.pb-c.c
 nodist_t_test_protocol_SOURCES = t/loopback.pb-c.h
 t_test_protocol_LDADD = libprotobuf-c-grpc2.la
+
+check_PROGRAMS += t/test-basic-auth
+TESTS += t/test-basic-auth
+t_test_basic_auth_SOURCES = t/basic-auth.c
+t_test_basic_auth_LDADD = libprotobuf-c-grpc2.la
 
 t/loopback.pb-c.c t/loopback.pb-c.h: $(top_srcdir)/t/loopback.proto
 	$(AM_V_GEN)$(MKDIR_P) t && $(PROTOC) --plugin=protoc-gen-c=$(PROTOC_GEN_C) -I$(top_srcdir)/t --c_out=$(top_builddir)/t $(top_srcdir)/t/loopback.proto

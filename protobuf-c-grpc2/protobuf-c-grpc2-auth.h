@@ -228,6 +228,112 @@ typedef struct ProtobufCGrpc2BearerAuthOptions {
 ProtobufCGrpc2ServerAuth *protobuf_c_grpc2_server_auth_new_bearer(
 	const ProtobufCGrpc2BearerAuthOptions *options);
 
+/* ------------------------------------------------------------------ */
+/* Servers: authorizers and basic authentication */
+
+/**
+ * An authorizer decides whether an authenticated caller may make a call: the
+ * "what is this caller allowed to do" half that comes after "who is it". It
+ * is a function plus the data that tells it about the caller (a role, a list
+ * of permitted methods, a connection to a policy service...), which the
+ * authenticator that knows the caller hands it.
+ *
+ * Answer through `done`, exactly once, now or later (from the loop thread):
+ * PROTOBUF_C_GRPC2_OK to allow the call, else PERMISSION_DENIED (or another
+ * status) and a message. `principal` may be NULL, or replace the identity the
+ * authenticator found. Answering before returning is the fast path and costs
+ * nothing extra. `info` is valid only until the function returns, like the
+ * arguments of ProtobufCGrpc2ServerAuth::check.
+ */
+typedef void (*ProtobufCGrpc2AuthorizerFn)(
+	const ProtobufCGrpc2CallInfo *info, void *authorizer_data,
+	ProtobufCGrpc2AuthDone done, void *done_data);
+
+/** The answer of a ProtobufCGrpc2CheckPasswordFn: non-zero if it matches. */
+typedef void (*ProtobufCGrpc2CheckPasswordDone)(void *done_data, int matches);
+
+/**
+ * Checks a password against the hashed form stored for the user. Yours: any
+ * hash (bcrypt, scrypt, argon2, PBKDF2...), in whatever format
+ * `hashed_password` is in. Hashes that are slow on purpose should run
+ * somewhere else, such as a thread pool, and answer through `done` later, on
+ * the loop thread (an I/O system's `post` brings a result back to it): the
+ * loop keeps serving meanwhile. Answering before returning is the fast path.
+ * `done` is called exactly once. `password` and `hashed_password` are valid
+ * only until this function returns: copy them to keep them.
+ */
+typedef void (*ProtobufCGrpc2CheckPasswordFn)(
+	void *user_data, const char *password, const char *hashed_password,
+	ProtobufCGrpc2CheckPasswordDone done, void *done_data);
+
+/**
+ * A ready-made ProtobufCGrpc2CheckPasswordFn for tests and development: the
+ * "hashed" password is the password itself, compared in constant time. Do not
+ * store plain passwords.
+ */
+void protobuf_c_grpc2_check_password_plain(
+	void *user_data, const char *password, const char *hashed_password,
+	ProtobufCGrpc2CheckPasswordDone done, void *done_data);
+
+/** One user of a basic-authentication server. */
+typedef struct ProtobufCGrpc2BasicAuthUser {
+	/** Required, must not contain ':'; copied. */
+	const char *username;
+	/** Required: what the options' `check_password` compares the password
+	 *  with; copied. */
+	const char *hashed_password;
+	/** Optional: decides which calls this user may make, after the
+	 *  password is right. NULL allows every call. */
+	ProtobufCGrpc2AuthorizerFn authorizer;
+	/** Passed to `authorizer`. */
+	void *authorizer_data;
+	/** Optional: called with `authorizer_data` when the authenticator is
+	 *  destroyed. (Not called if its constructor fails.) */
+	void (*destroy_authorizer_data)(void *authorizer_data);
+} ProtobufCGrpc2BasicAuthUser;
+
+/** Options for protobuf_c_grpc2_server_auth_new_basic(). */
+typedef struct ProtobufCGrpc2BasicAuthOptions {
+	/** sizeof(ProtobufCGrpc2BasicAuthOptions). */
+	size_t struct_size;
+	/** The users, copied; at most one entry per user name. */
+	const ProtobufCGrpc2BasicAuthUser *users;
+	size_t n_users;
+	/** Required. */
+	ProtobufCGrpc2CheckPasswordFn check_password;
+	/** Passed to `check_password`. */
+	void *check_password_data;
+	/** Optional: called with `check_password_data` when the authenticator
+	 *  is destroyed. (Not called if its constructor fails.) */
+	void (*free_check_password_data)(void *check_password_data);
+	/** Optional: a hash, in the format `check_password` takes, that is
+	 *  checked (and its result ignored) when the user name is unknown.
+	 *  Without it an unknown user is refused at once, which, with a slow
+	 *  hash, tells a caller who measures the time that the user does not
+	 *  exist. */
+	const char *unknown_user_hashed_password;
+} ProtobufCGrpc2BasicAuthOptions;
+
+#define PROTOBUF_C_GRPC2_BASIC_AUTH_OPTIONS_INIT \
+	{ sizeof(ProtobufCGrpc2BasicAuthOptions) }
+
+/**
+ * An authenticator for HTTP basic authentication (RFC 7617), the server end
+ * of protobuf_c_grpc2_call_credentials_new_basic(). A call without
+ * "authorization: Basic ..." credentials, with a user or password that does
+ * not check out, is answered UNAUTHENTICATED (the same message for an unknown
+ * user and a wrong password). Otherwise the user's authorizer, if any,
+ * decides; the principal the handler sees is the user name. The password
+ * check and the authorizer may each answer later, and a call that is waiting
+ * for them is held like any other pending authentication.
+ *
+ * The password arrives in the clear: use it only on TLS connections.
+ * Created floating. Returns NULL on failure (bad options, a duplicate user
+ * name, out of memory), without calling any of the destroy functions.
+ */
+ProtobufCGrpc2ServerAuth *protobuf_c_grpc2_server_auth_new_basic(
+	const ProtobufCGrpc2BasicAuthOptions *options);
+
 #ifdef __cplusplus
 }
 #endif

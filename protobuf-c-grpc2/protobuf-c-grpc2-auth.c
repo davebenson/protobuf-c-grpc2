@@ -1,6 +1,6 @@
 /*
  * Ready-made authentication plugins: bearer-token and basic-auth credentials
- * for clients and a bearer-token authenticator for servers.
+ * for clients; bearer-token and basic-auth authenticators for servers.
  */
 #include <strings.h>
 #include <stdlib.h>
@@ -249,3 +249,323 @@ protobuf_c_grpc2_server_auth_new_bearer(const ProtobufCGrpc2BearerAuthOptions *o
 	return &a->base;
 }
 
+
+/* ---- server: basic authentication, with a password checker and
+ *      per-user authorizers ---- */
+
+typedef struct {
+	char *username;
+	char *hashed_password;
+	ProtobufCGrpc2AuthorizerFn authorizer;
+	void *authorizer_data;
+	void (*destroy_authorizer_data)(void *);
+} BasicUser;
+
+typedef struct {
+	ProtobufCGrpc2ServerAuth base;		/* must be first */
+	int refs;
+	int floating;
+	BasicUser *users;
+	size_t n_users;
+	ProtobufCGrpc2CheckPasswordFn check_password;
+	void *check_password_data;
+	void (*free_check_password_data)(void *);
+	char *unknown_hash;
+} BasicAuth;
+
+/* One check in flight. Holds a reference to the authenticator, so an answer
+ * that comes after the server let go of it still has something to use. */
+typedef struct {
+	BasicAuth *a;
+	size_t user;				/* a->n_users: unknown user */
+	ProtobufCGrpc2CallInfo info;		/* copies: the hook's are gone */
+	char *peer;
+	ProtobufCGrpc2AuthDone done;
+	void *done_data;
+} BasicPending;
+
+static void basic_auth_destroy(ProtobufCGrpc2ServerAuth *self);
+
+static void
+basic_finish(BasicPending *p, int status, const char *message,
+	     const char *principal)
+{
+	ProtobufCGrpc2AuthDone done = p->done;
+	void *done_data = p->done_data;
+	BasicAuth *a = p->a;
+
+	done(done_data, status, message, principal);
+	free(p->peer);
+	free(p);
+	basic_auth_destroy(&a->base);		/* drops the pending's reference */
+}
+
+static void
+basic_authorized(void *data, int status, const char *message,
+		 const char *principal)
+{
+	BasicPending *p = data;
+
+	if (status == PROTOBUF_C_GRPC2_OK && principal == NULL)
+		principal = p->a->users[p->user].username;
+	basic_finish(p, status, message,
+		     status == PROTOBUF_C_GRPC2_OK ? principal : NULL);
+}
+
+static void
+basic_password_checked(void *data, int matches)
+{
+	BasicPending *p = data;
+	BasicAuth *a = p->a;
+
+	if (!matches || p->user >= a->n_users) {
+		basic_finish(p, PROTOBUF_C_GRPC2_UNAUTHENTICATED,
+			     "invalid credentials", NULL);
+		return;
+	}
+	if (a->users[p->user].authorizer != NULL)
+		a->users[p->user].authorizer(&p->info,
+					     a->users[p->user].authorizer_data,
+					     basic_authorized, p);
+	else
+		basic_finish(p, PROTOBUF_C_GRPC2_OK, NULL,
+			     a->users[p->user].username);
+}
+
+/* Decode standard base64 (padding optional) into a new NUL-terminated buffer;
+ * NULL if malformed, if there is a NUL byte in it or out of memory. */
+static unsigned char *
+base64_decode(const char *in, size_t n, size_t *out_len)
+{
+	unsigned char *out = malloc(n / 4 * 3 + 4);
+	size_t o = 0;
+	unsigned acc = 0;
+	int bits = 0;
+	size_t i;
+
+	if (out == NULL)
+		return NULL;
+	for (i = 0; i < n; i++) {
+		const char *p;
+
+		if (in[i] == '=') {		/* only padding may follow */
+			size_t j;
+
+			for (j = i; j < n; j++)
+				if (in[j] != '=')
+					goto bad;
+			if (n - i > 2)
+				goto bad;
+			break;
+		}
+		p = in[i] != 0 ? strchr(b64_alphabet, in[i]) : NULL;
+		if (p == NULL)
+			goto bad;
+		acc = (acc << 6) | (unsigned) (p - b64_alphabet);
+		bits += 6;
+		if (bits >= 8) {
+			bits -= 8;
+			out[o++] = (unsigned char) (acc >> bits);
+			acc &= (1u << bits) - 1;
+		}
+	}
+	if (memchr(out, 0, o) != NULL)
+		goto bad;
+	out[o] = 0;
+	*out_len = o;
+	return out;
+bad:
+	memset(out, 0, n / 4 * 3 + 4);
+	free(out);
+	return NULL;
+}
+
+static void
+basic_check(ProtobufCGrpc2ServerAuth *self, const ProtobufCGrpc2CallInfo *info,
+	    const ProtobufCGrpc2Header *headers, size_t n_headers,
+	    ProtobufCGrpc2AuthDone done, void *done_data)
+{
+	BasicAuth *a = (BasicAuth *) self;
+	const char *v = NULL;
+	unsigned char *decoded = NULL;
+	size_t i, len = 0, ulen;
+	char *colon;
+	BasicPending *p;
+	const char *hashed;
+
+	for (i = 0; i < n_headers; i++)
+		if (strcmp(headers[i].name, "authorization") == 0 &&
+		    strncasecmp(headers[i].value, "Basic ", 6) == 0) {
+			v = headers[i].value + 6;
+			break;
+		}
+	while (v != NULL && *v == ' ')
+		v++;
+	if (v == NULL || *v == 0 ||
+	    (decoded = base64_decode(v, strlen(v), &len)) == NULL ||
+	    (colon = memchr(decoded, ':', len)) == NULL) {
+		if (decoded != NULL) {
+			memset(decoded, 0, len);
+			free(decoded);
+		}
+		done(done_data, PROTOBUF_C_GRPC2_UNAUTHENTICATED,
+		     "missing or malformed credentials", NULL);
+		return;
+	}
+	*colon = 0;				/* user name, password */
+	ulen = (size_t) (colon - (char *) decoded);
+
+	p = calloc(1, sizeof(*p));
+	if (p == NULL) {
+		memset(decoded, 0, len);
+		free(decoded);
+		done(done_data, PROTOBUF_C_GRPC2_RESOURCE_EXHAUSTED,
+		     "out of memory", NULL);
+		return;
+	}
+	memcpy(&p->info, info, info->struct_size < sizeof p->info ?
+	       info->struct_size : sizeof p->info);
+	p->info.struct_size = sizeof p->info;
+	if (info->peer != NULL) {
+		p->peer = strdup(info->peer);
+		p->info.peer = p->peer;
+		if (p->peer == NULL) {
+			free(p);
+			memset(decoded, 0, len);
+			free(decoded);
+			done(done_data, PROTOBUF_C_GRPC2_RESOURCE_EXHAUSTED,
+			     "out of memory", NULL);
+			return;
+		}
+	}
+	p->a = a;
+	p->done = done;
+	p->done_data = done_data;
+	for (p->user = 0; p->user < a->n_users; p->user++)
+		if (strlen(a->users[p->user].username) == ulen &&
+		    memcmp(a->users[p->user].username, decoded, ulen) == 0)
+			break;
+	hashed = p->user < a->n_users ? a->users[p->user].hashed_password
+				      : a->unknown_hash;
+	a->refs++;				/* the pending's reference */
+	if (hashed == NULL) {			/* unknown user, no decoy */
+		basic_finish(p, PROTOBUF_C_GRPC2_UNAUTHENTICATED,
+			     "invalid credentials", NULL);
+	} else {
+		a->check_password(a->check_password_data, colon + 1, hashed,
+				  basic_password_checked, p);
+	}
+	memset(decoded, 0, len);		/* secrets */
+	free(decoded);
+}
+
+static void
+basic_auth_ref(ProtobufCGrpc2ServerAuth *self)
+{
+	BasicAuth *a = (BasicAuth *) self;
+
+	if (a->floating)
+		a->floating = 0;
+	else
+		a->refs++;
+}
+
+static void
+basic_auth_destroy(ProtobufCGrpc2ServerAuth *self)
+{
+	BasicAuth *a = (BasicAuth *) self;
+	size_t i;
+
+	if (--a->refs > 0)
+		return;
+	for (i = 0; i < a->n_users; i++) {
+		BasicUser *u = &a->users[i];
+
+		if (u->destroy_authorizer_data != NULL)
+			u->destroy_authorizer_data(u->authorizer_data);
+		free(u->username);
+		if (u->hashed_password != NULL) {
+			memset(u->hashed_password, 0, strlen(u->hashed_password));
+			free(u->hashed_password);
+		}
+	}
+	free(a->users);
+	if (a->free_check_password_data != NULL)
+		a->free_check_password_data(a->check_password_data);
+	free(a->unknown_hash);
+	free(a);
+}
+
+ProtobufCGrpc2ServerAuth *
+protobuf_c_grpc2_server_auth_new_basic(const ProtobufCGrpc2BasicAuthOptions *options)
+{
+	ProtobufCGrpc2BasicAuthOptions o;
+	BasicAuth *a;
+	size_t i, j;
+
+	if (options == NULL ||
+	    PROTOBUF_C_GRPC2__COPY_OPTIONS(&o, options) != 0 ||
+	    o.check_password == NULL || (o.users == NULL && o.n_users > 0))
+		return NULL;
+	for (i = 0; i < o.n_users; i++) {
+		if (o.users[i].username == NULL ||
+		    o.users[i].hashed_password == NULL ||
+		    strchr(o.users[i].username, ':') != NULL)
+			return NULL;
+		for (j = 0; j < i; j++)
+			if (strcmp(o.users[j].username, o.users[i].username) == 0)
+				return NULL;
+	}
+	a = calloc(1, sizeof(*a));
+	if (a == NULL)
+		return NULL;
+	a->users = calloc(o.n_users ? o.n_users : 1, sizeof(*a->users));
+	if (a->users == NULL ||
+	    (o.unknown_user_hashed_password != NULL &&
+	     (a->unknown_hash = strdup(o.unknown_user_hashed_password)) == NULL))
+		goto fail;
+	for (i = 0; i < o.n_users; i++) {
+		BasicUser *u = &a->users[i];
+
+		u->username = strdup(o.users[i].username);
+		u->hashed_password = strdup(o.users[i].hashed_password);
+		u->authorizer = o.users[i].authorizer;
+		u->authorizer_data = o.users[i].authorizer_data;
+		u->destroy_authorizer_data = o.users[i].destroy_authorizer_data;
+		a->n_users = i + 1;
+		if (u->username == NULL || u->hashed_password == NULL)
+			goto fail;
+	}
+	a->check_password = o.check_password;
+	a->check_password_data = o.check_password_data;
+	a->free_check_password_data = o.free_check_password_data;
+	a->base.check = basic_check;
+	a->base.destroy = basic_auth_destroy;
+	a->base.ref = basic_auth_ref;
+	a->refs = 1;
+	a->floating = 1;
+	return &a->base;
+fail:
+	for (i = 0; i < a->n_users; i++) {
+		free(a->users[i].username);
+		free(a->users[i].hashed_password);
+	}
+	free(a->users);
+	free(a->unknown_hash);
+	free(a);
+	return NULL;
+}
+
+void
+protobuf_c_grpc2_check_password_plain(
+	void *user_data, const char *password, const char *hashed_password,
+	ProtobufCGrpc2CheckPasswordDone done, void *done_data)
+{
+	size_t a = strlen(password), b = strlen(hashed_password), i;
+	unsigned char diff = a != b;
+
+	(void) user_data;
+	for (i = 0; i < b; i++)
+		diff |= (unsigned char) ((i < a ? password[i] : 0) ^ hashed_password[i]);
+	done(done_data, diff == 0);
+}

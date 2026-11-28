@@ -367,7 +367,7 @@ For HTTP basic authentication (RFC 7617) use
 `ProtobufCGrpc2BasicCredentialsOptions` (`username`, which must not contain a
 colon, and `password`); it sends `authorization: Basic <base64(user:password)>`.
 Since that is the password itself, the TLS rule below applies to it with full
-force. A server checks it with a `ProtobufCGrpc2ServerAuth` of its own.
+force. `protobuf_c_grpc2_server_auth_new_basic()` is the matching server side (below).
 
 Your own `ProtobufCGrpc2CallCredentials` implements `get(self, io, info, done,
 done_data)` and answers by calling `done(done_data, status, message, headers,
@@ -380,6 +380,39 @@ the call is for. Credentials are attached only to TLS connections:
 `protobuf_c_grpc2_client_new()` refuses them without a `secure_transport`
 unless `allow_insecure_credentials` is set. Credential headers are sent with
 HPACK's "never index" flag, and the library never logs header values.
+
+**Basic authentication on a server** takes a list of users and a password
+checker. The checker is yours, so any hash will do, and it is asynchronous
+because good password hashes are slow on purpose: run them on a thread pool and
+answer with `done` from the loop thread (an I/O system's `post` gets you
+there), or answer before returning if the hash is cheap:
+
+    static void check_password(void *data, const char *password,
+                               const char *hashed_password,
+                               ProtobufCGrpc2CheckPasswordDone done, void *done_data)
+    {
+        done(done_data, my_hash_verify(password, hashed_password));
+    }
+
+    ProtobufCGrpc2BasicAuthUser users[] = {
+        { "alice", alice_hash, NULL, NULL, NULL },         /* may call anything */
+        { "bob",   bob_hash,   only_reads, &bob_policy, free_policy },
+    };
+    ProtobufCGrpc2BasicAuthOptions ba = PROTOBUF_C_GRPC2_BASIC_AUTH_OPTIONS_INIT;
+    ba.users = users;  ba.n_users = 2;
+    ba.check_password = check_password;
+    so.auth = protobuf_c_grpc2_server_auth_new_basic(&ba);
+
+Once the password is right, the user's *authorizer* (optional) decides whether
+this call is allowed: `void authorizer(const ProtobufCGrpc2CallInfo *info, void
+*authorizer_data, ProtobufCGrpc2AuthDone done, void *done_data)`, which also
+may answer now or later and says `PERMISSION_DENIED` to refuse. The handler's
+`protobuf_c_grpc2_current_call_principal()` is the user name. Unknown users
+and wrong passwords get the same `UNAUTHENTICATED` answer; to also hide *when*
+a user is unknown, set `unknown_user_hashed_password` so that a decoy check
+takes the same time. `protobuf_c_grpc2_check_password_plain` compares plain
+text, for tests only. Everything the callbacks are handed (passwords, hashes,
+`info`) is valid only until the callback returns.
 
 **Servers** get an *authenticator*, checked after the method is known and
 before anything is parsed or any handler runs:

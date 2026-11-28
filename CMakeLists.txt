@@ -256,6 +256,10 @@ if(BUILD_TESTS)
   add_test(NAME protocol COMMAND test-protocol)
   set_tests_properties(protocol PROPERTIES TIMEOUT 60)
 
+  add_executable(test-basic-auth t/basic-auth.c)
+  target_link_libraries(test-basic-auth protobuf-c-grpc2)
+  add_test(NAME basic-auth COMMAND test-basic-auth)
+
   if(POLL_FOUND)
     add_executable(test-poll t/poll.c)
     target_link_libraries(test-poll protobuf-c-grpc2-poll)
