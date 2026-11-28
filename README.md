@@ -570,6 +570,12 @@ breakdown per method; `protobuf_c_grpc2_stats_factory_small()` keeps the
 totals only (`n_methods` is then 0), a few numbers instead of a table. Write a
 factory of your own to feed a metrics system as things happen.
 
+An updater may also ask for timing: if it sets the optional
+`method_finished_duration`, the library reads the clock when a call starts and
+ends and calls it, after `method_end`, with the call's duration in
+nanoseconds. Without it the clock is never read. (The stock updaters do not
+use it.)
+
 Updaters run on the loop thread, like everything else in the library, and have
 no locking: ask for snapshots on that thread too (post to it from another
 thread, with the I/O system's `post`). Clients and servers made only with the

@@ -35,6 +35,8 @@ typedef struct {
 	ProtobufCGrpc2ServerStatsUpdater *inner;
 	int n_start, n_input, n_output, n_end, n_service_added;
 	int n_opened, n_closed, n_failed_end, n_destroyed;
+	int n_duration;
+	uint64_t longest_ns;
 	void *last_cookie;
 } Tally;
 
@@ -135,6 +137,18 @@ t_closed(ProtobufCGrpc2ServerStatsUpdater *u)
 	t->inner->connection_closed(t->inner);
 }
 
+static void
+t_duration(ProtobufCGrpc2StatsUpdater *u, void *m, int status, uint64_t ns)
+{
+	Tally *t = (Tally *) u;
+
+	(void) m; (void) status;
+	t->n_duration++;
+	if (ns > t->longest_ns)
+		t->longest_ns = ns;
+	assert(ns < 30ull * 1000000000ull);	/* well under the watchdog */
+}
+
 static ProtobufCGrpc2ClientStatsUpdater *
 tf_new_client(ProtobufCGrpc2StatsUpdaterFactory *f)
 {
@@ -159,6 +173,7 @@ tf_new_server(ProtobufCGrpc2StatsUpdaterFactory *f)
 	t.base.base.get_stats = t_get;
 	t.base.base.free_stats = t_free_stats;
 	t.base.base.destroy = t_destroy;
+	t.base.base.method_finished_duration = t_duration;
 	t.base.connection_opened = t_opened;
 	t.base.connection_closed = t_closed;
 	tally = &t;
@@ -379,6 +394,8 @@ check_everything(void *unused)
 	assert(tally->n_service_added == 1);
 	assert(tally->n_opened == 1 && tally->n_closed == 0);
 	assert(tally->last_cookie != NULL);
+	/* timed: one duration per call, each a little over zero */
+	assert(tally->n_duration == 7 && tally->longest_ns > 0);
 
 	/* the client that could not connect, with the small factory: its
 	 * calls failed, all of them counted, none still pending; no methods */

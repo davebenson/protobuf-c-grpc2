@@ -140,6 +140,21 @@ struct ProtobufCGrpc2StatsUpdater {
 			   ProtobufCGrpc2Stats *stats);
 	/** Optional. Frees the updater, when its server or client is freed. */
 	void (*destroy)(ProtobufCGrpc2StatsUpdater *self);
+	/**
+	 * Optional, and the way to ask for timing: if this is set, the library
+	 * reads the (monotonic) clock when each call starts and when it ends,
+	 * and calls this right after `method_end` with the time between them,
+	 * in nanoseconds: for a server, from the moment the method is found
+	 * to the call's end; for a client, from the invocation to the end
+	 * (including any wait for credentials or a connection, and for the
+	 * deadline of a call that times out). A call that fails at once, before
+	 * it is really under way, reports 0. If it is NULL, the clock is not
+	 * read and a call costs nothing for it (the state is one 64-bit
+	 * number in the call). `method` and `status` are as for `method_end`.
+	 */
+	void (*method_finished_duration)(ProtobufCGrpc2StatsUpdater *self,
+					 void *method, int status,
+					 uint64_t duration_ns);
 };
 
 /** The updater of a server. */

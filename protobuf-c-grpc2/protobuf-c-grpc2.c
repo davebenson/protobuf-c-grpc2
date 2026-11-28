@@ -107,6 +107,7 @@ struct Call {
 	int done;			/* final status determined */
 	ProtobufCGrpc2StatsUpdater *su;	/* counts the call; NULL: not counted */
 	void *su_cookie;		/* what method_start returned */
+	uint64_t su_start_ns;		/* when it began, if the updater times calls */
 
 	/* server side */
 	char *path;
@@ -344,8 +345,11 @@ call_count_start(Call *c, ProtobufCGrpc2StatsUpdater *su,
 		 const ProtobufCServiceDescriptor *d, unsigned method_index)
 {
 	c->su = su;
-	if (su != NULL)
+	if (su != NULL) {
 		c->su_cookie = su->method_start(su, d, method_index);
+		if (su->method_finished_duration != NULL)
+			c->su_start_ns = now_ns();
+	}
 }
 
 /* A call that fails before there is a Call to count it with. */
@@ -353,9 +357,15 @@ static void
 count_instant_failure(ProtobufCGrpc2StatsUpdater *su,
 		      const ProtobufCServiceDescriptor *d, unsigned method_index)
 {
-	if (su != NULL)
-		su->method_end(su, su->method_start(su, d, method_index),
-			       PROTOBUF_C_GRPC2_UNAVAILABLE);
+	void *cookie;
+
+	if (su == NULL)
+		return;
+	cookie = su->method_start(su, d, method_index);
+	su->method_end(su, cookie, PROTOBUF_C_GRPC2_UNAVAILABLE);
+	if (su->method_finished_duration != NULL)
+		su->method_finished_duration(su, cookie,
+					     PROTOBUF_C_GRPC2_UNAVAILABLE, 0);
 }
 
 /* The call's final status is determined: say so, once. */
@@ -363,8 +373,13 @@ static void
 call_mark_done(Call *c, int status)
 {
 	c->done = 1;
-	if (c->su != NULL)
+	if (c->su != NULL) {
 		c->su->method_end(c->su, c->su_cookie, status);
+		if (c->su->method_finished_duration != NULL)
+			c->su->method_finished_duration(
+				c->su, c->su_cookie, status,
+				now_ns() - c->su_start_ns);
+	}
 }
 
 static Call *
