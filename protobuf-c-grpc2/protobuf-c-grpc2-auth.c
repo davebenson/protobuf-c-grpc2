@@ -268,9 +268,7 @@ typedef struct {
 	bool floating;
 	BasicUser *users;
 	size_t n_users;
-	ProtobufCGrpc2CheckPasswordFn check_password;
-	void *check_password_data;
-	void (*free_check_password_data)(void *);
+	ProtobufCGrpc2PasswordChecker *checker;
 	char *unknown_hash;
 } BasicAuth;
 
@@ -453,7 +451,7 @@ basic_check(ProtobufCGrpc2ServerAuth *self, const ProtobufCGrpc2CallInfo *info,
 		basic_finish(p, PROTOBUF_C_GRPC2_UNAUTHENTICATED,
 			     "invalid credentials", NULL);
 	} else {
-		a->check_password(a->check_password_data, colon + 1, hashed,
+		a->checker->check(a->checker, colon + 1, hashed,
 				  basic_password_checked, p);
 	}
 	memset(decoded, 0, len);		/* secrets */
@@ -491,8 +489,8 @@ basic_auth_destroy(ProtobufCGrpc2ServerAuth *self)
 		}
 	}
 	free(a->users);
-	if (a->free_check_password_data != NULL)
-		a->free_check_password_data(a->check_password_data);
+	if (a->checker != NULL && a->checker->destroy != NULL)
+		a->checker->destroy(a->checker);
 	free(a->unknown_hash);
 	free(a);
 }
@@ -506,7 +504,7 @@ protobuf_c_grpc2_server_auth_new_basic(const ProtobufCGrpc2BasicAuthOptions *opt
 
 	if (options == NULL ||
 	    PROTOBUF_C_GRPC2__COPY_OPTIONS(&o, options) != 0 ||
-	    o.check_password == NULL || (o.users == NULL && o.n_users > 0))
+	    o.password_checker == NULL || o.password_checker->check == NULL || (o.users == NULL && o.n_users > 0))
 		return NULL;
 	for (i = 0; i < o.n_users; i++) {
 		if (o.users[i].username == NULL ||
@@ -537,9 +535,9 @@ protobuf_c_grpc2_server_auth_new_basic(const ProtobufCGrpc2BasicAuthOptions *opt
 		if (u->username == NULL || u->hashed_password == NULL)
 			goto fail;
 	}
-	a->check_password = o.check_password;
-	a->check_password_data = o.check_password_data;
-	a->free_check_password_data = o.free_check_password_data;
+	a->checker = o.password_checker;
+	if (a->checker->ref != NULL)		/* else ownership is transferred */
+		a->checker->ref(a->checker);
 	a->base.check = basic_check;
 	a->base.destroy = basic_auth_destroy;
 	a->base.ref = basic_auth_ref;
@@ -557,16 +555,24 @@ fail:
 	return NULL;
 }
 
-void
-protobuf_c_grpc2_check_password_plain(
-	void *user_data, const char *password, const char *hashed_password,
-	ProtobufCGrpc2CheckPasswordDone done, void *done_data)
+static void
+plain_check(ProtobufCGrpc2PasswordChecker *self, const char *password,
+	    const char *hashed_password, ProtobufCGrpc2CheckPasswordDone done,
+	    void *done_data)
 {
 	size_t a = strlen(password), b = strlen(hashed_password), i;
 	unsigned char diff = a != b;
 
-	(void) user_data;
+	(void) self;
 	for (i = 0; i < b; i++)
 		diff |= (unsigned char) ((i < a ? password[i] : 0) ^ hashed_password[i]);
 	done(done_data, diff == 0);
+}
+
+static ProtobufCGrpc2PasswordChecker plain_checker = { "plain", plain_check, NULL, NULL };
+
+ProtobufCGrpc2PasswordChecker *
+protobuf_c_grpc2_password_checker_plain(void)
+{
+	return &plain_checker;
 }

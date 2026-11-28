@@ -382,17 +382,19 @@ unless `allow_insecure_credentials` is set. Credential headers are sent with
 HPACK's "never index" flag, and the library never logs header values.
 
 **Basic authentication on a server** takes a list of users and a password
-checker. The checker is yours, so any hash will do, and it is asynchronous
+checker. The checker is a plugin object (a `check` function, an optional `name`, and
+`ref`/`destroy` if it holds state; a static one needs neither), so any hash will do, and it is asynchronous
 because good password hashes are slow on purpose: run them on a thread pool and
 answer with `done` from the loop thread (an I/O system's `post` gets you
 there), or answer before returning if the hash is cheap:
 
-    static void check_password(void *data, const char *password,
-                               const char *hashed_password,
-                               ProtobufCGrpc2CheckPasswordDone done, void *done_data)
+    static void check(ProtobufCGrpc2PasswordChecker *self, const char *password,
+                      const char *hashed_password,
+                      ProtobufCGrpc2CheckPasswordDone done, void *done_data)
     {
         done(done_data, my_hash_verify(password, hashed_password));
     }
+    static ProtobufCGrpc2PasswordChecker my_checker = { "bcrypt", check, NULL, NULL };
 
     ProtobufCGrpc2BasicAuthUser users[] = {
         { "alice", alice_hash, NULL, NULL, NULL },         /* may call anything */
@@ -400,7 +402,7 @@ there), or answer before returning if the hash is cheap:
     };
     ProtobufCGrpc2BasicAuthOptions ba = PROTOBUF_C_GRPC2_BASIC_AUTH_OPTIONS_INIT;
     ba.users = users;  ba.n_users = 2;
-    ba.check_password = check_password;
+    ba.password_checker = &my_checker;
     so.auth = protobuf_c_grpc2_server_auth_new_basic(&ba);
 
 Once the password is right, the user's *authorizer* (optional) decides whether
@@ -410,7 +412,7 @@ may answer now or later and says `PERMISSION_DENIED` to refuse. The handler's
 `protobuf_c_grpc2_current_call_principal()` is the user name. Unknown users
 and wrong passwords get the same `UNAUTHENTICATED` answer; to also hide *when*
 a user is unknown, set `unknown_user_hashed_password` so that a decoy check
-takes the same time. `protobuf_c_grpc2_check_password_plain` compares plain
+takes the same time. `protobuf_c_grpc2_password_checker_plain()` compares plain
 text, for tests only. Everything the callbacks are handed (passwords, hashes,
 `info`) is valid only until the callback returns.
 

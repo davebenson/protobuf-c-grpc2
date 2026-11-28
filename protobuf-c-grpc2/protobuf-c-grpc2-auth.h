@@ -250,37 +250,56 @@ typedef void (*ProtobufCGrpc2AuthorizerFn)(
 	const ProtobufCGrpc2CallInfo *info, void *authorizer_data,
 	ProtobufCGrpc2AuthDone done, void *done_data);
 
-/** The answer of a ProtobufCGrpc2CheckPasswordFn: true if it matches. */
+/** The answer of ProtobufCGrpc2PasswordChecker::check: true if it matches. */
 typedef void (*ProtobufCGrpc2CheckPasswordDone)(void *done_data, bool matches);
 
 /**
- * Checks a password against the hashed form stored for the user. Yours: any
- * hash (bcrypt, scrypt, argon2, PBKDF2...), in whatever format
- * `hashed_password` is in. Hashes that are slow on purpose should run
- * somewhere else, such as a thread pool, and answer through `done` later, on
- * the loop thread (an I/O system's `post` brings a result back to it): the
- * loop keeps serving meanwhile. Answering before returning is the fast path.
- * `done` is called exactly once. `password` and `hashed_password` are valid
- * only until this function returns: copy them to keep them.
+ * Checks passwords against the hashed form stored for a user. A plugin object
+ * like the others of this file: embed the struct as the first member of your
+ * own (to keep a thread pool, a cost setting... in it) and fill in the
+ * function pointers. A checker that needs no state can be one static object
+ * with `destroy` and `ref` NULL, which the library then neither frees nor
+ * counts.
  */
-typedef void (*ProtobufCGrpc2CheckPasswordFn)(
-	void *user_data, const char *password, const char *hashed_password,
-	ProtobufCGrpc2CheckPasswordDone done, void *done_data);
+typedef struct ProtobufCGrpc2PasswordChecker ProtobufCGrpc2PasswordChecker;
+struct ProtobufCGrpc2PasswordChecker {
+	/** Optional: what the hash is, for logs and messages ("bcrypt",
+	 *  "argon2id", "plain"...). Must stay valid as long as the checker. */
+	const char *name;
+	/**
+	 * Check `password` against `hashed_password`, in whatever format
+	 * that is: any hash (bcrypt, scrypt, argon2, PBKDF2...). Hashes that
+	 * are slow on purpose should run somewhere else, such as a thread
+	 * pool, and answer through `done` later, on the loop thread (an I/O
+	 * system's `post` brings a result back to it): the loop keeps serving
+	 * meanwhile. Answering before returning is the fast path. `done` is
+	 * called exactly once. `password` and `hashed_password` are valid
+	 * only until this function returns: copy them to keep them.
+	 */
+	void (*check)(ProtobufCGrpc2PasswordChecker *self,
+		      const char *password, const char *hashed_password,
+		      ProtobufCGrpc2CheckPasswordDone done, void *done_data);
+	/** Optional. Release one reference, freeing the object with the last;
+	 *  see ProtobufCGrpc2CallCredentials::destroy. Not called until every
+	 *  check that is still outstanding has answered. */
+	void (*destroy)(ProtobufCGrpc2PasswordChecker *self);
+	/** Optional. Take one reference; floating, as for
+	 *  ProtobufCGrpc2IoSystem::ref. */
+	void (*ref)(ProtobufCGrpc2PasswordChecker *self);
+};
 
 /**
- * A ready-made ProtobufCGrpc2CheckPasswordFn for tests and development: the
- * "hashed" password is the password itself, compared in constant time. Do not
- * store plain passwords.
+ * A ready-made checker for tests and development: the "hashed" password is
+ * the password itself, compared in constant time. Do not store plain
+ * passwords. A static object: no need to destroy it.
  */
-void protobuf_c_grpc2_check_password_plain(
-	void *user_data, const char *password, const char *hashed_password,
-	ProtobufCGrpc2CheckPasswordDone done, void *done_data);
+ProtobufCGrpc2PasswordChecker *protobuf_c_grpc2_password_checker_plain(void);
 
 /** One user of a basic-authentication server. */
 typedef struct ProtobufCGrpc2BasicAuthUser {
 	/** Required, must not contain ':'; copied. */
 	const char *username;
-	/** Required: what the options' `check_password` compares the password
+	/** Required: what the options' `password_checker` compares the password
 	 *  with; copied. */
 	const char *hashed_password;
 	/** Optional: decides which calls this user may make, after the
@@ -300,14 +319,12 @@ typedef struct ProtobufCGrpc2BasicAuthOptions {
 	/** The users, copied; at most one entry per user name. */
 	const ProtobufCGrpc2BasicAuthUser *users;
 	size_t n_users;
-	/** Required. */
-	ProtobufCGrpc2CheckPasswordFn check_password;
-	/** Passed to `check_password`. */
-	void *check_password_data;
-	/** Optional: called with `check_password_data` when the authenticator
-	 *  is destroyed. (Not called if its constructor fails.) */
-	void (*free_check_password_data)(void *check_password_data);
-	/** Optional: a hash, in the format `check_password` takes, that is
+	/** Required: the password checker. The authenticator takes
+	 *  ownership as the other plugins do (`ref`, then `destroy` when the
+	 *  authenticator is destroyed; neither if it has none). Not touched
+	 *  if the constructor fails. */
+	ProtobufCGrpc2PasswordChecker *password_checker;
+	/** Optional: a hash, in the format the checker takes, that is
 	 *  checked (and its result ignored) when the user name is unknown.
 	 *  Without it an unknown user is refused at once, which, with a slow
 	 *  hash, tells a caller who measures the time that the user does not

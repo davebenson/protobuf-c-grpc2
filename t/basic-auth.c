@@ -36,10 +36,11 @@ static bool held_matches;
 static int checker_freed;
 
 static void
-checker(void *ud, const char *password, const char *hashed,
-	ProtobufCGrpc2CheckPasswordDone done, void *done_data)
+checker_check(ProtobufCGrpc2PasswordChecker *self, const char *password,
+	      const char *hashed, ProtobufCGrpc2CheckPasswordDone done,
+	      void *done_data)
 {
-	(void) ud;
+	(void) self;
 	n_checks++;
 	snprintf(seen_password, sizeof seen_password, "%s", password);
 	snprintf(seen_hash, sizeof seen_hash, "%s", hashed);
@@ -63,12 +64,25 @@ release_held(void)
 	d(held_data, held_matches);
 }
 
+static int checker_refs_taken;
+
 static void
-free_checker(void *ud)
+checker_ref(ProtobufCGrpc2PasswordChecker *self)
 {
-	(void) ud;
+	(void) self;
+	checker_refs_taken++;
+}
+
+static void
+checker_destroy(ProtobufCGrpc2PasswordChecker *self)
+{
+	(void) self;
 	checker_freed++;
 }
+
+static ProtobufCGrpc2PasswordChecker the_checker = {
+	"test", checker_check, checker_destroy, checker_ref
+};
 
 /* ---- authorizers ---- */
 static int authorizer_calls, authz_defer, authorizers_freed;
@@ -182,7 +196,7 @@ main(void)
 	/* bad options */
 	assert(protobuf_c_grpc2_server_auth_new_basic(NULL) == NULL);
 	assert(protobuf_c_grpc2_server_auth_new_basic(&o) == NULL);	/* no checker */
-	o.check_password = checker;
+	o.password_checker = &the_checker;
 	o.users = dup;
 	o.n_users = 2;
 	assert(protobuf_c_grpc2_server_auth_new_basic(&o) == NULL);	/* duplicate */
@@ -192,12 +206,13 @@ main(void)
 	o.users = NULL;
 	assert(protobuf_c_grpc2_server_auth_new_basic(&o) == NULL);
 	assert(checker_freed == 0 && authorizers_freed == 0);	/* not ours yet */
+	assert(checker_refs_taken == 0);
 
 	o.users = users;
 	o.n_users = 4;
-	o.free_check_password_data = free_checker;
 	auth = protobuf_c_grpc2_server_auth_new_basic(&o);
 	assert(auth != NULL);
+	assert(checker_refs_taken == 1);	/* taken over by the authenticator */
 	auth->ref(auth);			/* claim the floating reference */
 
 	/* the fast path: the verdict is in before check returns */
@@ -311,14 +326,15 @@ main(void)
 	auth->destroy(auth);
 	assert(checker_freed == 2 && authorizers_freed == 6);
 
-	/* the stock plain checker */
+	/* the stock plain checker: a static object, named */
+	assert(strcmp(protobuf_c_grpc2_password_checker_plain()->name, "plain") == 0);
 	{
 		ProtobufCGrpc2BasicAuthOptions p = PROTOBUF_C_GRPC2_BASIC_AUTH_OPTIONS_INIT;
 		ProtobufCGrpc2BasicAuthUser u = { "u", "secret", NULL, NULL, NULL };
 
 		p.users = &u;
 		p.n_users = 1;
-		p.check_password = protobuf_c_grpc2_check_password_plain;
+		p.password_checker = protobuf_c_grpc2_password_checker_plain();
 		auth = protobuf_c_grpc2_server_auth_new_basic(&p);
 		assert(auth != NULL);
 		auth->ref(auth);
@@ -337,7 +353,7 @@ main(void)
 	{
 		ProtobufCGrpc2BasicAuthOptions p = PROTOBUF_C_GRPC2_BASIC_AUTH_OPTIONS_INIT;
 
-		p.check_password = protobuf_c_grpc2_check_password_plain;
+		p.password_checker = protobuf_c_grpc2_password_checker_plain();
 		auth = protobuf_c_grpc2_server_auth_new_basic(&p);
 		assert(auth != NULL);
 		auth->ref(auth);
