@@ -442,8 +442,8 @@ void protobuf_c_grpc2_client_free(ProtobufCGrpc2Client *client);
 
 /**
  * A snapshot of what the server has counted: calls and messages in total and
- * (with the default factory) for every method of its services, and its
- * connections. A server counts a call from the moment it knows the method, so
+ * (with the default factory) for every method of its services that has had a
+ * call, and its connections. A server counts a call from the moment it knows the method, so
  * calls an authenticator turns down count as failed; requests for services or
  * methods it does not have are not counted. Give the snapshot back with
  * protobuf_c_grpc2_server_free_stats() (it is the server's updater that frees

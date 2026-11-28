@@ -95,8 +95,11 @@ typedef struct ProtobufCGrpc2Stats {
 	 *  Always 0 for servers. */
 	uint64_t connect_failures;
 
-	/** The methods, if the updater keeps track of them (the "small"
-	 *  factory does not: 0 and NULL then). */
+	/** The methods that have had a call, if the updater keeps track of
+	 *  them (the "small" factory does not: 0 and NULL then); a method
+	 *  that was never called is left out. Services are in the order of
+	 *  their names, and the methods of a service in the order of the
+	 *  descriptor. */
 	size_t n_methods;
 	ProtobufCGrpc2MethodStats *methods;
 } ProtobufCGrpc2Stats;
@@ -148,7 +151,7 @@ struct ProtobufCGrpc2StatsUpdater {
 	/**
 	 * A service is registered with the server, or the client hands out a
 	 * handle for it: a chance to set up for its methods before the first
-	 * call, and to list them in a snapshot though no call has come yet.
+	 * call.
 	 * Returns 0, or -1 if out of memory (a server then refuses the
 	 * service, a client the handle).
 	 */

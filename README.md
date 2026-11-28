@@ -557,8 +557,8 @@ a string to `free()`.
 A server counts a call from the moment it knows the method (so calls an
 authenticator turns down count as failed) and ignores requests for methods it
 does not have; a client counts a call when it is invoked, including one that
-fails at once. A server lists all the methods of its services; a client those
-of the services it has handed out handles for, adding up all the handles of a
+fails at once. Snapshots list the methods that have had a call, and leave out the
+others (which would be all zeros); a client adds up all the handles of a
 service and all its connections.
 
 The counting is done by a plugin, defined in `protobuf-c-grpc2-stats.h`, a

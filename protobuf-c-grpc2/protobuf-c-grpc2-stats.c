@@ -148,9 +148,10 @@ service_name(const ServiceEntry *e)
 	return e->descriptor->name != NULL ? e->descriptor->name : "";
 }
 
-/* Fill in the methods of a snapshot: all the methods of the services that are
- * known, services in the order of their names (the table's own order is by
- * address, which differs from run to run). 0, or -1 if out of memory. */
+/* Fill in the methods of a snapshot: the methods that have had a call (a
+ * method never called is all zeros: not worth a line), services in the order
+ * of their names (the table's own order is by address, which differs from
+ * run to run). 0, or -1 if out of memory. */
 static int
 table_snapshot(const MethodTable *t, ProtobufCGrpc2Stats *s)
 {
@@ -184,7 +185,8 @@ table_snapshot(const MethodTable *t, ProtobufCGrpc2Stats *s)
 			const Counters *c = &e->methods[j];
 			ProtobufCGrpc2MethodStats *m = &s->methods[n];
 
-			if (e->descriptor->methods[j].name == NULL)
+			if (e->descriptor->methods[j].name == NULL ||
+			    c->started == 0)
 				continue;
 			m->struct_size = sizeof *m;
 			m->service = e->descriptor;
@@ -202,6 +204,10 @@ table_snapshot(const MethodTable *t, ProtobufCGrpc2Stats *s)
 	}
 	free(order);
 	s->n_methods = n;
+	if (n == 0) {			/* nothing was called: no list at all */
+		free(s->methods);
+		s->methods = NULL;
+	}
 	return 0;
 }
 

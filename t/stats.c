@@ -25,7 +25,8 @@ static size_t n_done, n_dead_done;
 static bool finished;
 static ProtobufCService *dead_svc;
 
-#define N_CALLS 7		/* on the live client */
+#define N_FAKE 8		/* services nobody serves, called once each */
+#define N_CALLS (7 + N_FAKE)	/* on the live client */
 #define DEAD_CALLS 2		/* on the client of nobody */
 
 /* ---- the server's updater: the default one, with a tally of the events ---- */
@@ -237,12 +238,16 @@ greeter_say_hello(Example__Greeter_Service *s, const Example__HelloRequest *req,
 {
 	Example__HelloReply reply = EXAMPLE__HELLO_REPLY__INIT;
 	ProtobufCGrpc2Stats *st;
+	size_t i;
 	(void) s;
 
 	/* the call being handled is pending */
 	st = protobuf_c_grpc2_server_get_stats(server);
-	assert(st != NULL && st->n_methods == 3);
-	assert(st->pending >= 1 && st->methods[0].pending >= 1);
+	assert(st != NULL && st->n_methods >= 1);
+	assert(st->pending >= 1);
+	for (i = 0; i < st->n_methods; i++)
+		if (strcmp(st->methods[i].method->name, "SayHello") == 0)
+			assert(st->methods[i].pending >= 1);
 	protobuf_c_grpc2_server_free_stats(server, st);
 	in_flight_seen++;
 
@@ -311,7 +316,6 @@ greeter_collect(Example__Greeter_Service *s, const Example__HelloRequest *first,
 
 /* ---- more services, to put the client's table through its paces ---- */
 
-#define N_FAKE 8
 static ProtobufCMethodDescriptor fake_methods[N_FAKE][2];
 static ProtobufCServiceDescriptor fake[N_FAKE];
 
@@ -325,7 +329,11 @@ fake_services_init(void)
 
 		snprintf(names[i], sizeof names[i], "s%d", i);
 		fake_methods[i][0].name = "Alpha";
+		fake_methods[i][0].input = &example__hello_request__descriptor;
+		fake_methods[i][0].output = &example__hello_reply__descriptor;
 		fake_methods[i][1].name = "Beta";
+		fake_methods[i][1].input = &example__hello_request__descriptor;
+		fake_methods[i][1].output = &example__hello_reply__descriptor;
 		fake[i].magic = PROTOBUF_C__SERVICE_DESCRIPTOR_MAGIC;
 		fake[i].name = names[i];
 		fake[i].short_name = names[i];
@@ -334,6 +342,24 @@ fake_services_init(void)
 		fake[i].n_methods = 2;
 		fake[i].methods = fake_methods[i];
 	}
+}
+
+/* A call to the first method of a service the server does not have. */
+static ProtobufCService *fake_svc[N_FAKE];
+
+static void
+fake_closure(const ProtobufCMessage *m, void *data)
+{
+	(void) m; (void) data;
+}
+
+static void
+call_fake(ProtobufCService *svc)
+{
+	Example__HelloRequest req = EXAMPLE__HELLO_REQUEST__INIT;
+
+	req.name = "nobody";
+	svc->invoke(svc, 0, &req.base, fake_closure, NULL);
 }
 
 /* ---- the stock updaters, driven by hand ---- */
@@ -373,10 +399,11 @@ check_stock(ProtobufCGrpc2StatsUpdaterFactory *f, bool methods, bool timed)
 		assert(s->total_duration_ns == (timed ? 14000 : 0));
 		assert(s->max_duration_ns == (timed ? 9000 : 0));
 		if (methods) {
-			assert(s->n_methods == 3 && s->methods[0].completed == 2);
+			/* only the method that was called is listed */
+			assert(s->n_methods == 1 && s->methods[0].completed == 2);
+			assert(s->methods[0].method == &example__greeter__descriptor.methods[0]);
 			assert(s->methods[0].total_duration_ns == (timed ? 14000 : 0));
 			assert(s->methods[0].max_duration_ns == (timed ? 9000 : 0));
-			assert(s->methods[1].completed == 0);
 		} else {
 			assert(s->n_methods == 0 && s->methods == NULL);
 		}
@@ -401,7 +428,7 @@ check_everything(void *unused)
 	assert(srv != NULL && cli != NULL && dead != NULL);
 	assert(srv->struct_size == sizeof *srv);
 	assert(srv->is_server && !cli->is_server);
-	assert(srv->n_methods == 3 && cli->n_methods == 3 + 2 * N_FAKE);
+	assert(srv->n_methods == 3 && cli->n_methods == 3 + N_FAKE);
 
 	/* SayHello: five calls, one of which fails; the server gets every
 	 * request and answers those that did not */
@@ -416,21 +443,23 @@ check_everything(void *unused)
 	assert(srv->methods[0].service == &example__greeter__descriptor);
 	assert(strcmp(srv->methods[2].method->name, "Collect") == 0);
 
-	/* the other services, handed out in a scrambled order, are listed in the
-	 * order of their names after "example.Greeter" */
+	/* the other services, handed out in a scrambled order and called once
+	 * each (which the server answers UNIMPLEMENTED), are listed in the order
+	 * of their names after "example.Greeter"; their uncalled "Beta" methods
+	 * are not listed at all */
 	for (k = 0; k < N_FAKE; k++) {
-		const ProtobufCGrpc2MethodStats *m = &cli->methods[3 + 2 * k];
+		const ProtobufCGrpc2MethodStats *m = &cli->methods[3 + k];
 
 		assert(m->service == &fake[k] && strcmp(m->method->name, "Alpha") == 0);
-		assert(strcmp(m[1].method->name, "Beta") == 0);
-		expect("client", m, 0, 0, 0, 0, 0);
+		expect("client", m, 0, 1, 1, 0, 1);
+		assert(m->total_duration_ns > 0);
 	}
 
 	/* the totals */
 	t = totals(srv);
-	expect("server", &t, 0, 7, 1, 9, 8);
+	expect("server", &t, 0, 7, 1, 9, 8);	/* services it lacks are not counted */
 	t = totals(cli);
-	expect("client", &t, 0, 7, 1, 8, 9);
+	expect("client", &t, 0, 7 + N_FAKE, 1 + N_FAKE, 8, 9 + N_FAKE);
 
 	/* connections: one, still open; nothing failed */
 	assert(srv->connections_opened == 1 && srv->connections_closed == 0);
@@ -467,8 +496,6 @@ check_everything(void *unused)
 		assert(cli->methods[k].max_duration_ns <= cli->methods[k].total_duration_ns);
 		assert(cli->methods[k].max_duration_ns > 0);
 	}
-	for (k = 3; k < 3 + 2 * N_FAKE; k++)	/* never called */
-		assert(cli->methods[k].total_duration_ns == 0);
 	/* the sum of the methods' times is the total */
 	{
 		uint64_t sum = 0, longest = 0;
@@ -497,7 +524,10 @@ check_everything(void *unused)
 		assert(strstr(text, "  example.Greeter/SayHello: 0 pending, 5 completed "
 			      "(1 failed), 5 in, 4 out\n") != NULL);
 		assert(strstr(text, "total") == NULL);
-		assert(strncmp(ctext, "client: 7 calls", 15) == 0);
+		assert(strncmp(ctext, "client: 15 calls", 16) == 0);
+		assert(strstr(ctext, "s3/Alpha: 0 pending, 1 completed (1 failed), "
+			      "0 in, 1 out, total ") != NULL);
+		assert(strstr(ctext, "Beta") == NULL);
 		assert(strstr(ctext, "0 connection attempts failed, total ") != NULL);
 		assert(strstr(ctext, "mean") != NULL && strstr(ctext, "max") != NULL);
 		assert(strstr(ctext, "Collect: 0 pending, 1 completed (0 failed), "
@@ -624,11 +654,9 @@ main(void)
 	assert(server != NULL);
 	assert(protobuf_c_grpc2_server_listen(server, "127.0.0.1", port) == 0);
 
-	/* before anything has happened: every method listed, all zero */
+	/* before anything has happened: no method listed */
 	st = protobuf_c_grpc2_server_get_stats(server);
-	assert(st != NULL && st->n_methods == 3);
-	for (i = 0; i < 3; i++)
-		expect("server", &st->methods[i], 0, 0, 0, 0, 0);
+	assert(st != NULL && st->n_methods == 0 && st->methods == NULL);
 	protobuf_c_grpc2_server_free_stats(server, st);
 	assert(tally->n_service_added == 1);
 	assert(protobuf_c_grpc2_server_get_stats(NULL) == NULL);
@@ -652,7 +680,8 @@ main(void)
 	for (k = 0; k < N_FAKE / 2; k++) {
 		static const int first[] = { 4, 0, 6, 2 };
 
-		assert(protobuf_c_grpc2_client_get_service(client, &fake[first[k]]) != NULL);
+		fake_svc[k] = protobuf_c_grpc2_client_get_service(client, &fake[first[k]]);
+		assert(fake_svc[k] != NULL);
 	}
 	req.name = "a";
 	for (k = 0; k < 4; k++)
@@ -673,12 +702,18 @@ main(void)
 	}
 	example__hello_request__input_stream__send(in, NULL);
 
-	/* services handed out while calls are in flight: the table is
-	 * reshuffled under their cookies */
+	/* calls on the first four fake services, in flight while four more
+	 * services are handed out and called: the table is reshuffled under
+	 * the cookies of the calls in flight */
+	for (k = 0; k < N_FAKE / 2; k++)
+		call_fake(fake_svc[k]);
 	for (k = 0; k < N_FAKE / 2; k++) {
 		static const int later[] = { 7, 3, 1, 5 };
 
-		assert(protobuf_c_grpc2_client_get_service(client, &fake[later[k]]) != NULL);
+		fake_svc[N_FAKE / 2 + k] =
+			protobuf_c_grpc2_client_get_service(client, &fake[later[k]]);
+		assert(fake_svc[N_FAKE / 2 + k] != NULL);
+		call_fake(fake_svc[N_FAKE / 2 + k]);
 	}
 
 	/* nobody listens on dead_port */
