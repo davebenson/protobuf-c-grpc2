@@ -1,4 +1,5 @@
 /* libuv implementation of ProtobufCGrpc2IoSystem. */
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,7 +17,7 @@ typedef struct {
 	ProtobufCGrpc2IoSystem base;	/* must be first */
 	uv_loop_t *loop;
 	int refs;
-	int floating;		/* the creation reference is not yet claimed */
+	bool floating;		/* the creation reference is not yet claimed */
 	/* post(): the only thing other threads touch */
 	uv_async_t async;
 	uv_mutex_t post_mutex;
@@ -26,7 +27,7 @@ typedef struct {
 typedef struct {
 	uv_tcp_t tcp;			/* must be first */
 	ProtobufCGrpc2IoHandler handler;
-	int started;
+	bool started;
 	char rbuf[16384];
 } UvStream;
 
@@ -63,7 +64,7 @@ stream_closed(uv_handle_t *h)
 	UvStream *s = (UvStream *) h;
 	void (*closed)(void *) = s->handler.closed;
 	void *data = s->handler.data;
-	int started = s->started;
+	bool started = s->started;
 
 	free(s);
 	if (started && closed != NULL)
@@ -102,7 +103,7 @@ uv_stream_start_(ProtobufCGrpc2IoSystem *io, void *stream,
 	s->handler = *handler;
 	if (uv_read_start((uv_stream_t *) &s->tcp, stream_alloc, stream_read) != 0)
 		return -1;
-	s->started = 1;		/* only now will `closed` be reported */
+	s->started = true;		/* only now will `closed` be reported */
 	return 0;
 }
 
@@ -213,7 +214,7 @@ typedef struct UvConnect {
 	UvStream *stream;		/* the attempt in flight */
 	void (*connected)(void *, void *, int);
 	void *data;
-	int cancelled;
+	bool cancelled;
 	int outstanding;		/* getaddrinfo / connect requests in flight */
 } UvConnect;
 
@@ -348,7 +349,7 @@ uv_cancel_connect_(ProtobufCGrpc2IoSystem *io, void *handle)
 	UvConnect *uc = handle;
 	(void) io;
 
-	uc->cancelled = 1;
+	uc->cancelled = true;
 	if (uc->stream != NULL) {
 		/* the pending connect request completes with UV_ECANCELED */
 		uv_close((uv_handle_t *) &uc->stream->tcp, stream_closed);
@@ -443,7 +444,7 @@ uv_ref_(ProtobufCGrpc2IoSystem *io)
 	/* like g_object_ref_sink(): the first reference claims the creation
 	 * reference instead of adding one */
 	if (u->floating)
-		u->floating = 0;
+		u->floating = false;
 	else
 		u->refs++;
 }
@@ -558,6 +559,6 @@ protobuf_c_grpc2_io_system_new_uv(const ProtobufCGrpc2UvOptions *options)
 	io->base.ref = uv_ref_;
 	io->base.post = uv_post_;
 	io->refs = 1;
-	io->floating = 1;
+	io->floating = true;
 	return &io->base;
 }

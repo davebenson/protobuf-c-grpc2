@@ -3,6 +3,7 @@
  * list of connections. The per-connection work (moving bytes between the I/O
  * stream, the optional TLS session and the HTTP/2 connection) is in pump.c.
  */
+#include <stdbool.h>
 #include <pthread.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -83,14 +84,14 @@ typedef struct {
 	ServerShared *shared;
 	struct Call *call;
 	const ProtobufCMessageDescriptor *output;	/* of the response */
-	int output_streaming;
+	bool output_streaming;
 } SafeClosure;
 
 typedef struct {
 	SafeClosure *sc;
 	uint8_t *data;			/* the packed response, if any */
 	size_t len;
-	int has_message;
+	bool has_message;
 } Response;
 
 static void
@@ -109,7 +110,7 @@ safe_closure_is_final(const SafeClosure *sc, const ProtobufCMessage *msg)
 void *
 protobuf_c_grpc2__safe_closure_new(ServerShared *shared, struct Call *call,
 				   const ProtobufCMessageDescriptor *output,
-				   int output_streaming)
+				   bool output_streaming)
 {
 	SafeClosure *sc = calloc(1, sizeof(*sc));
 
@@ -129,7 +130,7 @@ response_run(void *arg)
 	Response *r = arg;
 	SafeClosure *sc = r->sc;
 	ProtobufCMessage *m = NULL;
-	int final;
+	bool final;
 
 	if (r->has_message)
 		m = protobuf_c_message_unpack(sc->output, NULL, r->len, r->data);
@@ -153,7 +154,7 @@ protobuf_c_grpc2__safe_closure(const ProtobufCMessage *msg, void *data)
 	Response *r;
 
 	if (pthread_equal(pthread_self(), sc->shared->home)) {
-		int final = safe_closure_is_final(sc, msg);
+		bool final = safe_closure_is_final(sc, msg);
 
 		protobuf_c_grpc2__server_respond(sc->call, msg);
 		if (final)
@@ -168,7 +169,7 @@ protobuf_c_grpc2__safe_closure(const ProtobufCMessage *msg, void *data)
 		if (r->data != NULL) {
 			protobuf_c_message_pack(msg, r->data);
 			r->len = n;
-			r->has_message = 1;
+			r->has_message = true;
 		}
 		else {
 			free(r);
@@ -216,7 +217,7 @@ server_conn_closing(ConnPump *p, void *arg)
 }
 
 static void
-server_conn_closed(void *arg, int established)
+server_conn_closed(void *arg, bool established)
 {
 	ProtobufCGrpc2Server *server = arg;
 	(void) established;

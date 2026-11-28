@@ -19,6 +19,7 @@
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
 #endif
+#include <stdbool.h>
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -51,7 +52,7 @@ struct Entry {
 	int kind;
 	int fd;			/* -1 once closed */
 	short events;		/* what to poll() for; 0: not polled */
-	int closing;
+	bool closing;
 	Entry *prev, *next;	/* the loop's list of live entries */
 };
 
@@ -67,7 +68,7 @@ struct Timer {
 	Timer *prev, *next;
 	void (*callback)(void *);
 	void *data;
-	int active;
+	bool active;
 	uint64_t deadline;	/* ms, monotonic */
 	uint64_t fired_pass;
 };
@@ -77,7 +78,7 @@ struct Hook {
 	Hook *next;
 	void (*hook)(void *);
 	void *data;
-	int removed;
+	bool removed;
 };
 
 struct ProtobufCGrpc2PollLoop {
@@ -91,8 +92,8 @@ struct ProtobufCGrpc2PollLoop {
 	Hook *hooks;
 	Task *tasks, *tasks_tail;
 	size_t n_objects;	/* everything not yet freed, for loop_close */
-	int stopped;
-	int in_hooks;
+	bool stopped;
+	bool in_hooks;
 	uint64_t pass;
 	struct pollfd *pfds;	/* scratch for one iteration */
 	Entry **ents;
@@ -103,15 +104,15 @@ typedef struct {
 	ProtobufCGrpc2IoSystem base;	/* must be first */
 	ProtobufCGrpc2PollLoop *loop;
 	int refs;
-	int floating;		/* the creation reference is not yet claimed */
+	bool floating;		/* the creation reference is not yet claimed */
 } PollIo;
 
 typedef struct {
 	Entry e;			/* must be first */
 	ProtobufCGrpc2PollLoop *loop;
 	ProtobufCGrpc2IoHandler handler;
-	int started;
-	int eof_seen;
+	bool started;
+	bool eof_seen;
 	uint8_t *wbuf;			/* unsent output */
 	size_t wlen, woff, wcap;
 	uint8_t rbuf[16384];
@@ -131,7 +132,7 @@ typedef struct {
 	unsigned port;
 	void (*connected)(void *, void *, int);
 	void *data;
-	int cancelled;
+	bool cancelled;
 	int last_error;
 } Connect;
 
@@ -243,7 +244,7 @@ entry_link(ProtobufCGrpc2PollLoop *loop, Entry *e, int kind, int fd)
 	e->kind = kind;
 	e->fd = fd;
 	e->events = 0;
-	e->closing = 0;
+	e->closing = false;
 	e->prev = NULL;
 	e->next = loop->entries;
 	if (loop->entries != NULL)
@@ -258,7 +259,7 @@ entry_close(ProtobufCGrpc2PollLoop *loop, Entry *e)
 {
 	if (e->closing)
 		return;
-	e->closing = 1;
+	e->closing = true;
 	e->events = 0;
 	if (e->prev != NULL)
 		e->prev->next = e->next;
@@ -352,7 +353,7 @@ poll_stream_start(ProtobufCGrpc2IoSystem *io, void *stream,
 	if (s->e.closing)
 		return -1;
 	s->handler = *handler;
-	s->started = 1;		/* from now on `closed` is reported */
+	s->started = true;		/* from now on `closed` is reported */
 	stream_update_events(s);
 	return 0;
 }
@@ -418,7 +419,7 @@ stream_closed_task(void *arg)
 	ProtobufCGrpc2PollLoop *loop = s->loop;
 	void (*closed)(void *) = s->handler.closed;
 	void *data = s->handler.data;
-	int started = s->started;
+	bool started = s->started;
 
 	free(s->wbuf);
 	free(s);
@@ -461,7 +462,7 @@ stream_dispatch(Stream *s, short revents)
 				      errno != EINTR)) {
 			int err = n == 0 ? 0 : errno;
 
-			s->eof_seen = 1;
+			s->eof_seen = true;
 			stream_update_events(s);
 			s->handler.eof(s->handler.data, err);
 		}
@@ -593,7 +594,7 @@ connect_report_task(void *arg)
 	void (*cb)(void *, void *, int) = c->connected;
 	void *data = c->data;
 	int err = c->last_error ? c->last_error : EIO;
-	int cancelled = c->cancelled;
+	bool cancelled = c->cancelled;
 
 	connect_free(c);
 	if (!cancelled)
@@ -664,14 +665,14 @@ poll_connect(ProtobufCGrpc2IoSystem *io, const char *host, unsigned port,
 	c->data = data;
 	c->e.kind = K_CONNECT;
 	c->e.fd = -1;
-	c->e.closing = 1;		/* not linked yet */
+	c->e.closing = true;		/* not linked yet */
 	snprintf(portstr, sizeof portstr, "%u", port);
 	memset(&hints, 0, sizeof hints);
 	hints.ai_family = AF_UNSPEC;
 	hints.ai_socktype = SOCK_STREAM;
 	rv = getaddrinfo(host, portstr, &hints, &c->res);	/* may block */
 	loop->n_objects++;
-	c->e.closing = 0;
+	c->e.closing = false;
 	c->cur = c->res;
 	if (rv != 0 || c->res == NULL) {
 		/* resolver errors are reported as -1000 - EAI_*, apart from
@@ -694,7 +695,7 @@ poll_cancel_connect(ProtobufCGrpc2IoSystem *io, void *handle)
 
 	if (c->cancelled)
 		return;
-	c->cancelled = 1;
+	c->cancelled = true;
 	if (c->e.fd >= 0) {
 		/* in flight: nobody else will report it */
 		entry_close(c->loop, &c->e);
@@ -721,7 +722,7 @@ connect_dispatch(Connect *c, short revents)
 	if (err != 0) {
 		c->last_error = err;
 		entry_close(c->loop, &c->e);
-		c->e.closing = 0;	/* may be linked again for the next try */
+		c->e.closing = false;	/* may be linked again for the next try */
 		c->cur = c->cur->ai_next;
 		connect_try_next(c);
 		return;
@@ -770,7 +771,7 @@ poll_timer_start(ProtobufCGrpc2IoSystem *io, void *timer, uint64_t ms)
 	(void) io;
 
 	t->deadline = now_ms() + ms;
-	t->active = 1;
+	t->active = true;
 }
 
 static void
@@ -779,7 +780,7 @@ poll_timer_stop(ProtobufCGrpc2IoSystem *io, void *timer)
 	Timer *t = timer;
 	(void) io;
 
-	t->active = 0;
+	t->active = false;
 }
 
 static void
@@ -818,7 +819,7 @@ timers_run(ProtobufCGrpc2PollLoop *loop)
 				due = t;
 		if (due == NULL)
 			break;
-		due->active = 0;
+		due->active = false;
 		due->fired_pass = pass;
 		due->callback(due->data);
 	}
@@ -885,7 +886,7 @@ poll_remove_hook(ProtobufCGrpc2IoSystem *io, void *hook)
 	ProtobufCGrpc2PollLoop *loop = ((PollIo *) io)->loop;
 	Hook *h = hook;
 
-	h->removed = 1;
+	h->removed = true;
 	if (!loop->in_hooks)
 		hooks_sweep(loop);
 }
@@ -895,12 +896,12 @@ hooks_run(ProtobufCGrpc2PollLoop *loop)
 {
 	Hook *h;
 
-	loop->in_hooks = 1;
+	loop->in_hooks = true;
 	/* hooks added by a hook go to the front and run next time */
 	for (h = loop->hooks; h != NULL; h = h->next)
 		if (!h->removed)
 			h->hook(h->data);
-	loop->in_hooks = 0;
+	loop->in_hooks = false;
 	hooks_sweep(loop);
 }
 
@@ -911,7 +912,7 @@ loop_alive(ProtobufCGrpc2PollLoop *loop)
 {
 	Entry *e;
 	Timer *t;
-	int posted;
+	bool posted;
 
 	pthread_mutex_lock(&loop->post_mutex);
 	posted = loop->posted != NULL;
@@ -1027,13 +1028,13 @@ protobuf_c_grpc2_poll_loop_run(ProtobufCGrpc2PollLoop *loop)
 {
 	while (!loop->stopped && protobuf_c_grpc2_poll_loop_run_once(loop, -1))
 		;
-	loop->stopped = 0;
+	loop->stopped = false;
 }
 
 void
 protobuf_c_grpc2_poll_loop_stop(ProtobufCGrpc2PollLoop *loop)
 {
-	loop->stopped = 1;
+	loop->stopped = true;
 }
 
 ProtobufCGrpc2PollLoop *
@@ -1090,7 +1091,7 @@ poll_ref(ProtobufCGrpc2IoSystem *io)
 	PollIo *p = (PollIo *) io;
 
 	if (p->floating)
-		p->floating = 0;
+		p->floating = false;
 	else
 		p->refs++;
 }
@@ -1139,7 +1140,7 @@ protobuf_c_grpc2_io_system_new_poll(const ProtobufCGrpc2PollOptions *options)
 	io->base.ref = poll_ref;
 	io->base.post = poll_post;
 	io->refs = 1;
-	io->floating = 1;
+	io->floating = true;
 	loop->n_objects++;
 	return &io->base;
 }

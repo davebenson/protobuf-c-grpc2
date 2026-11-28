@@ -7,6 +7,7 @@
  * input buffer is empty, which is how GnuTLS learns that it must wait for
  * more ciphertext.
  */
+#include <stdbool.h>
 #include <errno.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -28,7 +29,7 @@ typedef struct {
 	int client_auth;	/* a ProtobufCGrpc2ClientAuth, for servers */
 	int identity_kind;	/* a ProtobufCGrpc2PeerIdentity */
 	int refs;
-	int floating;	/* the creation reference is not yet claimed */
+	bool floating;	/* the creation reference is not yet claimed */
 } GtlsSystem;
 
 /* A byte queue: append at the end, take from the front. */
@@ -44,11 +45,11 @@ typedef struct {
 	Buf out;		/* ciphertext for the network */
 	int state;		/* 0 handshaking, 1 done, -1 failed/closed */
 	char alpn[16];
-	int is_server;
+	bool is_server;
 	int client_auth;
 	int identity_kind;
-	int verified;		/* the peer's certificate chain verified */
-	int identity_done;	/* `identity` has been worked out */
+	bool verified;		/* the peer's certificate chain verified */
+	bool identity_done;	/* `identity` has been worked out */
 	char *identity;
 } GtlsSession;
 
@@ -146,7 +147,7 @@ advance(GtlsSession *s)
 		/* a client's handshake fails unless the server's certificate
 		 * verified (see sys_new_client) */
 		if (!s->is_server)
-			s->verified = 1;
+			s->verified = true;
 	}
 	else if (rv != GNUTLS_E_AGAIN)
 		fail(s, rv);
@@ -339,7 +340,7 @@ sess_peer_identity(ProtobufCGrpc2SecureTransport *t)
 		unsigned n = 0;
 		const gnutls_datum_t *certs;
 
-		s->identity_done = 1;
+		s->identity_done = true;
 		/* only a certificate that verified says who the peer is */
 		certs = s->verified ? gnutls_certificate_get_peers(s->session, &n)
 				    : NULL;
@@ -425,7 +426,7 @@ verify_client(gnutls_session_t session)
 		return s->client_auth == PROTOBUF_C_GRPC2_CLIENT_AUTH_REQUIRED ? -1 : 0;
 	if (rv < 0 || status != 0)
 		return -1;
-	s->verified = 1;
+	s->verified = true;
 	return 0;
 }
 
@@ -485,7 +486,7 @@ sys_ref(ProtobufCGrpc2SecureTransportSystem *base)
 	GtlsSystem *sys = (GtlsSystem *) base;
 
 	if (sys->floating)
-		sys->floating = 0;
+		sys->floating = false;
 	else
 		sys->refs++;
 }
@@ -555,6 +556,6 @@ protobuf_c_grpc2_secure_transport_system_new_gnutls(
 	sys->base.destroy = sys_destroy;
 	sys->base.ref = sys_ref;
 	sys->refs = 1;
-	sys->floating = 1;
+	sys->floating = true;
 	return &sys->base;
 }

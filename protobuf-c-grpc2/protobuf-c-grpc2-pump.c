@@ -3,6 +3,7 @@
  * optional pluggable TLS session and a ProtobufCGrpc2Conn. The same code
  * serves accepted (server) and outgoing (client) connections.
  */
+#include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -50,7 +51,7 @@ static int
 pump_conn_read(ConnPump *p, const uint8_t *bytes, size_t len)
 {
 	if (len > 0)
-		p->established = 1;
+		p->established = true;
 	return protobuf_c_grpc2_conn_read(p->conn, bytes, len);
 }
 
@@ -148,9 +149,9 @@ static void
 pump_closed(void *data)
 {
 	ConnPump *p = data;
-	void (*on_closed)(void *, int) = p->on_closed;
+	void (*on_closed)(void *, bool) = p->on_closed;
 	void *arg = p->arg;
-	int established = p->established;
+	bool established = p->established;
 
 	p->io->timer_free(p->io, p->timer);
 	if (p->tls != NULL)
@@ -177,7 +178,7 @@ protobuf_c_grpc2__pump_new(ProtobufCGrpc2IoSystem *io, void *stream,
 			   ProtobufCGrpc2Conn *conn,
 			   ProtobufCGrpc2SecureTransport *tls,
 			   void (*on_closing)(ConnPump *, void *),
-			   void (*on_closed)(void *, int), void *arg)
+			   void (*on_closed)(void *, bool), void *arg)
 {
 	ConnPump *p = calloc(1, sizeof(*p));
 	ProtobufCGrpc2IoHandler h;

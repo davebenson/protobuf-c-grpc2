@@ -345,7 +345,7 @@ main(void)
 		bad.services = services;
 		bad.n_services = 1;
 		bad.io = &fake;
-		bad.thread_safe = 1;
+		bad.thread_safe = true;
 		assert(protobuf_c_grpc2_server_new(&bad) == NULL);
 		real->ref(real);
 		real->destroy(real);
@@ -354,7 +354,7 @@ main(void)
 	so.services = services;
 	so.n_services = 1;
 	so.io = test_loop_new_io(loop);
-	so.thread_safe = 1;
+	so.thread_safe = true;
 	server = protobuf_c_grpc2_server_new(&so);
 	assert(server != NULL);
 	assert(protobuf_c_grpc2_server_listen(server, "127.0.0.1", port) == 0);

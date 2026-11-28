@@ -2,6 +2,7 @@
  * protobuf-c-grpc2: gRPC over HTTP/2 for protobuf-c, built on nghttp2-v2.
  * See protobuf-c-grpc2.h for the public API.
  */
+#include <stdbool.h>
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,7 +22,7 @@ typedef struct ClientService ClientService;
 
 struct ProtobufCGrpc2Conn {
 	nghttp2_conn *ng;
-	int is_server;
+	bool is_server;
 	ProtobufCGrpc2Server *server;
 	ProtobufCGrpc2ConnOptions options;
 	char *authority;
@@ -74,7 +75,7 @@ struct Call {
 	ProtobufCGrpc2Conn *conn;		/* NULL once the connection is gone */
 	Call *prev, *next;
 	int refs;
-	int is_server;
+	bool is_server;
 	int64_t stream_id;
 
 	/* method being invoked */
@@ -88,36 +89,36 @@ struct Call {
 	size_t pend_len, pend_cap;
 	uint8_t *infl;
 	size_t infl_len, infl_written;
-	int out_finished;		/* no more data after pend */
+	bool out_finished;		/* no more data after pend */
 
 	/* incoming body: message framing state */
 	uint8_t fhdr[FRAME_HEADER_LEN];
 	size_t fhdr_got;
 	uint8_t *msg;
 	size_t msg_len, msg_got;
-	int in_msg;
+	bool in_msg;
 
 	/* flags */
 	uint64_t deadline_ns;		/* absolute (now_ns() clock); 0 = none */
-	int has_timeout;		/* server: a valid grpc-timeout was sent */
+	bool has_timeout;		/* server: a valid grpc-timeout was sent */
 	uint64_t timeout_ns;		/* server: its value */
-	int stream_gone;		/* nghttp2 stream closed */
-	int remote_ended;		/* peer finished sending */
+	bool stream_gone;		/* nghttp2 stream closed */
+	bool remote_ended;		/* peer finished sending */
 	int done;			/* final status determined */
 
 	/* server side */
 	char *path;
 	int http_error;			/* HTTP status to reject the request with */
-	int saw_content_type;
-	int replied;			/* response headers have been submitted */
-	int headers_done;		/* request headers processed */
-	int dispatched;
-	int got_request;
+	bool saw_content_type;
+	bool replied;			/* response headers have been submitted */
+	bool headers_done;		/* request headers processed */
+	bool dispatched;
+	bool got_request;
 	ProtobufCMessage *request;	/* held until the request half-closes */
-	int closure_ref;		/* holds a reference for the closure */
+	bool closure_ref;		/* holds a reference for the closure */
 	ProtobufCInputStream *sink;	/* input stream from the handler */
 	int in_sink_send;		/* inside sink->send(msg) */
-	int sink_end_pending;		/* end it when that returns */
+	bool sink_end_pending;		/* end it when that returns */
 
 	/* server: authentication (see server_auth_begin) */
 	char **auth_names, **auth_values;	/* requested headers received */
@@ -128,7 +129,7 @@ struct Call {
 	char *principal;		/* the identity the authenticator gave */
 	uint8_t *held;			/* request data received while waiting */
 	size_t held_len, held_cap;
-	int headers_fin;		/* the request headers ended the stream */
+	bool headers_fin;		/* the request headers ended the stream */
 
 	/* client: what is needed to send the request once the credentials
 	 * are in (see client_submit) */
@@ -139,7 +140,7 @@ struct Call {
 	/* client side */
 	ProtobufCClosure closure;
 	void *closure_data;
-	int delivered;			/* a response message was delivered */
+	bool delivered;			/* a response message was delivered */
 	int http_status;
 	int grpc_status;		/* -1 until seen */
 	char *grpc_message;
@@ -336,7 +337,7 @@ nv_lit(const char *name, const char *value)
 /* call lifetime */
 
 static Call *
-call_new(ProtobufCGrpc2Conn *conn, int is_server)
+call_new(ProtobufCGrpc2Conn *conn, bool is_server)
 {
 	Call *c = calloc(1, sizeof(*c));
 	if (c == NULL)
@@ -447,7 +448,7 @@ call_finish_output(Call *c)
 {
 	if (c->out_finished)
 		return;
-	c->out_finished = 1;
+	c->out_finished = true;
 	if (c->conn != NULL && !c->stream_gone && c->stream_id >= 0)
 		nghttp2_conn_resume_stream(c->conn->ng, c->stream_id);
 }
@@ -532,7 +533,7 @@ call_feed(Call *c, const uint8_t *data, size_t len, MessageFn fn)
 			if (c->msg_len > c->conn->max_message_size)
 				return PROTOBUF_C_GRPC2_RESOURCE_EXHAUSTED;
 			c->msg_got = 0;
-			c->in_msg = 1;
+			c->in_msg = true;
 			free(c->msg);
 			c->msg = malloc(c->msg_len ? c->msg_len : 1);
 			if (c->msg == NULL)
@@ -549,7 +550,7 @@ call_feed(Call *c, const uint8_t *data, size_t len, MessageFn fn)
 			len -= n;
 			if (c->msg_got < c->msg_len)
 				break;
-			c->in_msg = 0;
+			c->in_msg = false;
 			rv = fn(c, c->msg, c->msg_len);
 			free(c->msg);
 			c->msg = NULL;
@@ -575,7 +576,7 @@ server_reply_headers(Call *c)
 	nva[1] = nv_lit("content-type", "application/grpc");
 	dr.read_data = read_data_cb;
 	nghttp2_conn_submit_response(c->conn->ng, c->stream_id, nva, 2, &dr);
-	c->replied = 1;
+	c->replied = true;
 }
 
 static void
@@ -590,7 +591,7 @@ static void
 server_release_closure(Call *c)
 {
 	if (c->closure_ref) {
-		c->closure_ref = 0;
+		c->closure_ref = false;
 		call_unref(c);
 	}
 }
@@ -610,8 +611,8 @@ server_http_error(Call *c, int http_status)
 	nva[0] = nv_lit(":status", code);
 	snprintf(text, sizeof text, "HTTP %d", http_status);
 	call_report_done(c, PROTOBUF_C_GRPC2_UNKNOWN, text);
-	c->replied = 1;
-	c->out_finished = 1;
+	c->replied = true;
+	c->out_finished = true;
 	if (!c->stream_gone)
 		nghttp2_conn_submit_response(c->conn->ng, c->stream_id, nva, 1,
 					     NULL);
@@ -629,7 +630,7 @@ server_end_sink(Call *c)
 	if (s == NULL)
 		return;
 	if (c->in_sink_send) {
-		c->sink_end_pending = 1;
+		c->sink_end_pending = true;
 		return;
 	}
 	c->sink = NULL;
@@ -666,11 +667,11 @@ server_finish(Call *c, int status, const char *message)
 			n = 4;
 		}
 		call_report_done(c, status, message);
-		c->replied = 1;
+		c->replied = true;
 		nghttp2_conn_submit_response(c->conn->ng, c->stream_id, nva, n,
 					     NULL);
 		free(enc);
-		c->out_finished = 1;
+		c->out_finished = true;
 		return;
 	}
 	nva[0] = nv_lit("grpc-status", code);
@@ -737,7 +738,7 @@ server_invoke(Call *c, const ProtobufCMessage *input)
 	ProtobufCClosure closure = (ProtobufCClosure) server_closure;
 	void *closure_data = c;
 
-	c->closure_ref = 1;
+	c->closure_ref = true;
 	c->refs++;
 	if (c->conn != NULL && c->conn->server != NULL &&
 	    c->conn->server->shared != NULL) {
@@ -778,7 +779,7 @@ server_on_message(Call *c, const uint8_t *data, size_t len)
 			ok = c->sink->send(c->sink, msg);
 			c->in_sink_send--;
 			if (c->in_sink_send == 0 && c->sink_end_pending) {
-				c->sink_end_pending = 0;
+				c->sink_end_pending = false;
 				server_end_sink(c);
 			}
 			if (!ok) {
@@ -793,7 +794,7 @@ server_on_message(Call *c, const uint8_t *data, size_t len)
 	} else {
 		/* Keep the request; the handler runs when the client has
 		 * half-closed, so that extra messages can be detected. */
-		c->got_request = 1;
+		c->got_request = true;
 		c->request = msg;
 		return 0;
 	}
@@ -831,7 +832,7 @@ server_on_remote_end(Call *c)
 {
 	if (c->remote_ended)
 		return;
-	c->remote_ended = 1;
+	c->remote_ended = true;
 	server_handle_remote_end(c);
 }
 
@@ -890,9 +891,9 @@ server_take_held(Call *c, size_t *len)
 
 /* The call may go ahead: reply, invoke the handler, replay what was held. */
 static void
-server_start_dispatch(Call *c, int fin)
+server_start_dispatch(Call *c, bool fin)
 {
-	c->dispatched = 1;
+	c->dispatched = true;
 	server_reply_headers(c);
 	if (c->stream_flags & PROTOBUF_C_INPUT_STREAMING) {
 		server_invoke(c, NULL);
@@ -965,7 +966,7 @@ server_auth_done(void *data, int status, const char *message,
 }
 
 static void
-server_auth_begin(Call *c, ProtobufCGrpc2ServerAuth *auth, int fin)
+server_auth_begin(Call *c, ProtobufCGrpc2ServerAuth *auth, bool fin)
 {
 	ProtobufCGrpc2Header small[8], *headers = small;
 	ProtobufCGrpc2CallInfo info;
@@ -1014,7 +1015,7 @@ server_auth_begin(Call *c, ProtobufCGrpc2ServerAuth *auth, int fin)
 
 /* Request headers are complete: validate and look up the method. */
 static void
-server_on_headers_end(Call *c, int fin)
+server_on_headers_end(Call *c, bool fin)
 {
 	ProtobufCGrpc2Server *srv = c->conn->server;
 	const char *p = c->path;
@@ -1126,7 +1127,7 @@ client_on_message(Call *c, const uint8_t *data, size_t len)
 	msg = protobuf_c_message_unpack(c->method->output, NULL, len, data);
 	if (msg == NULL)
 		return PROTOBUF_C_GRPC2_INTERNAL;
-	c->delivered = 1;
+	c->delivered = true;
 	if (c->closure != NULL)
 		c->closure(msg, c->closure_data);
 	protobuf_c_message_free_unpacked(msg, NULL);
@@ -1152,7 +1153,7 @@ client_finish_from_trailers(Call *c)
 	/* The server is done; if we are still sending, stop (the server may
 	 * have answered without reading all the requests). */
 	if (!c->out_finished && c->conn != NULL && !c->stream_gone) {
-		c->out_finished = 1;
+		c->out_finished = true;
 		nghttp2_conn_shutdown_stream(c->conn->ng, 0, c->stream_id, 0);
 	}
 }
@@ -1260,7 +1261,7 @@ client_fail_unsent(Call *c, int status, const char *message, int drop)
 {
 	int had_stream_ref = !c->stream_gone;
 
-	c->stream_gone = 1;		/* there never was a stream */
+	c->stream_gone = true;		/* there never was a stream */
 	client_complete(c, status, message);
 	if (drop && had_stream_ref)
 		call_unref(c);
@@ -1371,13 +1372,13 @@ protobuf_c_grpc2__client_invoke_local(ProtobufCService *service,
 	if (input != NULL && call_queue_message(c, input) != 0) {
 		/* can't happen before submission except for size/ENOMEM */
 		c->req_path = path;
-		c->stream_gone = 1;
+		c->stream_gone = true;
 		client_complete(c, PROTOBUF_C_GRPC2_INTERNAL, "cannot send request");
 		call_unref(c);
 		return NULL;
 	}
 	if (!(flags & PROTOBUF_C_INPUT_STREAMING))
-		c->out_finished = 1;
+		c->out_finished = true;
 
 	c->req_path = path;		/* owned by the call from here on */
 	c->req_timeout_ms = timeout_ms;
@@ -1389,7 +1390,7 @@ protobuf_c_grpc2__client_invoke_local(ProtobufCService *service,
 	if (creds == NULL) {
 		sid = client_submit(c, NULL, 0);
 		if (sid < 0) {
-			c->stream_gone = 1;
+			c->stream_gone = true;
 			client_complete(c, PROTOBUF_C_GRPC2_UNAVAILABLE,
 					nghttp2_strerror((int) sid));
 			call_unref(c);
@@ -1426,7 +1427,7 @@ protobuf_c_grpc2__client_invoke_local(ProtobufCService *service,
 							     c->stream_id,
 							     HTTP2_CANCEL);
 			else
-				c->out_finished = 1;	/* sends nothing */
+				c->out_finished = true;	/* sends nothing */
 			return NULL;
 		}
 		sink->base.send = client_sink_send;
@@ -1558,7 +1559,7 @@ recv_header_cb(nghttp2_conn *ng, int64_t stream_id, int32_t token,
 			c->has_timeout =
 				parse_grpc_timeout(v.base, v.len, &c->timeout_ns) == 0;
 		} else if (n.len == 12 && memcmp(n.base, "content-type", 12) == 0) {
-			c->saw_content_type = 1;
+			c->saw_content_type = true;
 			if (!(v.len >= 16 &&
 			      memcmp(v.base, "application/grpc", 16) == 0))
 				c->http_error = 415;	/* wins over 405 */
@@ -1627,13 +1628,13 @@ end_headers_cb(nghttp2_conn *ng, int64_t stream_id, int fin, void *conn_ud,
 		return 0;
 	if (c->is_server) {
 		if (!c->headers_done && c->conn != NULL) {
-			c->headers_done = 1;
+			c->headers_done = true;
 			server_on_headers_end(c, fin);
 		}
 		return 0;
 	}
 	if (fin) {
-		c->remote_ended = 1;
+		c->remote_ended = true;
 		client_finish_from_trailers(c);
 	}
 	return 0;
@@ -1725,7 +1726,7 @@ end_stream_remote_cb(nghttp2_conn *ng, int64_t stream_id, void *conn_ud,
 	if (c->is_server)
 		server_on_remote_end(c);
 	else
-		c->remote_ended = 1;
+		c->remote_ended = true;
 	return 0;
 }
 
@@ -1738,7 +1739,7 @@ stream_close_cb(nghttp2_conn *ng, uint32_t flags, int64_t stream_id,
 
 	if (c == NULL)
 		return 0;
-	c->stream_gone = 1;
+	c->stream_gone = true;
 	if (c->is_server) {
 		if (!c->done) {
 			c->done = 1;
@@ -1787,7 +1788,7 @@ fill_callbacks(nghttp2_callbacks *cb)
 /* public connection API */
 
 static ProtobufCGrpc2Conn *
-conn_new(ProtobufCGrpc2Server *server, const ProtobufCGrpc2ConnOptions *options, int is_server)
+conn_new(ProtobufCGrpc2Server *server, const ProtobufCGrpc2ConnOptions *options, bool is_server)
 {
 	ProtobufCGrpc2Conn *conn = calloc(1, sizeof(*conn));
 	nghttp2_callbacks cb;
@@ -1860,7 +1861,7 @@ protobuf_c_grpc2_conn_free(ProtobufCGrpc2Conn *conn)
 	while (conn->calls != NULL) {
 		Call *c = conn->calls;
 		int stream_ref = !c->stream_gone;	/* else already dropped */
-		c->stream_gone = 1;
+		c->stream_gone = true;
 		if (c->is_server) {
 			server_end_sink(c);
 			if (!c->done) {
@@ -1971,13 +1972,13 @@ protobuf_c_grpc2_conn_handle_expiry(ProtobufCGrpc2Conn *conn)
 				nghttp2_conn_shutdown_stream(conn->ng, 0,
 							     c->stream_id,
 							     HTTP2_CANCEL);
-			c->out_finished = 1;
+			c->out_finished = true;
 			client_complete(c, PROTOBUF_C_GRPC2_DEADLINE_EXCEEDED,
 					"deadline exceeded");
 			if (c->stream_id < 0 && !c->stream_gone) {
 				/* still waiting for its credentials: there is
 				 * no stream to close, so let go of it here */
-				c->stream_gone = 1;
+				c->stream_gone = true;
 				call_unref(c);
 			}
 		}

@@ -17,6 +17,7 @@
 #ifndef PROTOBUF_C_GRPC2_H
 #define PROTOBUF_C_GRPC2_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <sys/types.h>
@@ -284,7 +285,7 @@ struct ProtobufCGrpc2ServerOptions {
 	 * a response stream) must be made exactly once, after which the closure
 	 * is not used again. Calls to one closure must not overlap.
 	 */
-	int thread_safe;
+	bool thread_safe;
 	/**
 	 * Optional authenticator (see protobuf-c-grpc2-auth.h): every call to a
 	 * known method is checked before its handler runs, and refused with
@@ -382,7 +383,7 @@ typedef struct ProtobufCGrpc2ClientOptions {
 	 * protobuf_c_grpc2_client_service_set_timeout_ms(). Stop all other
 	 * threads before freeing the client.
 	 */
-	int thread_safe;
+	bool thread_safe;
 	/**
 	 * Optional call credentials (see protobuf-c-grpc2-auth.h): asked for
 	 * the headers of every call, which waits for the answer before it is
@@ -393,7 +394,7 @@ typedef struct ProtobufCGrpc2ClientOptions {
 	 * localhost, say).
 	 */
 	ProtobufCGrpc2CallCredentials *credentials;
-	int allow_insecure_credentials;
+	bool allow_insecure_credentials;
 } ProtobufCGrpc2ClientOptions;
 
 #define PROTOBUF_C_GRPC2_CLIENT_OPTIONS_INIT \

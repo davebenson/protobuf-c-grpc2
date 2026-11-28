@@ -22,6 +22,7 @@
 #ifndef PROTOBUF_C_GRPC2_AUTH_H
 #define PROTOBUF_C_GRPC2_AUTH_H
 
+#include <stdbool.h>
 #include <stddef.h>
 
 #include <protobuf-c/protobuf-c.h>
@@ -249,8 +250,8 @@ typedef void (*ProtobufCGrpc2AuthorizerFn)(
 	const ProtobufCGrpc2CallInfo *info, void *authorizer_data,
 	ProtobufCGrpc2AuthDone done, void *done_data);
 
-/** The answer of a ProtobufCGrpc2CheckPasswordFn: non-zero if it matches. */
-typedef void (*ProtobufCGrpc2CheckPasswordDone)(void *done_data, int matches);
+/** The answer of a ProtobufCGrpc2CheckPasswordFn: true if it matches. */
+typedef void (*ProtobufCGrpc2CheckPasswordDone)(void *done_data, bool matches);
 
 /**
  * Checks a password against the hashed form stored for the user. Yours: any

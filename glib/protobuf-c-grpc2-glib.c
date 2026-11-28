@@ -26,6 +26,7 @@
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
 #endif
+#include <stdbool.h>
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -67,7 +68,7 @@ struct Entry {
 	int kind;
 	int fd;			/* -1 once closed */
 	unsigned watched;	/* EV_READ and/or EV_WRITE; 0: not polled */
-	int closing;
+	bool closing;
 	GMainContext *ctx;	/* not owned: the I/O system holds it */
 	FdSource *src;		/* NULL until first needed, and once closed */
 };
@@ -76,14 +77,14 @@ typedef struct {
 	ProtobufCGrpc2IoSystem base;	/* must be first */
 	GMainContext *ctx;
 	int refs;
-	int floating;		/* the creation reference is not yet claimed */
+	bool floating;		/* the creation reference is not yet claimed */
 } GlibIo;
 
 typedef struct {
 	Entry e;			/* must be first */
 	ProtobufCGrpc2IoHandler handler;
-	int started;
-	int eof_seen;
+	bool started;
+	bool eof_seen;
 	uint8_t *wbuf;			/* unsent output */
 	size_t wlen, woff, wcap;
 	uint8_t rbuf[16384];
@@ -100,11 +101,11 @@ typedef struct {
 	GList *addrs, *cur;		/* GInetAddress, from the resolver */
 	GCancellable *cancellable;	/* while resolving */
 	GSource *guard;			/* while resolving: see resolve_guard */
-	int resolving;
+	bool resolving;
 	unsigned port;
 	void (*connected)(void *, void *, int);
 	void *data;
-	int cancelled;
+	bool cancelled;
 	int last_error;
 } Connect;
 
@@ -201,7 +202,7 @@ entry_init(Entry *e, GMainContext *ctx, int kind, int fd)
 	e->kind = kind;
 	e->fd = fd;
 	e->watched = 0;
-	e->closing = 0;
+	e->closing = false;
 	e->ctx = ctx;
 	e->src = NULL;
 }
@@ -252,7 +253,7 @@ entry_close(Entry *e)
 {
 	if (e->closing)
 		return;
-	e->closing = 1;
+	e->closing = true;
 	e->watched = 0;
 	if (e->src != NULL) {
 		g_source_destroy(&e->src->base);
@@ -342,7 +343,7 @@ glib_stream_start(ProtobufCGrpc2IoSystem *io, void *stream,
 	if (s->e.closing)
 		return -1;
 	s->handler = *handler;
-	s->started = 1;		/* from now on `closed` is reported */
+	s->started = true;		/* from now on `closed` is reported */
 	stream_update_events(s);
 	return 0;
 }
@@ -407,7 +408,7 @@ stream_closed_task(void *arg)
 	Stream *s = arg;
 	void (*closed)(void *) = s->handler.closed;
 	void *data = s->handler.data;
-	int started = s->started;
+	bool started = s->started;
 
 	free(s->wbuf);
 	free(s);
@@ -448,7 +449,7 @@ stream_dispatch(Stream *s, unsigned events)
 				      errno != EINTR)) {
 			int err = n == 0 ? 0 : errno;
 
-			s->eof_seen = 1;
+			s->eof_seen = true;
 			stream_update_events(s);
 			s->handler.eof(s->handler.data, err);
 		}
@@ -575,7 +576,7 @@ connect_report_task(void *arg)
 	void (*cb)(void *, void *, int) = c->connected;
 	void *data = c->data;
 	int err = c->last_error ? c->last_error : EIO;
-	int cancelled = c->cancelled;
+	bool cancelled = c->cancelled;
 
 	connect_free(c);
 	if (!cancelled)
@@ -671,7 +672,7 @@ resolved(GObject *source, GAsyncResult *result, gpointer user_data)
 	GList *list;
 
 	list = g_resolver_lookup_by_name_finish(G_RESOLVER(source), result, &error);
-	c->resolving = 0;
+	c->resolving = false;
 	g_source_destroy(c->guard);
 	g_source_unref(c->guard);
 	c->guard = NULL;
@@ -711,7 +712,7 @@ glib_connect(ProtobufCGrpc2IoSystem *io, const char *host, unsigned port,
 	c->cancellable = g_cancellable_new();
 	c->guard = g_source_new(&guard_funcs, sizeof(GSource));
 	g_source_attach(c->guard, ctx);
-	c->resolving = 1;
+	c->resolving = true;
 	/* The answer is delivered to the thread-default context of whoever
 	 * asks, which must be ours. Resolving a numeric address does not block
 	 * or use a thread, but its answer too arrives from the loop. */
@@ -731,7 +732,7 @@ glib_cancel_connect(ProtobufCGrpc2IoSystem *io, void *handle)
 
 	if (c->cancelled)
 		return;
-	c->cancelled = 1;
+	c->cancelled = true;
 	if (c->resolving) {
 		/* the lookup always calls back, once, and that frees it */
 		g_cancellable_cancel(c->cancellable);
@@ -966,7 +967,7 @@ glib_ref(ProtobufCGrpc2IoSystem *io)
 	GlibIo *p = (GlibIo *) io;
 
 	if (p->floating)
-		p->floating = 0;
+		p->floating = false;
 	else
 		p->refs++;
 }
@@ -1013,6 +1014,6 @@ protobuf_c_grpc2_io_system_new_glib(const ProtobufCGrpc2GlibOptions *options)
 	io->base.ref = glib_ref;
 	io->base.post = glib_post;
 	io->refs = 1;
-	io->floating = 1;
+	io->floating = true;
 	return &io->base;
 }

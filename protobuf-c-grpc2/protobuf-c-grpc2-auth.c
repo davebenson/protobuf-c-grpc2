@@ -2,6 +2,7 @@
  * Ready-made authentication plugins: bearer-token and basic-auth credentials
  * for clients; bearer-token and basic-auth authenticators for servers.
  */
+#include <stdbool.h>
 #include <strings.h>
 #include <stdlib.h>
 #include <string.h>
@@ -13,7 +14,7 @@
 typedef struct {
 	ProtobufCGrpc2CallCredentials base;	/* must be first */
 	int refs;
-	int floating;
+	bool floating;
 	char *value;			/* "Bearer <token>" */
 } BearerCredentials;
 
@@ -37,7 +38,7 @@ bearer_ref(ProtobufCGrpc2CallCredentials *self)
 	BearerCredentials *b = (BearerCredentials *) self;
 
 	if (b->floating)
-		b->floating = 0;
+		b->floating = false;
 	else
 		b->refs++;
 }
@@ -73,7 +74,7 @@ fixed_credentials_new(const char *value)
 	b->base.destroy = bearer_destroy;
 	b->base.ref = bearer_ref;
 	b->refs = 1;
-	b->floating = 1;
+	b->floating = true;
 	return &b->base;
 }
 
@@ -174,7 +175,7 @@ protobuf_c_grpc2_call_credentials_new_basic(
 typedef struct {
 	ProtobufCGrpc2ServerAuth base;		/* must be first */
 	int refs;
-	int floating;
+	bool floating;
 	ProtobufCGrpc2BearerVerifyFn verify;
 	void *user_data;
 	void (*free_user_data)(void *);
@@ -209,7 +210,7 @@ bearer_auth_ref(ProtobufCGrpc2ServerAuth *self)
 	BearerAuth *a = (BearerAuth *) self;
 
 	if (a->floating)
-		a->floating = 0;
+		a->floating = false;
 	else
 		a->refs++;
 }
@@ -245,7 +246,7 @@ protobuf_c_grpc2_server_auth_new_bearer(const ProtobufCGrpc2BearerAuthOptions *o
 	a->base.destroy = bearer_auth_destroy;
 	a->base.ref = bearer_auth_ref;
 	a->refs = 1;
-	a->floating = 1;
+	a->floating = true;
 	return &a->base;
 }
 
@@ -264,7 +265,7 @@ typedef struct {
 typedef struct {
 	ProtobufCGrpc2ServerAuth base;		/* must be first */
 	int refs;
-	int floating;
+	bool floating;
 	BasicUser *users;
 	size_t n_users;
 	ProtobufCGrpc2CheckPasswordFn check_password;
@@ -313,7 +314,7 @@ basic_authorized(void *data, int status, const char *message,
 }
 
 static void
-basic_password_checked(void *data, int matches)
+basic_password_checked(void *data, bool matches)
 {
 	BasicPending *p = data;
 	BasicAuth *a = p->a;
@@ -465,7 +466,7 @@ basic_auth_ref(ProtobufCGrpc2ServerAuth *self)
 	BasicAuth *a = (BasicAuth *) self;
 
 	if (a->floating)
-		a->floating = 0;
+		a->floating = false;
 	else
 		a->refs++;
 }
@@ -543,7 +544,7 @@ protobuf_c_grpc2_server_auth_new_basic(const ProtobufCGrpc2BasicAuthOptions *opt
 	a->base.destroy = basic_auth_destroy;
 	a->base.ref = basic_auth_ref;
 	a->refs = 1;
-	a->floating = 1;
+	a->floating = true;
 	return &a->base;
 fail:
 	for (i = 0; i < a->n_users; i++) {

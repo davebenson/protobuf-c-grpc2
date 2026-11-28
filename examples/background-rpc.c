@@ -223,7 +223,7 @@ rpc_thread_main(void *arg)
 	so.services = services;
 	so.n_services = 1;
 	so.io = r->io;
-	so.thread_safe = 1;
+	so.thread_safe = true;
 	r->server = protobuf_c_grpc2_server_new(&so);
 	if (r->server == NULL ||
 	    protobuf_c_grpc2_server_listen(r->server, "127.0.0.1", r->port) != 0) {
@@ -235,7 +235,7 @@ rpc_thread_main(void *arg)
 	co.server_name = "localhost";		/* what the certificate says */
 	co.port = r->port;
 	co.io = r->io;
-	co.thread_safe = 1;
+	co.thread_safe = true;
 	r->client = protobuf_c_grpc2_client_new(&co);
 	if (r->client == NULL) {
 		rpc_thread_start_failed(r);

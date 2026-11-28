@@ -4,6 +4,7 @@
  * authorizers, the unknown-user decoy, lifetimes and destruction.
  */
 #include <assert.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -31,7 +32,7 @@ static int n_checks, defer;
 static char seen_password[64], seen_hash[64];
 static ProtobufCGrpc2CheckPasswordDone held_done;
 static void *held_data;
-static int held_matches;
+static bool held_matches;
 static int checker_freed;
 
 static void

@@ -257,7 +257,7 @@ main(void)
 		bad.host = "127.0.0.1";
 		bad.port = port;
 		bad.io = &fake;
-		bad.thread_safe = 1;
+		bad.thread_safe = true;
 		assert(protobuf_c_grpc2_client_new(&bad) == NULL);
 		real->ref(real);	/* claim the creation reference, then drop it */
 		real->destroy(real);
@@ -266,7 +266,7 @@ main(void)
 	co.host = "127.0.0.1";
 	co.port = port;
 	co.io = test_loop_new_io(loop);
-	co.thread_safe = 1;
+	co.thread_safe = true;
 	co.on_call_done = on_done;
 	client = protobuf_c_grpc2_client_new(&co);
 	assert(client != NULL);

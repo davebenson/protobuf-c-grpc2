@@ -19,6 +19,7 @@
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
 #endif
+#include <stdbool.h>
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -51,7 +52,7 @@ typedef struct {
 	int kind;
 	int fd;			/* -1 once closed */
 	unsigned watched;	/* the events the dispatch watches for; 0: none */
-	int closing;
+	bool closing;
 	ProtobufCRPCDispatch *d;
 } Entry;
 
@@ -59,14 +60,14 @@ typedef struct {
 	ProtobufCGrpc2IoSystem base;	/* must be first */
 	ProtobufCRPCDispatch *d;
 	int refs;
-	int floating;		/* the creation reference is not yet claimed */
+	bool floating;		/* the creation reference is not yet claimed */
 } DispIo;
 
 typedef struct {
 	Entry e;			/* must be first */
 	ProtobufCGrpc2IoHandler handler;
-	int started;
-	int eof_seen;
+	bool started;
+	bool eof_seen;
 	uint8_t *wbuf;			/* unsent output */
 	size_t wlen, woff, wcap;
 	uint8_t rbuf[16384];
@@ -84,7 +85,7 @@ typedef struct {
 	unsigned port;
 	void (*connected)(void *, void *, int);
 	void *data;
-	int cancelled;
+	bool cancelled;
 	int last_error;
 } Connect;
 
@@ -143,7 +144,7 @@ entry_init(Entry *e, ProtobufCRPCDispatch *d, int kind, int fd)
 	e->kind = kind;
 	e->fd = fd;
 	e->watched = 0;
-	e->closing = 0;
+	e->closing = false;
 	e->d = d;
 }
 
@@ -168,7 +169,7 @@ entry_close(Entry *e)
 {
 	if (e->closing)
 		return;
-	e->closing = 1;
+	e->closing = true;
 	e->watched = 0;
 	if (e->fd >= 0) {
 		protobuf_c_rpc_dispatch_close_fd(e->d, e->fd);
@@ -253,7 +254,7 @@ disp_stream_start(ProtobufCGrpc2IoSystem *io, void *stream,
 	if (s->e.closing)
 		return -1;
 	s->handler = *handler;
-	s->started = 1;		/* from now on `closed` is reported */
+	s->started = true;		/* from now on `closed` is reported */
 	stream_update_events(s);
 	return 0;
 }
@@ -318,7 +319,7 @@ stream_closed_task(void *arg)
 	Stream *s = arg;
 	void (*closed)(void *) = s->handler.closed;
 	void *data = s->handler.data;
-	int started = s->started;
+	bool started = s->started;
 
 	free(s->wbuf);
 	free(s);
@@ -359,7 +360,7 @@ stream_dispatch(Stream *s, unsigned events)
 				      errno != EINTR)) {
 			int err = n == 0 ? 0 : errno;
 
-			s->eof_seen = 1;
+			s->eof_seen = true;
 			stream_update_events(s);
 			s->handler.eof(s->handler.data, err);
 		}
@@ -485,7 +486,7 @@ connect_report_task(void *arg)
 	void (*cb)(void *, void *, int) = c->connected;
 	void *data = c->data;
 	int err = c->last_error ? c->last_error : EIO;
-	int cancelled = c->cancelled;
+	bool cancelled = c->cancelled;
 
 	connect_free(c);
 	if (!cancelled)
@@ -582,7 +583,7 @@ disp_cancel_connect(ProtobufCGrpc2IoSystem *io, void *handle)
 
 	if (c->cancelled)
 		return;
-	c->cancelled = 1;
+	c->cancelled = true;
 	if (c->e.fd >= 0) {
 		/* in flight: nobody else will report it */
 		entry_close(&c->e);
@@ -763,7 +764,7 @@ disp_ref(ProtobufCGrpc2IoSystem *io)
 	DispIo *p = (DispIo *) io;
 
 	if (p->floating)
-		p->floating = 0;
+		p->floating = false;
 	else
 		p->refs++;
 }
@@ -808,6 +809,6 @@ protobuf_c_grpc2_io_system_new_dispatch(const ProtobufCGrpc2DispatchOptions *opt
 	io->base.destroy = disp_destroy;
 	io->base.ref = disp_ref;
 	io->refs = 1;
-	io->floating = 1;
+	io->floating = true;
 	return &io->base;
 }

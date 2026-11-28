@@ -448,7 +448,7 @@ main(void)
 		co.on_call_done = on_done;
 		co.user_data = cs;
 		/* no TLS here: say so */
-		co.allow_insecure_credentials = 1;
+		co.allow_insecure_credentials = true;
 		if (cs->use_stock && cs->token != NULL) {
 			ProtobufCGrpc2BearerCredentialsOptions bc =
 				PROTOBUF_C_GRPC2_BEARER_CREDENTIALS_OPTIONS_INIT;

@@ -2,6 +2,7 @@
 #ifndef PROTOBUF_C_GRPC2_INTERNAL_H
 #define PROTOBUF_C_GRPC2_INTERNAL_H
 
+#include <stdbool.h>
 #include <pthread.h>
 #include <string.h>
 
@@ -43,14 +44,14 @@ struct ConnPump {
 	ProtobufCGrpc2SecureTransport *tls;
 	void *timer;
 	ConnPump *next, **pprev;	/* for the owner's use */
-	int closing;
-	int alpn_checked;
-	int established;		/* application bytes were received */
+	bool closing;
+	bool alpn_checked;
+	bool established;		/* application bytes were received */
 	/* The stream is closed: on_closing is called before the connection is
 	 * freed (so the owner can stop using it), and on_closed after
 	 * everything has been freed. */
 	void (*on_closing)(ConnPump *pump, void *arg);
-	void (*on_closed)(void *arg, int established);
+	void (*on_closed)(void *arg, bool established);
 	void *arg;
 };
 
@@ -61,7 +62,7 @@ ConnPump *protobuf_c_grpc2__pump_new(
 	ProtobufCGrpc2IoSystem *io, void *stream, ProtobufCGrpc2Conn *conn,
 	ProtobufCGrpc2SecureTransport *tls,
 	void (*on_closing)(ConnPump *, void *),
-	void (*on_closed)(void *, int), void *arg);
+	void (*on_closed)(void *, bool), void *arg);
 void protobuf_c_grpc2__pump_flush(ConnPump *pump);
 void protobuf_c_grpc2__pump_close(ConnPump *pump);
 
@@ -92,7 +93,7 @@ struct ProtobufCGrpc2Server {
 	void **listeners;
 	size_t n_listeners;
 	void *hook;
-	int shutting_down;
+	bool shutting_down;
 	ServerShared *shared;		/* thread_safe servers only */
 
 	/* optional authenticator; the lower case names of the headers it wants
@@ -109,7 +110,7 @@ void protobuf_c_grpc2__server_shared_unref(ServerShared *shared);
  * server: NULL (and the call carries on) if it cannot be allocated. */
 void *protobuf_c_grpc2__safe_closure_new(ServerShared *shared, struct Call *call,
 					 const ProtobufCMessageDescriptor *output,
-					 int output_streaming);
+					 bool output_streaming);
 void protobuf_c_grpc2__safe_closure(const ProtobufCMessage *msg, void *data);
 /* protobuf-c-grpc2.c: the call's own response closure, for the loop thread */
 void protobuf_c_grpc2__server_respond(struct Call *call, const ProtobufCMessage *msg);

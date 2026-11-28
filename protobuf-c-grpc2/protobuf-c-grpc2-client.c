@@ -2,6 +2,7 @@
  * The client "channel": creation, lazy connect, queued calls,
  * reconnect and backoff on top of the pluggable I/O and TLS interfaces.
  */
+#include <stdbool.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -58,16 +59,16 @@ struct ProtobufCGrpc2Client {
 
 	ProtobufCService **handles;
 	size_t n_handles;
-	int shutting_down;
+	bool shutting_down;
 
 	/* thread_safe clients: calls from other threads are posted to the
 	 * loop. `mu` guards the two fields below, the only state that other
 	 * threads touch. */
-	int thread_safe;
+	bool thread_safe;
 	pthread_t home;			/* the thread that created the client */
 	pthread_mutex_t mu;
 	size_t pending_posts;		/* posted, not yet run */
-	int accepting;			/* 0 once client_free() has begun */
+	bool accepting;			/* 0 once client_free() has begun */
 };
 
 const ProtobufCGrpc2ConnOptions *
@@ -117,7 +118,7 @@ protobuf_c_grpc2_client_new(const ProtobufCGrpc2ClientOptions *options)
 	}
 	c->thread_safe = o.thread_safe != 0;
 	c->home = pthread_self();
-	c->accepting = 1;
+	c->accepting = true;
 	c->host = dup_or_null(o.host);
 	c->port = o.port;
 	c->server_name = dup_or_null(o.server_name != NULL ? o.server_name : o.host);
@@ -312,7 +313,7 @@ client_pump_closing(ConnPump *p, void *arg)
 }
 
 static void
-client_pump_closed(void *arg, int established)
+client_pump_closed(void *arg, bool established)
 {
 	ProtobufCGrpc2Client *c = arg;
 	(void) established;
@@ -435,10 +436,10 @@ protobuf_c_grpc2_client_free(ProtobufCGrpc2Client *c)
 		return;
 	if (c->thread_safe) {
 		pthread_mutex_lock(&c->mu);
-		c->accepting = 0;
+		c->accepting = false;
 		pthread_mutex_unlock(&c->mu);
 	}
-	c->shutting_down = 1;
+	c->shutting_down = true;
 	if (c->connect_handle != NULL) {
 		c->io->cancel_connect(c->io, c->connect_handle);
 		c->connect_handle = NULL;
@@ -486,7 +487,7 @@ typedef struct {
 	const ProtobufCMessageDescriptor *desc;	/* of the packed message */
 	uint8_t *data;
 	size_t len;
-	int has_message;
+	bool has_message;
 } Op;
 
 static void
@@ -578,7 +579,7 @@ op_new(ProtobufCGrpc2Client *c, int kind, const ProtobufCMessageDescriptor *desc
 		protobuf_c_message_pack(msg, op->data);
 		op->len = n;
 		op->desc = desc;
-		op->has_message = 1;
+		op->has_message = true;
 	}
 	return op;
 }

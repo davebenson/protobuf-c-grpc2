@@ -1,4 +1,5 @@
 /* OpenSSL implementation of ProtobufCGrpc2SecureTransport. */
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -13,7 +14,7 @@ typedef struct {
 	SSL_CTX *ctx;
 	int identity_kind;	/* a ProtobufCGrpc2PeerIdentity */
 	int refs;
-	int floating;	/* the creation reference is not yet claimed */
+	bool floating;	/* the creation reference is not yet claimed */
 } OsslSystem;
 
 typedef struct {
@@ -24,7 +25,7 @@ typedef struct {
 	int state;		/* 0 handshaking, 1 done, -1 failed/closed */
 	char alpn[16];
 	int identity_kind;
-	int identity_done;	/* `identity` has been worked out */
+	bool identity_done;	/* `identity` has been worked out */
 	char *identity;		/* of the verified peer, or NULL */
 } OsslSession;
 
@@ -249,7 +250,7 @@ sess_peer_identity(ProtobufCGrpc2SecureTransport *t)
 	if (!s->identity_done && s->state == 1) {
 		X509 *cert;
 
-		s->identity_done = 1;
+		s->identity_done = true;
 		/* only a certificate that verified says who the peer is */
 		if (SSL_get_verify_result(s->ssl) == X509_V_OK) {
 #if OPENSSL_VERSION_NUMBER >= 0x30000000L
@@ -342,7 +343,7 @@ sys_ref(ProtobufCGrpc2SecureTransportSystem *base)
 	OsslSystem *sys = (OsslSystem *) base;
 
 	if (sys->floating)
-		sys->floating = 0;
+		sys->floating = false;
 	else
 		sys->refs++;
 }
@@ -386,7 +387,7 @@ protobuf_c_grpc2_secure_transport_system_new_openssl(
 	sys->base.destroy = sys_destroy;
 	sys->base.ref = sys_ref;
 	sys->refs = 1;
-	sys->floating = 1;
+	sys->floating = true;
 	SSL_CTX_set_alpn_select_cb(ctx, alpn_select, NULL);
 	if (o.client_auth != PROTOBUF_C_GRPC2_CLIENT_AUTH_NONE)
 		SSL_CTX_set_verify(ctx, o.client_auth == PROTOBUF_C_GRPC2_CLIENT_AUTH_REQUIRED

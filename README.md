@@ -267,7 +267,7 @@ the event loop. A client can opt out of that for its calls. With
 `ProtobufCGrpc2ClientOptions.thread_safe` set, a service handle obtained from
 `protobuf_c_grpc2_client_get_service()` may be invoked from any thread:
 
-    o.thread_safe = 1;
+    o.thread_safe = true;
     client = protobuf_c_grpc2_client_new(&o);       /* on the loop's thread */
     svc = protobuf_c_grpc2_client_get_service(client, &example__greeter__descriptor);
     ...
@@ -302,7 +302,7 @@ handlers are still invoked on the loop thread, but the response closure they
 are given may be called from any thread, so a handler can pass the request to a
 thread pool and answer from there:
 
-    o.thread_safe = 1;
+    o.thread_safe = true;
     ...
     /* in the handler (loop thread): queue_job(req_copy, closure, closure_data); */
     /* in a worker thread: */
