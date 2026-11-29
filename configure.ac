@@ -72,17 +72,16 @@ OAUTH_CPPFLAGS=
 OAUTH_LIBS=
 have_oauth=no
 AS_IF([test "x$with_oauth" != xno],
-      [# the token answers are read with protobuf-c's JSON reader
-       save_CPPFLAGS=$CPPFLAGS
-       CPPFLAGS="$CPPFLAGS $PROTOBUF_C_CFLAGS"
-       AC_CHECK_HEADER([protobuf-c/protobuf-c-json.h], [have_oauth=yes],
-                       [AC_MSG_WARN([protobuf-c has no JSON reader: not building the OAuth credentials])])
-       CPPFLAGS=$save_CPPFLAGS
+      [# the token answers are read with the JSON reader of protobuf-c-text-formats
+       PKG_CHECK_MODULES([TEXT_FORMATS], [libprotobuf-c-text-formats], [have_oauth=yes],
+                         [AC_MSG_WARN([protobuf-c-text-formats not found: not building the OAuth credentials])])
        AS_IF([test "$have_oauth" = yes],
-             [PKG_CHECK_MODULES([LIBCURL], [libcurl], [have_curl=yes], [have_curl=no])
+             [OAUTH_CPPFLAGS="$TEXT_FORMATS_CFLAGS"
+              OAUTH_LIBS="$TEXT_FORMATS_LIBS"
+              PKG_CHECK_MODULES([LIBCURL], [libcurl], [have_curl=yes], [have_curl=no])
               AS_IF([test "$have_curl" = yes],
-                    [OAUTH_CPPFLAGS="-DHAVE_CURL=1 $LIBCURL_CFLAGS"
-                     OAUTH_LIBS="$LIBCURL_LIBS"])])])
+                    [OAUTH_CPPFLAGS="-DHAVE_CURL=1 $LIBCURL_CFLAGS $OAUTH_CPPFLAGS"
+                     OAUTH_LIBS="$LIBCURL_LIBS $OAUTH_LIBS"])])])
 AC_SUBST([OAUTH_CPPFLAGS])
 AC_SUBST([OAUTH_LIBS])
 AM_CONDITIONAL([WITH_OAUTH], [test "$have_oauth" = yes])
