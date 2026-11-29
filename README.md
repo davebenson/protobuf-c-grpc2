@@ -29,7 +29,7 @@ distributions can split it into separate packages:
 | `protobuf-c-grpc2-uv`       | libuv            | a libuv I/O system |
 | `protobuf-c-grpc2-poll`     | POSIX            | a small poll(2) event loop and I/O system, for programs without an event loop of their own |
 | `protobuf-c-grpc2-password` | crypt_r(3) and/or libsodium | password checkers for basic authentication (bcrypt via crypt, argon2/scrypt via libsodium) |
-| `protobuf-c-grpc2-oauth`    | libcurl (for its transport) | OAuth 2.0 client credentials: the client-credentials and refresh-token grants, with token caching and renewal |
+| `protobuf-c-grpc2-oauth`    | protobuf-c with its JSON reader; libcurl (for its transport) | OAuth 2.0 client credentials: the client-credentials and refresh-token grants, with token caching and renewal |
 | `protobuf-c-grpc2-uring`    | Linux 5.6+, liburing | an io_uring event loop and I/O system, for programs without an event loop of their own |
 | `protobuf-c-grpc2-dispatch` | protobuf-c-rpc (with prepare functions) | an I/O system on protobuf-c-rpc's `ProtobufCRPCDispatch`, to share a main-loop with protobuf-c-rpc services |
 | `protobuf-c-grpc2-glib`     | GLib >= 2.36, GIO | an I/O system on a `GMainContext`, to run gRPC from a GLib or GTK main-loop |
@@ -555,7 +555,14 @@ that fails while the old token is still good keeps using it, and after a failed
 fetch the next attempt waits `retry_backoff_ms`. Network trouble, 429 and 5xx
 are `UNAVAILABLE`; a refusal (`invalid_client`, `invalid_grant`...) is
 `UNAUTHENTICATED`, `invalid_scope` `PERMISSION_DENIED`. The token endpoint must
-be `https://`, and redirects are not followed. The password grant, the
+be `https://`, and redirects are not followed.
+
+The token endpoint's answer is read with protobuf-c's JSON reader
+(`protobuf-c/protobuf-c-json.h`, in a secure mode that wipes what it used, so
+the tokens do not linger in freed memory), into the message of
+`oauth/token-response.proto`; its generated code is checked in. The library is
+built only if the protobuf-c it finds has that header, and is skipped with a
+message otherwise. The password grant, the
 interactive (device and authorization code) grants and JWT client
 authentication are not implemented.
 

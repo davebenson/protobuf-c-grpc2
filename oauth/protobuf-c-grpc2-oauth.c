@@ -16,6 +16,9 @@
 #include <time.h>
 
 #include "protobuf-c-grpc2-oauth.h"
+#include "token-response.pb-c.h"
+
+#include <protobuf-c/protobuf-c-json.h>
 
 #ifdef HAVE_CURL
 #include <curl/curl.h>
@@ -147,12 +150,16 @@ buf_base64(Buf *b, const unsigned char *in, size_t n)
 }
 
 /* ------------------------------------------------------------------ */
-/* A token endpoint's answer: a JSON object, of which the few top-level members
- * that matter are kept (strings, or numbers and literals as text). */
+/* A token endpoint's answer: a JSON object (token-response.proto), read with
+ * protobuf-c's JSON reader. The reader owns the message and wipes it (it is
+ * secure), so what is kept is copied out. */
 
 typedef struct {
-	char *access_token, *token_type, *expires_in, *refresh_token;
+	char *access_token, *token_type, *refresh_token;
 	char *error, *error_description;
+	bool has_expires_in;
+	double expires_in;
+	char why[192];			/* why the answer could not be read */
 } TokenFields;
 
 static void
@@ -160,283 +167,69 @@ fields_clear(TokenFields *f)
 {
 	free_secret(f->access_token);
 	free(f->token_type);
-	free(f->expires_in);
 	free_secret(f->refresh_token);
 	free(f->error);
 	free(f->error_description);
-	memset(f, 0, sizeof *f);
+	f->access_token = f->token_type = f->refresh_token = NULL;
+	f->error = f->error_description = NULL;
+	f->has_expires_in = false;
+	f->expires_in = 0;
 }
 
-typedef struct {
-	const char *p, *end;
-} Cursor;
-
-static void
-skip_ws(Cursor *c)
-{
-	while (c->p < c->end &&
-	       (*c->p == ' ' || *c->p == '\t' || *c->p == '\n' || *c->p == '\r'))
-		c->p++;
-}
-
-static int
-hex4(const char *p)
-{
-	int v = 0, i;
-
-	for (i = 0; i < 4; i++) {
-		char ch = p[i];
-
-		v <<= 4;
-		if (ch >= '0' && ch <= '9')
-			v |= ch - '0';
-		else if (ch >= 'a' && ch <= 'f')
-			v |= ch - 'a' + 10;
-		else if (ch >= 'A' && ch <= 'F')
-			v |= ch - 'A' + 10;
-		else
-			return -1;
-	}
-	return v;
-}
-
-static void
-buf_utf8(Buf *b, unsigned cp)
-{
-	char o[4];
-	size_t n;
-
-	if (cp < 0x80) {
-		o[0] = (char) cp; n = 1;
-	} else if (cp < 0x800) {
-		o[0] = (char) (0xC0 | (cp >> 6));
-		o[1] = (char) (0x80 | (cp & 63)); n = 2;
-	} else if (cp < 0x10000) {
-		o[0] = (char) (0xE0 | (cp >> 12));
-		o[1] = (char) (0x80 | ((cp >> 6) & 63));
-		o[2] = (char) (0x80 | (cp & 63)); n = 3;
-	} else {
-		o[0] = (char) (0xF0 | (cp >> 18));
-		o[1] = (char) (0x80 | ((cp >> 12) & 63));
-		o[2] = (char) (0x80 | ((cp >> 6) & 63));
-		o[3] = (char) (0x80 | (cp & 63)); n = 4;
-	}
-	buf_add(b, o, n);
-}
-
-/* At the opening quote. On success returns a malloc'ed string. */
 static char *
-parse_string(Cursor *c)
+dup_nonempty(const char *s)
 {
-	Buf b = { 0 };
-
-	if (c->p >= c->end || *c->p != '"')
-		return NULL;
-	c->p++;
-	for (;;) {
-		char ch;
-
-		if (c->p >= c->end)
-			goto bad;
-		ch = *c->p++;
-		if (ch == '"')
-			break;
-		if ((unsigned char) ch < 0x20)
-			goto bad;
-		if (ch != '\\') {
-			buf_add(&b, &ch, 1);
-			continue;
-		}
-		if (c->p >= c->end)
-			goto bad;
-		ch = *c->p++;
-		switch (ch) {
-		case '"': case '\\': case '/': buf_add(&b, &ch, 1); break;
-		case 'b': buf_add(&b, "\b", 1); break;
-		case 'f': buf_add(&b, "\f", 1); break;
-		case 'n': buf_add(&b, "\n", 1); break;
-		case 'r': buf_add(&b, "\r", 1); break;
-		case 't': buf_add(&b, "\t", 1); break;
-		case 'u': {
-			int u, lo;
-
-			if (c->end - c->p < 4 || (u = hex4(c->p)) < 0)
-				goto bad;
-			c->p += 4;
-			if (u >= 0xD800 && u < 0xDC00) {	/* a pair */
-				if (c->end - c->p < 6 || c->p[0] != '\\' ||
-				    c->p[1] != 'u' || (lo = hex4(c->p + 2)) < 0 ||
-				    lo < 0xDC00 || lo > 0xDFFF)
-					goto bad;
-				c->p += 6;
-				u = 0x10000 + ((u - 0xD800) << 10) + (lo - 0xDC00);
-			} else if (u >= 0xDC00 && u <= 0xDFFF) {
-				goto bad;
-			}
-			buf_utf8(&b, (unsigned) u);
-			break;
-		}
-		default:
-			goto bad;
-		}
-	}
-	if (b.failed)
-		goto bad;
-	if (b.s == NULL)
-		b.s = strdup("");
-	return b.s;
-bad:
-	free_secret(b.s);
-	return NULL;
+	return s != NULL && s[0] != '\0' ? strdup(s) : NULL;
 }
 
-/* Skip one value of any kind, nested ones included (depth is bounded). */
-static bool
-skip_value(Cursor *c, int depth)
+static protobuf_c_boolean
+token_message(const ProtobufCMessage *m, void *data)
 {
-	skip_ws(c);
-	if (c->p >= c->end || depth > 32)
-		return false;
-	if (*c->p == '"') {
-		char *s = parse_string(c);
+	TokenFields *f = data;
+	const Grpc2__Oauth__TokenResponse *r = (const Grpc2__Oauth__TokenResponse *) m;
 
-		free_secret(s);
-		return s != NULL;
-	}
-	if (*c->p == '{' || *c->p == '[') {
-		char close = *c->p == '{' ? '}' : ']';
-
-		c->p++;
-		skip_ws(c);
-		if (c->p < c->end && *c->p == close) {
-			c->p++;
-			return true;
-		}
-		for (;;) {
-			if (close == '}') {
-				char *k;
-
-				skip_ws(c);
-				k = parse_string(c);
-				if (k == NULL)
-					return false;
-				free(k);
-				skip_ws(c);
-				if (c->p >= c->end || *c->p++ != ':')
-					return false;
-			}
-			if (!skip_value(c, depth + 1))
-				return false;
-			skip_ws(c);
-			if (c->p >= c->end)
-				return false;
-			if (*c->p == ',') {
-				c->p++;
-				continue;
-			}
-			if (*c->p == close) {
-				c->p++;
-				return true;
-			}
-			return false;
-		}
-	}
-	/* number, true, false, null */
-	while (c->p < c->end && *c->p != ',' && *c->p != '}' && *c->p != ']' &&
-	       *c->p != ' ' && *c->p != '\t' && *c->p != '\n' && *c->p != '\r')
-		c->p++;
-	return true;
+	f->access_token = dup_nonempty(r->access_token);
+	f->token_type = dup_nonempty(r->token_type);
+	f->refresh_token = dup_nonempty(r->refresh_token);
+	f->error = dup_nonempty(r->error);
+	f->error_description = dup_nonempty(r->error_description);
+	f->has_expires_in = r->has_expires_in;
+	f->expires_in = r->expires_in;
+	return 1;
 }
 
-/* A scalar as text: a string decoded, anything else (a number) verbatim. */
-static char *
-parse_scalar(Cursor *c)
-{
-	const char *start;
-
-	skip_ws(c);
-	if (c->p >= c->end)
-		return NULL;
-	if (*c->p == '"')
-		return parse_string(c);
-	if (*c->p == '{' || *c->p == '[') {
-		if (!skip_value(c, 0))
-			return NULL;
-		return strdup("");		/* present, but not a scalar */
-	}
-	start = c->p;
-	while (c->p < c->end && *c->p != ',' && *c->p != '}' && *c->p != ' ' &&
-	       *c->p != '\t' && *c->p != '\n' && *c->p != '\r')
-		c->p++;
-	if (c->p == start)
-		return NULL;
-	{
-		char *s = malloc((size_t) (c->p - start) + 1);
-
-		if (s != NULL) {
-			memcpy(s, start, (size_t) (c->p - start));
-			s[c->p - start] = '\0';
-		}
-		return s;
-	}
-}
-
+/* Read one JSON object; other members are ignored. False if it is not one
+ * (f->why says what is wrong, without quoting the answer). */
 static bool
 parse_token_json(const char *body, size_t len, TokenFields *f)
 {
-	Cursor c = { body, body + len };
+	ProtobufCJsonReaderOptions ro;
+	ProtobufCJsonReader *r;
+	bool ok;
 
 	memset(f, 0, sizeof *f);
-	skip_ws(&c);
-	if (c.p >= c.end || *c.p++ != '{')
+	memset(&ro, 0, sizeof ro);
+	ro.struct_size = sizeof ro;
+	ro.descriptor = &grpc2__oauth__token_response__descriptor;
+	ro.on_message = token_message;
+	ro.user_data = f;
+	ro.flags = PROTOBUF_C_JSON_READER_SECURE |
+		   PROTOBUF_C_JSON_READER_IGNORE_UNKNOWN_FIELDS |
+		   PROTOBUF_C_JSON_READER_SINGLE_VALUE;
+	r = protobuf_c_json_reader_new(&ro);
+	if (r == NULL) {
+		snprintf(f->why, sizeof f->why, "out of memory");
 		return false;
-	skip_ws(&c);
-	if (c.p < c.end && *c.p == '}')
-		return true;
-	for (;;) {
-		char *key, *value;
-		char **slot = NULL;
-
-		skip_ws(&c);
-		key = parse_string(&c);
-		if (key == NULL)
-			goto bad;
-		skip_ws(&c);
-		if (c.p >= c.end || *c.p++ != ':') {
-			free(key);
-			goto bad;
-		}
-		if (strcmp(key, "access_token") == 0) slot = &f->access_token;
-		else if (strcmp(key, "token_type") == 0) slot = &f->token_type;
-		else if (strcmp(key, "expires_in") == 0) slot = &f->expires_in;
-		else if (strcmp(key, "refresh_token") == 0) slot = &f->refresh_token;
-		else if (strcmp(key, "error") == 0) slot = &f->error;
-		else if (strcmp(key, "error_description") == 0)
-			slot = &f->error_description;
-		free(key);
-		if (slot != NULL) {
-			value = parse_scalar(&c);
-			if (value == NULL)
-				goto bad;
-			free_secret(*slot);	/* a repeated name: the last wins */
-			*slot = value;
-		} else if (!skip_value(&c, 0)) {
-			goto bad;
-		}
-		skip_ws(&c);
-		if (c.p >= c.end)
-			goto bad;
-		if (*c.p == ',') {
-			c.p++;
-			continue;
-		}
-		if (*c.p == '}')
-			return true;
-		goto bad;
 	}
-bad:
-	fields_clear(f);
-	return false;
+	ok = protobuf_c_json_reader_feed(r, body, len) &&
+	     protobuf_c_json_reader_finish(r);
+	if (!ok) {
+		snprintf(f->why, sizeof f->why, "%s",
+			 protobuf_c_json_reader_error(r)->message);
+		fields_clear(f);
+	}
+	protobuf_c_json_reader_free(r);
+	return ok;
 }
 
 /* ------------------------------------------------------------------ */
@@ -643,8 +436,8 @@ fetch_done(void *data, int http_status, const char *body, size_t body_len)
 	if (!parse_token_json(body, body_len, &f)) {
 		if (http_status >= 200 && http_status < 300) {
 			set_failure(o, PROTOBUF_C_GRPC2_UNAVAILABLE,
-				    "the token endpoint's answer is not JSON",
-				    NULL, NULL, now);
+				    "the token endpoint's answer cannot be read",
+				    f.why, NULL, now);
 		} else {
 			TokenFields none;
 
@@ -667,13 +460,10 @@ fetch_done(void *data, int http_status, const char *body, size_t body_len)
 		int64_t lifetime = o->default_lifetime_ms, leeway;
 		char *value = malloc(strlen(f.access_token) + sizeof "Bearer ");
 
-		if (f.expires_in != NULL) {
-			char *end;
-			double secs = strtod(f.expires_in, &end);
-
-			if (end != f.expires_in && secs > 0 && secs < 1e9)
-				lifetime = (int64_t) (secs * 1000);
-			else if (end != f.expires_in && secs <= 0)
+		if (f.has_expires_in) {
+			if (f.expires_in > 0 && f.expires_in < 1e9)
+				lifetime = (int64_t) (f.expires_in * 1000);
+			else if (f.expires_in <= 0)
 				lifetime = 0;
 		}
 		if (value == NULL) {

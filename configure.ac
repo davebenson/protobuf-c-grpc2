@@ -70,14 +70,22 @@ AC_ARG_WITH([oauth], AS_HELP_STRING([--without-oauth], [do not build the OAuth c
 have_curl=no
 OAUTH_CPPFLAGS=
 OAUTH_LIBS=
+have_oauth=no
 AS_IF([test "x$with_oauth" != xno],
-      [PKG_CHECK_MODULES([LIBCURL], [libcurl], [have_curl=yes], [have_curl=no])
-       AS_IF([test "$have_curl" = yes],
-             [OAUTH_CPPFLAGS="-DHAVE_CURL=1 $LIBCURL_CFLAGS"
-              OAUTH_LIBS="$LIBCURL_LIBS"])])
+      [# the token answers are read with protobuf-c's JSON reader
+       save_CPPFLAGS=$CPPFLAGS
+       CPPFLAGS="$CPPFLAGS $PROTOBUF_C_CFLAGS"
+       AC_CHECK_HEADER([protobuf-c/protobuf-c-json.h], [have_oauth=yes],
+                       [AC_MSG_WARN([protobuf-c has no JSON reader: not building the OAuth credentials])])
+       CPPFLAGS=$save_CPPFLAGS
+       AS_IF([test "$have_oauth" = yes],
+             [PKG_CHECK_MODULES([LIBCURL], [libcurl], [have_curl=yes], [have_curl=no])
+              AS_IF([test "$have_curl" = yes],
+                    [OAUTH_CPPFLAGS="-DHAVE_CURL=1 $LIBCURL_CFLAGS"
+                     OAUTH_LIBS="$LIBCURL_LIBS"])])])
 AC_SUBST([OAUTH_CPPFLAGS])
 AC_SUBST([OAUTH_LIBS])
-AM_CONDITIONAL([WITH_OAUTH], [test "x$with_oauth" != xno])
+AM_CONDITIONAL([WITH_OAUTH], [test "$have_oauth" = yes])
 
 # The ProtobufCDispatch adapter needs protobuf-c-rpc with prepare functions.
 AC_ARG_WITH([dispatch], AS_HELP_STRING([--without-dispatch], [do not build the ProtobufCDispatch adapter]))
@@ -132,7 +140,7 @@ AM_CONDITIONAL([BUILD_POLL_ENDPOINTS_TEST],
 AM_CONDITIONAL([BUILD_PASSWORD_TESTS],
                [test \( "$have_crypt" = yes -o "$have_sodium" = yes \) -a "x$with_poll" != xno])
 AM_CONDITIONAL([BUILD_OAUTH_CURL_TEST],
-               [test "x$with_oauth" != xno -a "$have_curl" = yes -a "x$with_poll" != xno])
+               [test "$have_oauth" = yes -a "$have_curl" = yes -a "x$with_poll" != xno])
 AM_CONDITIONAL([BUILD_URING_TESTS],
                [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a "$have_uring" = yes])
 AM_CONDITIONAL([BUILD_URING_ENDPOINTS_TEST],

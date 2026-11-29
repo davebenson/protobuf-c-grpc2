@@ -20,7 +20,7 @@ EXTRA_DIST = CMakeLists.txt \
 	libprotobuf-c-grpc2-glib.pc.in \
 	protobuf-c-grpc2/protobuf-c-grpc2-internal.h \
 	t/loopback.proto t/loopback.c t/endpoints.c t/client.c t/protocol.c \
-	t/bulk.c t/poll.c t/dispatch.c t/loop-backend.h t/loop-backend-uv.c t/loop-backend-poll.c t/uring.c t/loop-backend-uring.c t/password.c t/oauth.c t/oauth-curl.c \
+	t/bulk.c t/poll.c t/dispatch.c t/loop-backend.h t/loop-backend-uv.c t/loop-backend-poll.c t/uring.c t/loop-backend-uring.c t/password.c t/oauth.c t/oauth-curl.c oauth/token-response.proto \
 	t/loop-backend-dispatch.c t/loop-backend-dispatch-embed.c \
 	t/threads.c t/threads-server.c t/auth.c t/stats.c t/basic-auth.c t/mtls.c t/glib.c t/glib-iterate.h t/loop-backend-glib.c \
 	t/free-port.h t/tls-backend.h t/tls-backend-openssl.c t/tls-backend-gnutls.c t/tls-test-certs.h t/tls-interop.c \
@@ -79,9 +79,9 @@ pkgconfig_DATA += libprotobuf-c-grpc2-dispatch.pc
 endif
 if WITH_OAUTH
 lib_LTLIBRARIES += libprotobuf-c-grpc2-oauth.la
-libprotobuf_c_grpc2_oauth_la_SOURCES = oauth/protobuf-c-grpc2-oauth.c
+libprotobuf_c_grpc2_oauth_la_SOURCES = oauth/protobuf-c-grpc2-oauth.c oauth/token-response.pb-c.c oauth/token-response.pb-c.h
 libprotobuf_c_grpc2_oauth_la_CPPFLAGS = $(AM_CPPFLAGS) $(OAUTH_CPPFLAGS)
-libprotobuf_c_grpc2_oauth_la_LIBADD = libprotobuf-c-grpc2.la $(OAUTH_LIBS) -lpthread
+libprotobuf_c_grpc2_oauth_la_LIBADD = libprotobuf-c-grpc2.la $(PROTOBUF_C_LIBS) $(OAUTH_LIBS) -lpthread
 libprotobuf_c_grpc2_oauth_la_LDFLAGS = -version-info 0:0:0 -no-undefined
 grpc2include_HEADERS += protobuf-c-grpc2/protobuf-c-grpc2-oauth.h
 pkgconfig_DATA += libprotobuf-c-grpc2-oauth.pc

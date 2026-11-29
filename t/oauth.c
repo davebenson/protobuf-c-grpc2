@@ -285,6 +285,34 @@ test_failures(void)
 	get(c, &g);
 	assert(g.status == PROTOBUF_C_GRPC2_UNAVAILABLE);
 	sleep_ms(350);
+	/* an error that is not a string (some servers send an object), and
+	 * members of other types that we do not use */
+	sleep_ms(350);
+	f->auto_status = 400;
+	f->auto_body = "{\"error\":{\"message\":\"nested\"},\"scope\":[1,2]}";
+	get(c, &g);
+	assert(g.status == PROTOBUF_C_GRPC2_UNAUTHENTICATED &&
+	       strstr(g.message, "HTTP status 400") != NULL);
+	/* a member we use with the wrong type: unreadable, and the message says
+	 * where, without quoting the value */
+	sleep_ms(350);
+	f->auto_status = 200;
+	f->auto_body = "{\"access_token\":12345678,\"token_type\":\"Bearer\"}";
+	get(c, &g);
+	assert(g.status == PROTOBUF_C_GRPC2_UNAVAILABLE &&
+	       strstr(g.message, "cannot be read") != NULL &&
+	       strstr(g.message, "access_token") != NULL &&
+	       strstr(g.message, "12345678") == NULL);
+	/* two objects, or one and more: not an answer */
+	sleep_ms(350);
+	f->auto_body = "{\"access_token\":\"a\",\"token_type\":\"Bearer\"} {}";
+	get(c, &g);
+	assert(g.status == PROTOBUF_C_GRPC2_UNAVAILABLE);
+	sleep_ms(350);
+	f->auto_body = "";
+	get(c, &g);
+	assert(g.status == PROTOBUF_C_GRPC2_UNAVAILABLE);
+	sleep_ms(350);
 	/* it recovers, with a default lifetime when none is given */
 	f->auto_body = "{\"access_token\":\"good\",\"token_type\":\"Bearer\"}";
 	get(c, &g);
