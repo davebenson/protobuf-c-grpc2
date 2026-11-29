@@ -22,7 +22,7 @@
  * The exit status is nonzero if any call failed or anything went missing.
  * Linked with one event loop backend, see t/loop-backend.h.
  */
-#include <assert.h>
+#include "t/test-assert.h"
 #include <getopt.h>
 #include <inttypes.h>
 #include <signal.h>
@@ -124,13 +124,13 @@ stress_delay(Stress__Stress_Service *s, const Stress__Req *req,
 	DelayState *st = calloc(1, sizeof(*st));
 	(void) s;
 
-	assert(st != NULL);
+	test_assert(st != NULL);
 	st->id = req->id;
 	st->sent_ns = req->sent_ns;
 	st->closure = closure;
 	st->closure_data = d;
 	st->timer = server_io->timer_new(server_io, delay_fire, st);
-	assert(st->timer != NULL);
+	test_assert(st->timer != NULL);
 	server_io->timer_start(server_io, st->timer, (uint64_t) req->duration_ms);
 }
 
@@ -167,7 +167,7 @@ stress_echo(Stress__Stress_Service *s, const Stress__Req *first,
 	EchoStream *es = calloc(1, sizeof(*es));
 	(void) s;
 
-	assert(es != NULL);
+	test_assert(es != NULL);
 	es->base.send = echo_send;
 	es->base.input_descriptor = &stress__req__descriptor;
 	es->closure = closure;
@@ -189,9 +189,9 @@ run_server(int ready_fd)
 	TestLoop *loop = test_loop_new();
 	char status;
 
-	assert(loop != NULL);
+	test_assert(loop != NULL);
 	server_io = test_loop_new_io(loop);
-	assert(server_io != NULL);
+	test_assert(server_io != NULL);
 	opts.services = services;
 	opts.n_services = 1;
 	opts.io = server_io;
@@ -241,7 +241,7 @@ record_latency(int64_t sent_ns)
 	if (n_lat == cap_lat) {
 		cap_lat = cap_lat ? cap_lat * 2 : 4096;
 		lat_us = realloc(lat_us, cap_lat * sizeof(*lat_us));
-		assert(lat_us != NULL);
+		test_assert(lat_us != NULL);
 	}
 	lat_us[n_lat++] = d < 0 ? 0 : (uint32_t) d;
 }
@@ -387,9 +387,9 @@ run_client(int result_fd)
 	Result r;
 	int bad;
 
-	assert(loop != NULL);
+	test_assert(loop != NULL);
 	client_io = test_loop_new_io(loop);
-	assert(client_io != NULL);
+	test_assert(client_io != NULL);
 	opts.host = "127.0.0.1";
 	opts.port = cfg.port;
 	opts.io = client_io;
@@ -401,10 +401,10 @@ run_client(int result_fd)
 	}
 	client_io->ref(client_io);		/* ours, for the finish timer */
 	finish_timer = client_io->timer_new(client_io, finish, NULL);
-	assert(finish_timer != NULL);
+	test_assert(finish_timer != NULL);
 	svc = protobuf_c_grpc2_client_get_service(client,
 						  &stress__stress__descriptor);
-	assert(svc != NULL);
+	test_assert(svc != NULL);
 
 	t_start = now_ns();
 	fill();
@@ -508,7 +508,7 @@ main(int argc, char **argv)
 		usage(argv[0]);
 
 	children = calloc((size_t) cfg.n_clients + 1, sizeof(*children));
-	assert(children != NULL);
+	test_assert(children != NULL);
 	n_children = cfg.n_clients + 1;
 	signal(SIGALRM, on_alarm);
 	alarm((unsigned) cfg.timeout_s);

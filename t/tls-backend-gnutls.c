@@ -1,4 +1,4 @@
-#include <assert.h>
+#include "t/test-assert.h"
 #include <string.h>
 
 #include <gnutls/gnutls.h>
@@ -32,12 +32,12 @@ test_tls_new_server(void)
 	ProtobufCGrpc2GnutlsOptions o = PROTOBUF_C_GRPC2_GNUTLS_OPTIONS_INIT;
 	ProtobufCGrpc2SecureTransportSystem *sys;
 
-	assert(gnutls_certificate_allocate_credentials(&cred) == 0);
-	assert(gnutls_certificate_set_x509_key_mem(cred, &cert, &key,
+	test_assert(gnutls_certificate_allocate_credentials(&cred) == 0);
+	test_assert(gnutls_certificate_set_x509_key_mem(cred, &cert, &key,
 						   GNUTLS_X509_FMT_PEM) == 0);
 	o.credentials = cred;
 	sys = protobuf_c_grpc2_secure_transport_system_new_gnutls(&o);
-	assert(sys != NULL);	/* owns the credentials now */
+	test_assert(sys != NULL);	/* owns the credentials now */
 	return sys;
 }
 
@@ -50,12 +50,12 @@ test_tls_new_client(int trusted)
 	ProtobufCGrpc2GnutlsOptions o = PROTOBUF_C_GRPC2_GNUTLS_OPTIONS_INIT;
 	ProtobufCGrpc2SecureTransportSystem *sys;
 
-	assert(gnutls_certificate_allocate_credentials(&cred) == 0);
-	assert(gnutls_certificate_set_x509_trust_mem(cred, &cert,
+	test_assert(gnutls_certificate_allocate_credentials(&cred) == 0);
+	test_assert(gnutls_certificate_set_x509_trust_mem(cred, &cert,
 						     GNUTLS_X509_FMT_PEM) == 1);
 	o.credentials = cred;
 	sys = protobuf_c_grpc2_secure_transport_system_new_gnutls(&o);
-	assert(sys != NULL);
+	test_assert(sys != NULL);
 	return sys;
 }
 
@@ -70,16 +70,16 @@ test_tls_new_mtls_server(int client_auth, int identity_kind)
 	ProtobufCGrpc2GnutlsOptions o = PROTOBUF_C_GRPC2_GNUTLS_OPTIONS_INIT;
 	ProtobufCGrpc2SecureTransportSystem *sys;
 
-	assert(gnutls_certificate_allocate_credentials(&cred) == 0);
-	assert(gnutls_certificate_set_x509_key_mem(cred, &cert, &key,
+	test_assert(gnutls_certificate_allocate_credentials(&cred) == 0);
+	test_assert(gnutls_certificate_set_x509_key_mem(cred, &cert, &key,
 						   GNUTLS_X509_FMT_PEM) == 0);
-	assert(gnutls_certificate_set_x509_trust_mem(cred, &a, GNUTLS_X509_FMT_PEM) == 1);
-	assert(gnutls_certificate_set_x509_trust_mem(cred, &b, GNUTLS_X509_FMT_PEM) == 1);
+	test_assert(gnutls_certificate_set_x509_trust_mem(cred, &a, GNUTLS_X509_FMT_PEM) == 1);
+	test_assert(gnutls_certificate_set_x509_trust_mem(cred, &b, GNUTLS_X509_FMT_PEM) == 1);
 	o.credentials = cred;
 	o.client_auth = client_auth;
 	o.peer_identity = identity_kind;
 	sys = protobuf_c_grpc2_secure_transport_system_new_gnutls(&o);
-	assert(sys != NULL);
+	test_assert(sys != NULL);
 	return sys;
 }
 
@@ -91,8 +91,8 @@ test_tls_new_mtls_client(int which)
 	ProtobufCGrpc2GnutlsOptions o = PROTOBUF_C_GRPC2_GNUTLS_OPTIONS_INIT;
 	ProtobufCGrpc2SecureTransportSystem *sys;
 
-	assert(gnutls_certificate_allocate_credentials(&cred) == 0);
-	assert(gnutls_certificate_set_x509_trust_mem(cred, &server,
+	test_assert(gnutls_certificate_allocate_credentials(&cred) == 0);
+	test_assert(gnutls_certificate_set_x509_trust_mem(cred, &server,
 						     GNUTLS_X509_FMT_PEM) == 1);
 	if (which != 0) {
 		gnutls_datum_t cert = datum(which == 1 ? test_client_A_cert_pem
@@ -102,11 +102,11 @@ test_tls_new_mtls_client(int which)
 				     : which == 2 ? test_client_B_key_pem
 						  : test_client_C_key_pem);
 
-		assert(gnutls_certificate_set_x509_key_mem(
+		test_assert(gnutls_certificate_set_x509_key_mem(
 			cred, &cert, &key, GNUTLS_X509_FMT_PEM) == 0);
 	}
 	o.credentials = cred;
 	sys = protobuf_c_grpc2_secure_transport_system_new_gnutls(&o);
-	assert(sys != NULL);
+	test_assert(sys != NULL);
 	return sys;
 }

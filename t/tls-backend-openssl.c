@@ -1,4 +1,4 @@
-#include <assert.h>
+#include "t/test-assert.h"
 #include <string.h>
 
 #include <openssl/pem.h>
@@ -21,7 +21,7 @@ load_cert(const char *pem)
 	X509 *x = PEM_read_bio_X509(b, NULL, NULL, NULL);
 
 	BIO_free(b);
-	assert(x != NULL);
+	test_assert(x != NULL);
 	return x;
 }
 
@@ -35,13 +35,13 @@ test_tls_new_server(void)
 	ProtobufCGrpc2SecureTransportSystem *sys;
 	ProtobufCGrpc2OpensslOptions so = PROTOBUF_C_GRPC2_OPENSSL_OPTIONS_INIT;
 
-	assert(key != NULL);
-	assert(SSL_CTX_use_certificate(ctx, cert) == 1);
-	assert(SSL_CTX_use_PrivateKey(ctx, key) == 1);
+	test_assert(key != NULL);
+	test_assert(SSL_CTX_use_certificate(ctx, cert) == 1);
+	test_assert(SSL_CTX_use_PrivateKey(ctx, key) == 1);
 	so.ctx = ctx;
 	sys = protobuf_c_grpc2_secure_transport_system_new_openssl(&so);
-	assert(sys != NULL);
-	assert(SSL_CTX_get_min_proto_version(ctx) >= TLS1_2_VERSION);
+	test_assert(sys != NULL);
+	test_assert(SSL_CTX_get_min_proto_version(ctx) >= TLS1_2_VERSION);
 	/* the system holds its own reference to the context */
 	SSL_CTX_free(ctx);
 	X509_free(cert);
@@ -63,7 +63,7 @@ test_tls_new_client(int trusted)
 	X509_STORE_add_cert(SSL_CTX_get_cert_store(ctx), cert);
 	so.ctx = ctx;
 	sys = protobuf_c_grpc2_secure_transport_system_new_openssl(&so);
-	assert(sys != NULL);
+	test_assert(sys != NULL);
 	SSL_CTX_free(ctx);
 	X509_free(cert);
 	return sys;
@@ -81,22 +81,22 @@ test_tls_new_mtls_server(int client_auth, int identity_kind)
 	ProtobufCGrpc2SecureTransportSystem *sys;
 	int i;
 
-	assert(key != NULL);
-	assert(SSL_CTX_use_certificate(ctx, cert) == 1);
-	assert(SSL_CTX_use_PrivateKey(ctx, key) == 1);
+	test_assert(key != NULL);
+	test_assert(SSL_CTX_use_certificate(ctx, cert) == 1);
+	test_assert(SSL_CTX_use_PrivateKey(ctx, key) == 1);
 	clients[0] = load_cert(test_client_A_cert_pem);
 	clients[1] = load_cert(test_client_B_cert_pem);
 	for (i = 0; i < 2; i++) {
 		/* trusted, and listed as acceptable CAs in the request */
-		assert(X509_STORE_add_cert(SSL_CTX_get_cert_store(ctx), clients[i]) == 1);
-		assert(SSL_CTX_add_client_CA(ctx, clients[i]) == 1);
+		test_assert(X509_STORE_add_cert(SSL_CTX_get_cert_store(ctx), clients[i]) == 1);
+		test_assert(SSL_CTX_add_client_CA(ctx, clients[i]) == 1);
 		X509_free(clients[i]);
 	}
 	so.ctx = ctx;
 	so.client_auth = client_auth;
 	so.peer_identity = identity_kind;
 	sys = protobuf_c_grpc2_secure_transport_system_new_openssl(&so);
-	assert(sys != NULL);
+	test_assert(sys != NULL);
 	SSL_CTX_free(ctx);
 	X509_free(cert);
 	EVP_PKEY_free(key);
@@ -124,16 +124,16 @@ test_tls_new_mtls_client(int which)
 				       : which == 2 ? test_client_B_cert_pem
 						    : test_client_C_cert_pem);
 
-		assert(key != NULL);
-		assert(SSL_CTX_use_certificate(ctx, cert) == 1);
-		assert(SSL_CTX_use_PrivateKey(ctx, key) == 1);
+		test_assert(key != NULL);
+		test_assert(SSL_CTX_use_certificate(ctx, cert) == 1);
+		test_assert(SSL_CTX_use_PrivateKey(ctx, key) == 1);
 		X509_free(cert);
 		EVP_PKEY_free(key);
 		BIO_free(b);
 	}
 	so.ctx = ctx;
 	sys = protobuf_c_grpc2_secure_transport_system_new_openssl(&so);
-	assert(sys != NULL);
+	test_assert(sys != NULL);
 	SSL_CTX_free(ctx);
 	return sys;
 }

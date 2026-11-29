@@ -4,7 +4,7 @@
  * write-readiness), a message bigger than one read, and many clients
  * connected to one server at once.
  */
-#include <assert.h>
+#include "t/test-assert.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -27,7 +27,7 @@ greeter_say_hello(Example__Greeter_Service *s, const Example__HelloRequest *req,
 	size_t n = strlen(req->name);
 	char *text = malloc(n + 16);
 	(void) s;
-	assert(text != NULL);
+	test_assert(text != NULL);
 	snprintf(text, n + 16, "Hello, %s!", req->name);
 	reply.message = text;
 	cl(&reply, d);
@@ -97,7 +97,7 @@ on_call_done(const ProtobufCMethodDescriptor *m, int status, const char *msg,
 	(void) m; (void) ud;
 	if (status != PROTOBUF_C_GRPC2_OK)
 		fprintf(stderr, "call failed: %d %s\n", status, msg ? msg : "");
-	assert(status == PROTOBUF_C_GRPC2_OK);
+	test_assert(status == PROTOBUF_C_GRPC2_OK);
 	if (--pending == 0)
 		timer_io->timer_start(timer_io, finish_timer, 0);
 }
@@ -113,9 +113,9 @@ new_client(unsigned port, size_t max_msg)
 	co.io = test_loop_new_io(loop);
 	co.max_message_size = max_msg;
 	co.on_call_done = on_call_done;
-	assert(co.io != NULL);
+	test_assert(co.io != NULL);
 	c = protobuf_c_grpc2_client_new(&co);
-	assert(c != NULL);
+	test_assert(c != NULL);
 	return c;
 }
 
@@ -127,7 +127,7 @@ call(int i, size_t name_len)
 		clients[i], &example__greeter__descriptor);
 	char *name = malloc(name_len + 1);
 
-	assert(name != NULL);
+	test_assert(name != NULL);
 	memset(name, 'a' + i % 26, name_len);
 	name[name_len] = 0;
 	req.name = name;
@@ -147,19 +147,19 @@ main(void)
 	int i, rv;
 
 	loop = test_loop_new();
-	assert(loop != NULL);
+	test_assert(loop != NULL);
 	so.services = services;
 	so.n_services = 1;
 	so.io = test_loop_new_io(loop);
 	so.max_message_size = 8u << 20;
 	server = protobuf_c_grpc2_server_new(&so);
-	assert(server != NULL);
-	assert(protobuf_c_grpc2_server_listen(server, "127.0.0.1", port) == 0);
+	test_assert(server != NULL);
+	test_assert(protobuf_c_grpc2_server_listen(server, "127.0.0.1", port) == 0);
 
 	timer_io = test_loop_new_io(loop);
 	timer_io->ref(timer_io);	/* claims the creation ref */
 	finish_timer = timer_io->timer_new(timer_io, finish_cb, NULL);
-	assert(finish_timer != NULL);
+	test_assert(finish_timer != NULL);
 
 	for (i = 0; i < N_CLIENTS; i++)
 		clients[i] = new_client(port, 0);
@@ -172,11 +172,11 @@ main(void)
 
 	test_loop_run(loop);
 
-	assert(n_wrong == 0);
-	assert(n_ok == N_CLIENTS + 4);
-	assert(pending == 0 && server == NULL);
+	test_assert(n_wrong == 0);
+	test_assert(n_ok == N_CLIENTS + 4);
+	test_assert(pending == 0 && server == NULL);
 	rv = test_loop_close(loop);
-	assert(rv == 0);
+	test_assert(rv == 0);
 	printf("bulk[%s]: ok\n", test_backend_name());
 	return 0;
 }

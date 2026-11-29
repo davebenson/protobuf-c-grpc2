@@ -7,7 +7,7 @@
 #define FREE_PORT_H
 
 #include <arpa/inet.h>
-#include <assert.h>
+#include "t/test-assert.h"
 #include <netinet/in.h>
 #include <string.h>
 #include <sys/socket.h>
@@ -21,13 +21,13 @@ test_free_port(void)
 	int fd = socket(AF_INET, SOCK_STREAM, 0);
 	unsigned port;
 
-	assert(fd >= 0);
+	test_assert(fd >= 0);
 	memset(&a, 0, sizeof a);
 	a.sin_family = AF_INET;
 	a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
 	a.sin_port = 0;
-	assert(bind(fd, (struct sockaddr *) &a, sizeof a) == 0);
-	assert(getsockname(fd, (struct sockaddr *) &a, &len) == 0);
+	test_assert(bind(fd, (struct sockaddr *) &a, sizeof a) == 0);
+	test_assert(getsockname(fd, (struct sockaddr *) &a, &len) == 0);
 	port = ntohs(a.sin_port);
 	close(fd);
 	return port;

@@ -7,7 +7,7 @@
  *         RST_STREAMs to a ProtobufCGrpc2Conn client and checks the
  *         gRPC status the application sees.
  */
-#include <assert.h>
+#include "t/test-assert.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -205,16 +205,16 @@ pump_raw(nghttp2_conn *raw, ProtobufCGrpc2Conn *ours)
 		ssize_t m;
 		moved = 0;
 		while ((n = nghttp2_conn_write(raw, buf, sizeof buf, now_ts += 1000)) > 0) {
-			assert(protobuf_c_grpc2_conn_read(ours, buf, (size_t) n) == 0);
+			test_assert(protobuf_c_grpc2_conn_read(ours, buf, (size_t) n) == 0);
 			moved = 1;
 		}
-		assert(n == 0);
+		test_assert(n == 0);
 		while ((m = protobuf_c_grpc2_conn_write(ours, buf, sizeof buf)) > 0) {
-			assert(nghttp2_conn_read(raw, buf, (size_t) m, now_ts += 1000) == 0);
+			test_assert(nghttp2_conn_read(raw, buf, (size_t) m, now_ts += 1000) == 0);
 			moved = 1;
 		}
-		assert(m == 0);
-		assert(++rounds < 100);
+		test_assert(m == 0);
+		test_assert(++rounds < 100);
 	} while (moved);
 }
 
@@ -251,7 +251,7 @@ raw_request(ProtobufCGrpc2Server *server, Raw *r)
 	raw_clear(r);
 	raw_callbacks(&cb);
 	nghttp2_settings_default(&st);
-	assert(nghttp2_conn_client_new(&raw, &cb, &st, NULL, r) == 0);
+	test_assert(nghttp2_conn_client_new(&raw, &cb, &st, NULL, r) == 0);
 	ours = protobuf_c_grpc2_conn_server_new(server, r->sopts);
 
 #define NV(nm, val) do { \
@@ -269,20 +269,20 @@ raw_request(ProtobufCGrpc2Server *server, Raw *r)
 	NV("te", "trailers");
 #undef NV
 	dr.read_data = body_reader;
-	assert(nghttp2_conn_submit_request(raw, nva, n,
+	test_assert(nghttp2_conn_submit_request(raw, nva, n,
 					   r->bodylen ? &dr : NULL, NULL) >= 0);
 	pump_raw(raw, ours);
 	if (r->wait_ms > 0) {
-		assert(!r->closed);		/* nothing has expired yet */
+		test_assert(!r->closed);		/* nothing has expired yet */
 		r->timeout_seen = protobuf_c_grpc2_conn_get_timeout_ns(ours);
 		usleep(r->wait_ms * 1000);
-		assert(protobuf_c_grpc2_conn_handle_expiry(ours) == 0);
+		test_assert(protobuf_c_grpc2_conn_handle_expiry(ours) == 0);
 		pump_raw(raw, ours);
 	}
 	if (r->expect_open)
-		assert(!r->closed);
+		test_assert(!r->closed);
 	else
-		assert(r->closed);
+		test_assert(r->closed);
 	nghttp2_conn_del(raw);
 	protobuf_c_grpc2_conn_free(ours);
 }
@@ -328,38 +328,38 @@ test_server_deadlines(ProtobufCGrpc2Server *server)
 
 	/* the header sets the deadline; the server answers DEADLINE_EXCEEDED */
 	hold_request(server, &r, "20m", NULL, 40, 0);
-	assert(r.status == 200 && r.grpc_status == PROTOBUF_C_GRPC2_DEADLINE_EXCEEDED);
-	assert(r.timeout_seen >= 0 && r.timeout_seen <= 20 * 1000000);
-	assert(sinks_destroyed == before + 1);	/* released, once */
+	test_assert(r.status == 200 && r.grpc_status == PROTOBUF_C_GRPC2_DEADLINE_EXCEEDED);
+	test_assert(r.timeout_seen >= 0 && r.timeout_seen <= 20 * 1000000);
+	test_assert(sinks_destroyed == before + 1);	/* released, once */
 
 	/* "0m" is a valid, already expired deadline */
 	hold_request(server, &r, "0m", NULL, 5, 0);
-	assert(r.grpc_status == PROTOBUF_C_GRPC2_DEADLINE_EXCEEDED);
+	test_assert(r.grpc_status == PROTOBUF_C_GRPC2_DEADLINE_EXCEEDED);
 
 	/* default deadline when the client sends none */
 	o = (ProtobufCGrpc2ConnOptions) PROTOBUF_C_GRPC2_CONN_OPTIONS_INIT;
 	o.default_timeout_ms = 20;
 	hold_request(server, &r, NULL, &o, 40, 0);
-	assert(r.grpc_status == PROTOBUF_C_GRPC2_DEADLINE_EXCEEDED);
+	test_assert(r.grpc_status == PROTOBUF_C_GRPC2_DEADLINE_EXCEEDED);
 
 	/* ... but a client's own timeout wins over the default */
 	hold_request(server, &r, "100S", &o, 40, 1);
-	assert(r.grpc_status == -1);
+	test_assert(r.grpc_status == -1);
 
 	/* the cap on what clients may ask for */
 	o = (ProtobufCGrpc2ConnOptions) PROTOBUF_C_GRPC2_CONN_OPTIONS_INIT;
 	o.max_timeout_ms = 20;
 	hold_request(server, &r, "100S", &o, 40, 0);
-	assert(r.grpc_status == PROTOBUF_C_GRPC2_DEADLINE_EXCEEDED);
+	test_assert(r.grpc_status == PROTOBUF_C_GRPC2_DEADLINE_EXCEEDED);
 	/* the cap does not invent a deadline for calls that have none */
 	hold_request(server, &r, NULL, &o, 40, 1);
-	assert(r.grpc_status == -1);
+	test_assert(r.grpc_status == -1);
 	puts("protocol: server deadlines ok");
 
 	/* malformed grpc-timeout values are ignored: no deadline at all */
 	for (i = 0; i < sizeof bad / sizeof bad[0]; i++) {
 		hold_request(server, &r, bad[i], NULL, 40, 1);
-		assert(r.grpc_status == -1);
+		test_assert(r.grpc_status == -1);
 	}
 	puts("protocol: malformed grpc-timeout ignored ok");
 }
@@ -377,7 +377,7 @@ test_server_responses(void)
 	loopback__counter__init(&impl, NULL);
 	impl.unary = impl_unary;
 	impl.hold = impl_hold;
-	assert(protobuf_c_grpc2_server_add_service(server, &impl.base) == 0);
+	test_assert(protobuf_c_grpc2_server_add_service(server, &impl.base) == 0);
 	memset(&r, 0, sizeof r);
 	req.n = 1;
 	pn = protobuf_c_message_pack(&req.base, payload);
@@ -388,40 +388,40 @@ test_server_responses(void)
 	n = frame(body, 0, payload, pn);
 	r.body = body; r.bodylen = n;
 	raw_request(server, &r);
-	assert(r.status == 200 && r.grpc_status == 0 && r.got_trailers);
-	assert(!r.headers_fin);
+	test_assert(r.status == 200 && r.grpc_status == 0 && r.got_trailers);
+	test_assert(!r.headers_fin);
 	puts("protocol: valid request ok");
 
 	/* unknown service: Trailers-Only (one HEADERS block that ends the stream) */
 	r.path = "/loopback.Nope/Unary";
 	raw_request(server, &r);
-	assert(r.status == 200 && r.grpc_status == PROTOBUF_C_GRPC2_UNIMPLEMENTED);
-	assert(r.headers_fin && !r.got_trailers && r.headers_blocks == 1);
+	test_assert(r.status == 200 && r.grpc_status == PROTOBUF_C_GRPC2_UNIMPLEMENTED);
+	test_assert(r.headers_fin && !r.got_trailers && r.headers_blocks == 1);
 	puts("protocol: unknown service is a Trailers-Only UNIMPLEMENTED ok");
 
 	/* unknown method */
 	r.path = "/loopback.Counter/Nope";
 	raw_request(server, &r);
-	assert(r.grpc_status == PROTOBUF_C_GRPC2_UNIMPLEMENTED && r.headers_fin);
+	test_assert(r.grpc_status == PROTOBUF_C_GRPC2_UNIMPLEMENTED && r.headers_fin);
 
 	/* a path with no method */
 	r.path = "/loopback.Counter";
 	raw_request(server, &r);
-	assert(r.grpc_status == PROTOBUF_C_GRPC2_UNIMPLEMENTED && r.headers_fin);
+	test_assert(r.grpc_status == PROTOBUF_C_GRPC2_UNIMPLEMENTED && r.headers_fin);
 	puts("protocol: unknown method / bad path ok");
 
 	/* not gRPC: wrong or missing content-type -> HTTP 415, wrong method -> 405 */
 	r.path = "/loopback.Counter/Unary";
 	r.ctype = "text/plain";
 	raw_request(server, &r);
-	assert(r.status == 415 && r.grpc_status == -1 && r.headers_fin);
+	test_assert(r.status == 415 && r.grpc_status == -1 && r.headers_fin);
 	r.ctype = NULL;
 	raw_request(server, &r);
-	assert(r.status == 415 && r.headers_fin);
+	test_assert(r.status == 415 && r.headers_fin);
 	r.ctype = "application/grpc";
 	r.method = "GET";
 	raw_request(server, &r);
-	assert(r.status == 405 && r.headers_fin);
+	test_assert(r.status == 405 && r.headers_fin);
 	r.method = "POST";
 	puts("protocol: HTTP 415 / 405 for non-gRPC requests ok");
 
@@ -430,11 +430,11 @@ test_server_responses(void)
 	n += frame(body + n, 0, payload, pn);
 	r.body = body; r.bodylen = n;
 	raw_request(server, &r);
-	assert(r.grpc_status == PROTOBUF_C_GRPC2_UNIMPLEMENTED);
+	test_assert(r.grpc_status == PROTOBUF_C_GRPC2_UNIMPLEMENTED);
 	/* no message at all (empty body) -> UNIMPLEMENTED */
 	r.body = NULL; r.bodylen = 0;
 	raw_request(server, &r);
-	assert(r.grpc_status == PROTOBUF_C_GRPC2_UNIMPLEMENTED);
+	test_assert(r.grpc_status == PROTOBUF_C_GRPC2_UNIMPLEMENTED);
 	puts("protocol: request cardinality violations ok");
 
 	/* a message that does not parse -> INTERNAL (not INVALID_ARGUMENT) */
@@ -443,18 +443,18 @@ test_server_responses(void)
 		n = frame(body, 0, junk, sizeof junk);
 		r.body = body; r.bodylen = n;
 		raw_request(server, &r);
-		assert(r.grpc_status == PROTOBUF_C_GRPC2_INTERNAL);
+		test_assert(r.grpc_status == PROTOBUF_C_GRPC2_INTERNAL);
 	}
 	/* compressed message with no encoding negotiated -> UNIMPLEMENTED */
 	n = frame(body, 1, payload, pn);
 	r.body = body; r.bodylen = n;
 	raw_request(server, &r);
-	assert(r.grpc_status == PROTOBUF_C_GRPC2_UNIMPLEMENTED);
+	test_assert(r.grpc_status == PROTOBUF_C_GRPC2_UNIMPLEMENTED);
 	/* truncated message (length says more than is sent) -> INTERNAL */
 	n = frame(body, 0, payload, pn);
 	r.body = body; r.bodylen = n - 1;
 	raw_request(server, &r);
-	assert(r.grpc_status == PROTOBUF_C_GRPC2_INTERNAL);
+	test_assert(r.grpc_status == PROTOBUF_C_GRPC2_INTERNAL);
 	puts("protocol: bad message payloads ok");
 
 	test_server_deadlines(server);
@@ -485,12 +485,12 @@ fake_end_headers(nghttp2_conn *c, int64_t id, int fin, void *cud, void *sud)
 		snprintf(code, sizeof code, "%d", srv_http_status);
 		set_nv(&nv[0], ":status", code);
 		/* headers only: ends the stream */
-		assert(nghttp2_conn_submit_response(c, id, nv, 1, NULL) == 0);
+		test_assert(nghttp2_conn_submit_response(c, id, nv, 1, NULL) == 0);
 	} else {	/* M_OK_NO_STATUS: 200 and a clean end with no grpc-status */
 		nghttp2_nv nv[2];
 		set_nv(&nv[0], ":status", "200");
 		set_nv(&nv[1], "content-type", "application/grpc");
-		assert(nghttp2_conn_submit_response(c, id, nv, 2, NULL) == 0);
+		test_assert(nghttp2_conn_submit_response(c, id, nv, 2, NULL) == 0);
 	}
 	return 0;
 }
@@ -539,7 +539,7 @@ client_sees_timeout(int mode, int http_status, uint32_t rst_code,
 	cb.end_headers = fake_end_headers;
 	nghttp2_settings_default(&st);
 	st.max_concurrent_streams_remote = 10;
-	assert(nghttp2_conn_server_new(&raw, &cb, &st, NULL, &r) == 0);
+	test_assert(nghttp2_conn_server_new(&raw, &cb, &st, NULL, &r) == 0);
 	o = (ProtobufCGrpc2ConnOptions) PROTOBUF_C_GRPC2_CONN_OPTIONS_INIT;
 	o.on_call_done = cb_done;
 	ours = protobuf_c_grpc2_conn_client_new(&o);
@@ -549,20 +549,20 @@ client_sees_timeout(int mode, int http_status, uint32_t rst_code,
 	last_msg[0] = 0;
 	got_reply = 0;
 	if (timeout_ms > 0)
-		assert(protobuf_c_grpc2_client_service_set_timeout_ms(svc, timeout_ms) == 0);
+		test_assert(protobuf_c_grpc2_client_service_set_timeout_ms(svc, timeout_ms) == 0);
 	req.n = 1;
 	loopback__counter__unary(svc, &req, cb_rsp, NULL);
 	pump_raw(raw, ours);
 	if (wait_ms > 0) {
-		assert(last_status == -1);	/* still waiting */
+		test_assert(last_status == -1);	/* still waiting */
 		usleep(wait_ms * 1000);
-		assert(protobuf_c_grpc2_conn_handle_expiry(ours) == 0);
+		test_assert(protobuf_c_grpc2_conn_handle_expiry(ours) == 0);
 		pump_raw(raw, ours);		/* delivers the RST_STREAM */
 	}
 	snprintf(seen_timeout_hdr, sizeof seen_timeout_hdr, "%s", r.timeout_hdr);
 	seen_reset = r.reset;
 	seen_reset_code = r.reset_code;
-	assert(got_reply == 0);
+	test_assert(got_reply == 0);
 	nghttp2_conn_del(raw);
 	protobuf_c_grpc2_conn_free(ours);
 	return last_status;
@@ -579,28 +579,28 @@ test_client_deadlines(void)
 {
 	/* no timeout: no grpc-timeout header */
 	client_sees(M_SILENT, 0, 0);
-	assert(seen_timeout_hdr[0] == 0);
+	test_assert(seen_timeout_hdr[0] == 0);
 
 	/* the header carries the timeout, in a unit that fits 8 digits */
 	client_sees_timeout(M_SILENT, 0, 0, 1500, 0);
-	assert(strcmp(seen_timeout_hdr, "1500m") == 0);
+	test_assert(strcmp(seen_timeout_hdr, "1500m") == 0);
 	client_sees_timeout(M_SILENT, 0, 0, 99999999, 0);
-	assert(strcmp(seen_timeout_hdr, "99999999m") == 0);
+	test_assert(strcmp(seen_timeout_hdr, "99999999m") == 0);
 	client_sees_timeout(M_SILENT, 0, 0, 100000000, 0);
-	assert(strcmp(seen_timeout_hdr, "100000S") == 0);
+	test_assert(strcmp(seen_timeout_hdr, "100000S") == 0);
 	client_sees_timeout(M_SILENT, 0, 0, (uint64_t) 100000000 * 1000 + 1, 0);
-	assert(strcmp(seen_timeout_hdr, "1666667M") == 0);
+	test_assert(strcmp(seen_timeout_hdr, "1666667M") == 0);
 
 	/* no answer within the timeout: DEADLINE_EXCEEDED, the stream is
 	 * cancelled, and the application's callback ran */
-	assert(client_sees_timeout(M_SILENT, 0, 0, 20, 40) ==
+	test_assert(client_sees_timeout(M_SILENT, 0, 0, 20, 40) ==
 	       PROTOBUF_C_GRPC2_DEADLINE_EXCEEDED);
-	assert(seen_reset && seen_reset_code == 8);	/* CANCEL */
-	assert(strcmp(seen_timeout_hdr, "20m") == 0);
+	test_assert(seen_reset && seen_reset_code == 8);	/* CANCEL */
+	test_assert(strcmp(seen_timeout_hdr, "20m") == 0);
 
 	/* a long deadline does not fire early: the call is only completed when
 	 * the connection goes away */
-	assert(client_sees_timeout(M_SILENT, 0, 0, 60000, 20) ==
+	test_assert(client_sees_timeout(M_SILENT, 0, 0, 60000, 20) ==
 	       PROTOBUF_C_GRPC2_UNAVAILABLE);
 	puts("protocol: client deadlines ok");
 }
@@ -609,26 +609,26 @@ static void
 test_client_mapping(void)
 {
 	/* non-200 HTTP statuses without grpc-status */
-	assert(client_sees(M_HTTP_STATUS, 400, 0) == PROTOBUF_C_GRPC2_INTERNAL);
-	assert(client_sees(M_HTTP_STATUS, 401, 0) == PROTOBUF_C_GRPC2_UNAUTHENTICATED);
-	assert(client_sees(M_HTTP_STATUS, 403, 0) == PROTOBUF_C_GRPC2_PERMISSION_DENIED);
-	assert(client_sees(M_HTTP_STATUS, 404, 0) == PROTOBUF_C_GRPC2_UNIMPLEMENTED);
-	assert(client_sees(M_HTTP_STATUS, 429, 0) == PROTOBUF_C_GRPC2_UNAVAILABLE);
-	assert(client_sees(M_HTTP_STATUS, 503, 0) == PROTOBUF_C_GRPC2_UNAVAILABLE);
-	assert(client_sees(M_HTTP_STATUS, 418, 0) == PROTOBUF_C_GRPC2_UNKNOWN);
-	assert(strcmp(last_msg, "HTTP 418") == 0);
+	test_assert(client_sees(M_HTTP_STATUS, 400, 0) == PROTOBUF_C_GRPC2_INTERNAL);
+	test_assert(client_sees(M_HTTP_STATUS, 401, 0) == PROTOBUF_C_GRPC2_UNAUTHENTICATED);
+	test_assert(client_sees(M_HTTP_STATUS, 403, 0) == PROTOBUF_C_GRPC2_PERMISSION_DENIED);
+	test_assert(client_sees(M_HTTP_STATUS, 404, 0) == PROTOBUF_C_GRPC2_UNIMPLEMENTED);
+	test_assert(client_sees(M_HTTP_STATUS, 429, 0) == PROTOBUF_C_GRPC2_UNAVAILABLE);
+	test_assert(client_sees(M_HTTP_STATUS, 503, 0) == PROTOBUF_C_GRPC2_UNAVAILABLE);
+	test_assert(client_sees(M_HTTP_STATUS, 418, 0) == PROTOBUF_C_GRPC2_UNKNOWN);
+	test_assert(strcmp(last_msg, "HTTP 418") == 0);
 	puts("protocol: HTTP status mapping ok");
 
 	/* 200 and a clean close but no grpc-status */
-	assert(client_sees(M_OK_NO_STATUS, 0, 0) == PROTOBUF_C_GRPC2_INTERNAL);
+	test_assert(client_sees(M_OK_NO_STATUS, 0, 0) == PROTOBUF_C_GRPC2_INTERNAL);
 
 	/* RST_STREAM codes sent by the server */
-	assert(client_sees(M_RST, 0, 7) == PROTOBUF_C_GRPC2_UNAVAILABLE);	/* REFUSED_STREAM */
-	assert(client_sees(M_RST, 0, 8) == PROTOBUF_C_GRPC2_CANCELLED);		/* CANCEL */
-	assert(client_sees(M_RST, 0, 11) == PROTOBUF_C_GRPC2_RESOURCE_EXHAUSTED);
-	assert(client_sees(M_RST, 0, 12) == PROTOBUF_C_GRPC2_PERMISSION_DENIED);
-	assert(client_sees(M_RST, 0, 2) == PROTOBUF_C_GRPC2_INTERNAL);		/* INTERNAL_ERROR */
-	assert(client_sees(M_RST, 0, 1) == PROTOBUF_C_GRPC2_INTERNAL);		/* PROTOCOL_ERROR */
+	test_assert(client_sees(M_RST, 0, 7) == PROTOBUF_C_GRPC2_UNAVAILABLE);	/* REFUSED_STREAM */
+	test_assert(client_sees(M_RST, 0, 8) == PROTOBUF_C_GRPC2_CANCELLED);		/* CANCEL */
+	test_assert(client_sees(M_RST, 0, 11) == PROTOBUF_C_GRPC2_RESOURCE_EXHAUSTED);
+	test_assert(client_sees(M_RST, 0, 12) == PROTOBUF_C_GRPC2_PERMISSION_DENIED);
+	test_assert(client_sees(M_RST, 0, 2) == PROTOBUF_C_GRPC2_INTERNAL);		/* INTERNAL_ERROR */
+	test_assert(client_sees(M_RST, 0, 1) == PROTOBUF_C_GRPC2_INTERNAL);		/* PROTOCOL_ERROR */
 	puts("protocol: RST_STREAM mapping ok");
 }
 

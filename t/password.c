@@ -3,7 +3,7 @@
  * passwords, hashes they do not know, many checks at once on few threads, and
  * that every answer arrives on the loop's thread.
  */
-#include <assert.h>
+#include "t/test-assert.h"
 #include <pthread.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -34,10 +34,10 @@ on_done(void *data, bool matches)
 {
 	Expect *e = data;
 
-	assert(e->answered == 0);
+	test_assert(e->answered == 0);
 	e->answered = 1;
 	e->right_thread = pthread_equal(pthread_self(), loop_thread) != 0;
-	assert(matches == e->want);
+	test_assert(matches == e->want);
 	outstanding--;
 }
 
@@ -69,9 +69,9 @@ run_checks(ProtobufCGrpc2PasswordChecker *c, const char *hash,
 	}
 	timer_io->timer_start(timer_io, poll_timer, 5);
 	protobuf_c_grpc2_poll_loop_run(loop);
-	assert(outstanding == 0);
+	test_assert(outstanding == 0);
 	for (i = 0; i < n; i++)
-		assert(ex[i].answered == 1 && ex[i].right_thread);
+		test_assert(ex[i].answered == 1 && ex[i].right_thread);
 	free(ex);
 }
 
@@ -92,8 +92,8 @@ test_errors(void)
 	ProtobufCGrpc2ThreadedCheckerOptions o = opts(1);
 
 	o.io = NULL;
-	assert(protobuf_c_grpc2_password_checker_new_crypt(&o) == NULL);
-	assert(protobuf_c_grpc2_password_checker_new_sodium(&o) == NULL);
+	test_assert(protobuf_c_grpc2_password_checker_new_crypt(&o) == NULL);
+	test_assert(protobuf_c_grpc2_password_checker_new_sodium(&o) == NULL);
 }
 
 #ifdef HAVE_CRYPT
@@ -107,7 +107,7 @@ test_crypt(void)
 	char sha[256];
 	const char *r;
 
-	assert(c != NULL && strcmp(c->name, "crypt") == 0);
+	test_assert(c != NULL && strcmp(c->name, "crypt") == 0);
 
 	/* a bcrypt vector of crypt_blowfish */
 	run_checks(c, "$2a$05$CCCCCCCCCCCCCCCCCCCCC.E5YPO9kmyuRGyh0XouQYb4YMJKvyOeW",
@@ -115,7 +115,7 @@ test_crypt(void)
 
 	memset(&data, 0, sizeof data);
 	r = crypt_r("hunter2", "$6$saltsalt$", &data);
-	assert(r != NULL && r[0] == '$');
+	test_assert(r != NULL && r[0] == '$');
 	snprintf(sha, sizeof sha, "%s", r);
 	run_checks(c, sha, "hunter2", "hunter3", 40);
 
@@ -132,7 +132,7 @@ test_crypt(void)
 			c->check(c, "x", "not a hash", on_done, &e3);
 			timer_io->timer_start(timer_io, poll_timer, 5);
 			protobuf_c_grpc2_poll_loop_run(loop);
-			assert(e.answered && e2.answered && e3.answered);
+			test_assert(e.answered && e2.answered && e3.answered);
 		}
 	}
 	c->destroy(c);
@@ -150,14 +150,14 @@ test_sodium(void)
 	char hash[crypto_pwhash_STRBYTES];
 	char scrypt[crypto_pwhash_scryptsalsa208sha256_STRBYTES];
 
-	assert(c != NULL && strcmp(c->name, "sodium") == 0);
-	assert(crypto_pwhash_str(hash, "correct horse", 13,
+	test_assert(c != NULL && strcmp(c->name, "sodium") == 0);
+	test_assert(crypto_pwhash_str(hash, "correct horse", 13,
 				 crypto_pwhash_OPSLIMIT_MIN,
 				 crypto_pwhash_MEMLIMIT_MIN) == 0);
-	assert(strncmp(hash, "$argon2", 7) == 0);
+	test_assert(strncmp(hash, "$argon2", 7) == 0);
 	run_checks(c, hash, "correct horse", "correct hors", 20);
 
-	assert(crypto_pwhash_scryptsalsa208sha256_str(
+	test_assert(crypto_pwhash_scryptsalsa208sha256_str(
 		scrypt, "battery staple", 14,
 		crypto_pwhash_scryptsalsa208sha256_OPSLIMIT_INTERACTIVE,
 		crypto_pwhash_scryptsalsa208sha256_MEMLIMIT_INTERACTIVE) == 0);
@@ -171,7 +171,7 @@ test_sodium(void)
 			 on_done, &e);
 		timer_io->timer_start(timer_io, poll_timer, 5);
 		protobuf_c_grpc2_poll_loop_run(loop);
-		assert(e.answered);
+		test_assert(e.answered);
 	}
 	c->destroy(c);
 	puts("password: sodium ok");
@@ -185,10 +185,10 @@ main(void)
 
 	loop_thread = pthread_self();
 	loop = protobuf_c_grpc2_poll_loop_new();
-	assert(loop != NULL);
+	test_assert(loop != NULL);
 	po.loop = loop;
 	io = protobuf_c_grpc2_io_system_new_poll(&po);
-	assert(io != NULL);
+	test_assert(io != NULL);
 	io->ref(io);			/* ours: claims the creation reference */
 	timer_io = io;
 	poll_timer = io->timer_new(io, tick, NULL);
@@ -203,7 +203,7 @@ main(void)
 
 	io->timer_free(io, poll_timer);
 	io->destroy(io);
-	assert(protobuf_c_grpc2_poll_loop_close(loop) == 0);
+	test_assert(protobuf_c_grpc2_poll_loop_close(loop) == 0);
 	puts("password: ok");
 	return 0;
 }

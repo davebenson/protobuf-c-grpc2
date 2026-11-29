@@ -6,7 +6,7 @@
  * that wraps the default one and notes every event it is told of; the client
  * uses the default factory and the client of nobody the small one.
  */
-#include <assert.h>
+#include "t/test-assert.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -50,7 +50,7 @@ t_start(ProtobufCGrpc2StatsUpdater *u, const ProtobufCServiceDescriptor *d,
 	Tally *t = (Tally *) u;
 	void *cookie;
 
-	assert(d == &example__greeter__descriptor && index < 3);
+	test_assert(d == &example__greeter__descriptor && index < 3);
 	t->n_start++;
 	cookie = t->inner->base.method_start(&t->inner->base, d, index);
 	t->last_cookie = cookie;
@@ -147,7 +147,7 @@ t_duration(ProtobufCGrpc2StatsUpdater *u, void *m, int status, uint64_t ns)
 	t->n_duration++;
 	if (ns > t->longest_ns)
 		t->longest_ns = ns;
-	assert(ns < 30ull * 1000000000ull);	/* well under the watchdog */
+	test_assert(ns < 30ull * 1000000000ull);	/* well under the watchdog */
 }
 
 static ProtobufCGrpc2ClientStatsUpdater *
@@ -165,7 +165,7 @@ tf_new_server(ProtobufCGrpc2StatsUpdaterFactory *f)
 	(void) f;
 
 	t.inner = dflt->new_server(dflt);
-	assert(t.inner != NULL);
+	test_assert(t.inner != NULL);
 	t.base.base.method_start = t_start;
 	t.base.base.method_input = t_input;
 	t.base.base.method_output = t_output;
@@ -208,7 +208,7 @@ expect(const char *what, const ProtobufCGrpc2MethodStats *s, uint64_t pending,
 			(unsigned long long) failed,
 			(unsigned long long) inbound,
 			(unsigned long long) outbound);
-	assert(s->pending == pending && s->completed == completed &&
+	test_assert(s->pending == pending && s->completed == completed &&
 	       s->failed == failed && s->inbound == inbound &&
 	       s->outbound == outbound);
 }
@@ -243,11 +243,11 @@ greeter_say_hello(Example__Greeter_Service *s, const Example__HelloRequest *req,
 
 	/* the call being handled is pending */
 	st = protobuf_c_grpc2_server_get_stats(server);
-	assert(st != NULL && st->n_methods >= 1);
-	assert(st->pending >= 1);
+	test_assert(st != NULL && st->n_methods >= 1);
+	test_assert(st->pending >= 1);
 	for (i = 0; i < st->n_methods; i++)
 		if (strcmp(st->methods[i].method->name, "SayHello") == 0)
-			assert(st->methods[i].pending >= 1);
+			test_assert(st->methods[i].pending >= 1);
 	protobuf_c_grpc2_server_free_stats(server, st);
 	in_flight_seen++;
 
@@ -372,15 +372,15 @@ check_stock(ProtobufCGrpc2StatsUpdaterFactory *f, bool methods, bool timed)
 	ProtobufCGrpc2StatsUpdater *u[2];
 	int i;
 
-	assert(cu != NULL && su != NULL);
+	test_assert(cu != NULL && su != NULL);
 	u[0] = &cu->base;
 	u[1] = &su->base;
 	for (i = 0; i < 2; i++) {
 		ProtobufCGrpc2Stats *s;
 		void *a, *b;
 
-		assert((u[i]->method_finished_duration != NULL) == timed);
-		assert(u[i]->service_added(u[i], &example__greeter__descriptor) == 0);
+		test_assert((u[i]->method_finished_duration != NULL) == timed);
+		test_assert(u[i]->service_added(u[i], &example__greeter__descriptor) == 0);
 		a = u[i]->method_start(u[i], &example__greeter__descriptor, 0);
 		b = u[i]->method_start(u[i], &example__greeter__descriptor, 0);
 		u[i]->method_input(u[i], a);
@@ -392,20 +392,20 @@ check_stock(ProtobufCGrpc2StatsUpdaterFactory *f, bool methods, bool timed)
 		if (timed)
 			u[i]->method_finished_duration(u[i], b, PROTOBUF_C_GRPC2_CANCELLED, 9000);
 		s = u[i]->get_stats(u[i]);
-		assert(s != NULL);
-		assert(s->is_server == (i == 1));
-		assert(s->has_timings == timed);
-		assert(s->completed == 2 && s->failed == 1 && s->pending == 0);
-		assert(s->total_duration_ns == (timed ? 14000 : 0));
-		assert(s->max_duration_ns == (timed ? 9000 : 0));
+		test_assert(s != NULL);
+		test_assert(s->is_server == (i == 1));
+		test_assert(s->has_timings == timed);
+		test_assert(s->completed == 2 && s->failed == 1 && s->pending == 0);
+		test_assert(s->total_duration_ns == (timed ? 14000 : 0));
+		test_assert(s->max_duration_ns == (timed ? 9000 : 0));
 		if (methods) {
 			/* only the method that was called is listed */
-			assert(s->n_methods == 1 && s->methods[0].completed == 2);
-			assert(s->methods[0].method == &example__greeter__descriptor.methods[0]);
-			assert(s->methods[0].total_duration_ns == (timed ? 14000 : 0));
-			assert(s->methods[0].max_duration_ns == (timed ? 9000 : 0));
+			test_assert(s->n_methods == 1 && s->methods[0].completed == 2);
+			test_assert(s->methods[0].method == &example__greeter__descriptor.methods[0]);
+			test_assert(s->methods[0].total_duration_ns == (timed ? 14000 : 0));
+			test_assert(s->methods[0].max_duration_ns == (timed ? 9000 : 0));
 		} else {
-			assert(s->n_methods == 0 && s->methods == NULL);
+			test_assert(s->n_methods == 0 && s->methods == NULL);
 		}
 		u[i]->free_stats(u[i], s);
 		u[i]->destroy(u[i]);
@@ -425,10 +425,10 @@ check_everything(void *unused)
 	srv = protobuf_c_grpc2_server_get_stats(server);
 	cli = protobuf_c_grpc2_client_get_stats(client);
 	dead = protobuf_c_grpc2_client_get_stats(dead_client);
-	assert(srv != NULL && cli != NULL && dead != NULL);
-	assert(srv->struct_size == sizeof *srv);
-	assert(srv->is_server && !cli->is_server);
-	assert(srv->n_methods == 3 && cli->n_methods == 3 + N_FAKE);
+	test_assert(srv != NULL && cli != NULL && dead != NULL);
+	test_assert(srv->struct_size == sizeof *srv);
+	test_assert(srv->is_server && !cli->is_server);
+	test_assert(srv->n_methods == 3 && cli->n_methods == 3 + N_FAKE);
 
 	/* SayHello: five calls, one of which fails; the server gets every
 	 * request and answers those that did not */
@@ -440,8 +440,8 @@ check_everything(void *unused)
 	/* Collect: three requests, one response */
 	expect("server", &srv->methods[2], 0, 1, 0, 3, 1);
 	expect("client", &cli->methods[2], 0, 1, 0, 1, 3);
-	assert(srv->methods[0].service == &example__greeter__descriptor);
-	assert(strcmp(srv->methods[2].method->name, "Collect") == 0);
+	test_assert(srv->methods[0].service == &example__greeter__descriptor);
+	test_assert(strcmp(srv->methods[2].method->name, "Collect") == 0);
 
 	/* the other services, handed out in a scrambled order and called once
 	 * each (which the server answers UNIMPLEMENTED), are listed in the order
@@ -450,9 +450,9 @@ check_everything(void *unused)
 	for (k = 0; k < N_FAKE; k++) {
 		const ProtobufCGrpc2MethodStats *m = &cli->methods[3 + k];
 
-		assert(m->service == &fake[k] && strcmp(m->method->name, "Alpha") == 0);
+		test_assert(m->service == &fake[k] && strcmp(m->method->name, "Alpha") == 0);
 		expect("client", m, 0, 1, 1, 0, 1);
-		assert(m->total_duration_ns > 0);
+		test_assert(m->total_duration_ns > 0);
 	}
 
 	/* the totals */
@@ -462,39 +462,39 @@ check_everything(void *unused)
 	expect("client", &t, 0, 7 + N_FAKE, 1 + N_FAKE, 8, 9 + N_FAKE);
 
 	/* connections: one, still open; nothing failed */
-	assert(srv->connections_opened == 1 && srv->connections_closed == 0);
-	assert(cli->connections_opened == 1 && cli->connections_closed == 0);
-	assert(cli->connect_failures == 0 && srv->connect_failures == 0);
+	test_assert(srv->connections_opened == 1 && srv->connections_closed == 0);
+	test_assert(cli->connections_opened == 1 && cli->connections_closed == 0);
+	test_assert(cli->connect_failures == 0 && srv->connect_failures == 0);
 
 	/* the custom updater was told of every event, and handed its cookies on */
-	assert(tally->n_start == 7 && tally->n_end == 7 && tally->n_failed_end == 1);
-	assert(tally->n_input == 9 && tally->n_output == 8);
-	assert(tally->n_service_added == 1);
-	assert(tally->n_opened == 1 && tally->n_closed == 0);
-	assert(tally->last_cookie != NULL);
+	test_assert(tally->n_start == 7 && tally->n_end == 7 && tally->n_failed_end == 1);
+	test_assert(tally->n_input == 9 && tally->n_output == 8);
+	test_assert(tally->n_service_added == 1);
+	test_assert(tally->n_opened == 1 && tally->n_closed == 0);
+	test_assert(tally->last_cookie != NULL);
 	/* timed: one duration per call, each a little over zero */
-	assert(tally->n_duration == 7 && tally->longest_ns > 0);
+	test_assert(tally->n_duration == 7 && tally->longest_ns > 0);
 
 	/* the client that could not connect, with the small factory: its
 	 * calls failed, all of them counted, none still pending; no methods */
-	assert(dead->n_methods == 0 && dead->methods == NULL);
-	assert(dead->pending == 0 && dead->completed == DEAD_CALLS &&
+	test_assert(dead->n_methods == 0 && dead->methods == NULL);
+	test_assert(dead->pending == 0 && dead->completed == DEAD_CALLS &&
 	       dead->failed == DEAD_CALLS && dead->inbound == 0);
-	assert(dead->connect_failures >= 1);
-	assert(dead->has_timings);		/* small_timed: totals only */
-	assert(dead->max_duration_ns <= dead->total_duration_ns);
+	test_assert(dead->connect_failures >= 1);
+	test_assert(dead->has_timings);		/* small_timed: totals only */
+	test_assert(dead->max_duration_ns <= dead->total_duration_ns);
 
 	/* timing: the client measured every call, the server (default factory
 	 * under the tally) none */
-	assert(cli->has_timings && !srv->has_timings && !dead->methods);
-	assert(cli->total_duration_ns > 0 && cli->max_duration_ns > 0);
-	assert(cli->max_duration_ns <= cli->total_duration_ns);
-	assert(srv->total_duration_ns == 0 && srv->max_duration_ns == 0);
-	assert(srv->methods[0].total_duration_ns == 0);
+	test_assert(cli->has_timings && !srv->has_timings && !dead->methods);
+	test_assert(cli->total_duration_ns > 0 && cli->max_duration_ns > 0);
+	test_assert(cli->max_duration_ns <= cli->total_duration_ns);
+	test_assert(srv->total_duration_ns == 0 && srv->max_duration_ns == 0);
+	test_assert(srv->methods[0].total_duration_ns == 0);
 	for (k = 0; k < 3; k++) {
-		assert(cli->methods[k].total_duration_ns > 0);
-		assert(cli->methods[k].max_duration_ns <= cli->methods[k].total_duration_ns);
-		assert(cli->methods[k].max_duration_ns > 0);
+		test_assert(cli->methods[k].total_duration_ns > 0);
+		test_assert(cli->methods[k].max_duration_ns <= cli->methods[k].total_duration_ns);
+		test_assert(cli->methods[k].max_duration_ns > 0);
 	}
 	/* the sum of the methods' times is the total */
 	{
@@ -505,9 +505,9 @@ check_everything(void *unused)
 			if (cli->methods[k].max_duration_ns > longest)
 				longest = cli->methods[k].max_duration_ns;
 		}
-		assert(sum == cli->total_duration_ns && longest == cli->max_duration_ns);
+		test_assert(sum == cli->total_duration_ns && longest == cli->max_duration_ns);
 	}
-	assert(dead->connections_opened == 0);
+	test_assert(dead->connections_opened == 0);
 
 	/* as text: the server (untimed) has no durations, the client has */
 	{
@@ -515,35 +515,35 @@ check_everything(void *unused)
 		char *ctext = protobuf_c_grpc2_stats_to_string(cli);
 		char *dtext = protobuf_c_grpc2_stats_to_string(dead);
 
-		assert(text != NULL && ctext != NULL && dtext != NULL);
+		test_assert(text != NULL && ctext != NULL && dtext != NULL);
 		static const char first[] =
 			"server: 7 calls (0 pending, 7 completed, 1 failed), "
 			"9 in, 8 out; 1 connections opened, 0 closed\n";
 
-		assert(strncmp(text, first, sizeof first - 1) == 0);
-		assert(strstr(text, "  example.Greeter/SayHello: 0 pending, 5 completed "
+		test_assert(strncmp(text, first, sizeof first - 1) == 0);
+		test_assert(strstr(text, "  example.Greeter/SayHello: 0 pending, 5 completed "
 			      "(1 failed), 5 in, 4 out\n") != NULL);
-		assert(strstr(text, "total") == NULL);
-		assert(strncmp(ctext, "client: 15 calls", 16) == 0);
-		assert(strstr(ctext, "s3/Alpha: 0 pending, 1 completed (1 failed), "
+		test_assert(strstr(text, "total") == NULL);
+		test_assert(strncmp(ctext, "client: 15 calls", 16) == 0);
+		test_assert(strstr(ctext, "s3/Alpha: 0 pending, 1 completed (1 failed), "
 			      "0 in, 1 out, total ") != NULL);
-		assert(strstr(ctext, "Beta") == NULL);
-		assert(strstr(ctext, "0 connection attempts failed, total ") != NULL);
-		assert(strstr(ctext, "mean") != NULL && strstr(ctext, "max") != NULL);
-		assert(strstr(ctext, "Collect: 0 pending, 1 completed (0 failed), "
+		test_assert(strstr(ctext, "Beta") == NULL);
+		test_assert(strstr(ctext, "0 connection attempts failed, total ") != NULL);
+		test_assert(strstr(ctext, "mean") != NULL && strstr(ctext, "max") != NULL);
+		test_assert(strstr(ctext, "Collect: 0 pending, 1 completed (0 failed), "
 			      "1 in, 3 out, total ") != NULL);
-		assert(strstr(dtext, "client: 2 calls") == dtext);
-		assert(strchr(dtext, '\n') == dtext + strlen(dtext) - 1);	/* one line */
+		test_assert(strstr(dtext, "client: 2 calls") == dtext);
+		test_assert(strchr(dtext, '\n') == dtext + strlen(dtext) - 1);	/* one line */
 		free(text);
 		free(ctext);
 		free(dtext);
-		assert(protobuf_c_grpc2_stats_to_string(NULL) == NULL);
+		test_assert(protobuf_c_grpc2_stats_to_string(NULL) == NULL);
 	}
 
 	protobuf_c_grpc2_server_free_stats(server, srv);
 	protobuf_c_grpc2_client_free_stats(client, cli);
 	protobuf_c_grpc2_client_free_stats(dead_client, dead);
-	assert(in_flight_seen == 5);
+	test_assert(in_flight_seen == 5);
 
 	finished = true;
 	tio->timer_start(tio, finish_timer, 0);
@@ -602,7 +602,7 @@ static void
 on_dead_done(const ProtobufCMethodDescriptor *m, int status, const char *msg, void *ud)
 {
 	(void) m; (void) msg; (void) ud;
-	assert(status == PROTOBUF_C_GRPC2_UNAVAILABLE);
+	test_assert(status == PROTOBUF_C_GRPC2_UNAVAILABLE);
 	n_dead_done++;
 	if (n_dead_done == 1)
 		tio->timer_start(tio, retry_timer, 20);
@@ -638,7 +638,7 @@ main(void)
 
 	services[0] = &greeter.base;
 	loop = test_loop_new();
-	assert(loop != NULL);
+	test_assert(loop != NULL);
 	tio = test_loop_new_io(loop);
 	tio->ref(tio);
 	finish_timer = tio->timer_new(tio, finish_cb, NULL);
@@ -651,15 +651,15 @@ main(void)
 	so.io = test_loop_new_io(loop);
 	so.stats_factory = &tally_factory;
 	server = protobuf_c_grpc2_server_new(&so);
-	assert(server != NULL);
-	assert(protobuf_c_grpc2_server_listen(server, "127.0.0.1", port) == 0);
+	test_assert(server != NULL);
+	test_assert(protobuf_c_grpc2_server_listen(server, "127.0.0.1", port) == 0);
 
 	/* before anything has happened: no method listed */
 	st = protobuf_c_grpc2_server_get_stats(server);
-	assert(st != NULL && st->n_methods == 0 && st->methods == NULL);
+	test_assert(st != NULL && st->n_methods == 0 && st->methods == NULL);
 	protobuf_c_grpc2_server_free_stats(server, st);
-	assert(tally->n_service_added == 1);
-	assert(protobuf_c_grpc2_server_get_stats(NULL) == NULL);
+	test_assert(tally->n_service_added == 1);
+	test_assert(protobuf_c_grpc2_server_get_stats(NULL) == NULL);
 	protobuf_c_grpc2_server_free_stats(NULL, NULL);
 
 	co.host = "127.0.0.1";
@@ -668,20 +668,20 @@ main(void)
 	co.on_call_done = on_done;
 	co.stats_factory = protobuf_c_grpc2_stats_factory_default_timed();
 	client = protobuf_c_grpc2_client_new(&co);
-	assert(client != NULL);
+	test_assert(client != NULL);
 	/* a client lists nothing until it has handed out a service */
 	st = protobuf_c_grpc2_client_get_stats(client);
-	assert(st != NULL && st->n_methods == 0 && st->methods == NULL);
+	test_assert(st != NULL && st->n_methods == 0 && st->methods == NULL);
 	protobuf_c_grpc2_client_free_stats(client, st);
 	svc = protobuf_c_grpc2_client_get_service(client, &example__greeter__descriptor);
-	assert(svc != NULL);
+	test_assert(svc != NULL);
 
 	fake_services_init();
 	for (k = 0; k < N_FAKE / 2; k++) {
 		static const int first[] = { 4, 0, 6, 2 };
 
 		fake_svc[k] = protobuf_c_grpc2_client_get_service(client, &fake[first[k]]);
-		assert(fake_svc[k] != NULL);
+		test_assert(fake_svc[k] != NULL);
 	}
 	req.name = "a";
 	for (k = 0; k < 4; k++)
@@ -690,12 +690,12 @@ main(void)
 	example__greeter__say_hello(svc, &req, on_reply, NULL);
 	/* a second handle of the same service adds to the same counters */
 	svc = protobuf_c_grpc2_client_get_service(client, &example__greeter__descriptor);
-	assert(svc != NULL);
+	test_assert(svc != NULL);
 	req.name = "many";
 	req.count = 3;
 	example__greeter__say_hello_many(svc, &req, on_reply, NULL);
 	in = example__greeter__collect(svc, NULL, on_reply, NULL);
-	assert(in != NULL);
+	test_assert(in != NULL);
 	for (k = 1; k <= 3; k++) {
 		req.count = k;
 		example__hello_request__input_stream__send(in, &req);
@@ -712,7 +712,7 @@ main(void)
 
 		fake_svc[N_FAKE / 2 + k] =
 			protobuf_c_grpc2_client_get_service(client, &fake[later[k]]);
-		assert(fake_svc[N_FAKE / 2 + k] != NULL);
+		test_assert(fake_svc[N_FAKE / 2 + k] != NULL);
 		call_fake(fake_svc[N_FAKE / 2 + k]);
 	}
 
@@ -724,16 +724,16 @@ main(void)
 	dco.initial_backoff_ms = 500;
 	dco.stats_factory = protobuf_c_grpc2_stats_factory_small_timed();
 	dead_client = protobuf_c_grpc2_client_new(&dco);
-	assert(dead_client != NULL);
+	test_assert(dead_client != NULL);
 	dead_svc = protobuf_c_grpc2_client_get_service(dead_client,
 						       &example__greeter__descriptor);
-	assert(dead_svc != NULL);
+	test_assert(dead_svc != NULL);
 	req.name = "dead";
 	example__greeter__say_hello(dead_svc, &req, NULL, NULL);
 
 	test_loop_run(loop);
-	assert(finished);
-	assert(tally->n_destroyed == 1);	/* the server freed its updater */
+	test_assert(finished);
+	test_assert(tally->n_destroyed == 1);	/* the server freed its updater */
 	printf("stats: ok\n");
 	return test_loop_close(loop) != 0;
 }

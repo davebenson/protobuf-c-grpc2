@@ -7,7 +7,7 @@
  *        2 TLS where the client does not trust the server certificate
  *        (every call must fail, and nothing must leak or hang).
  */
-#include <assert.h>
+#include "t/test-assert.h"
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -159,7 +159,7 @@ finish_cb(void *unused)
 		probing = 1;
 		example__greeter__say_hello(svc, &req, on_reply, NULL);
 		probing = 0;
-		assert(fast_fail_status == PROTOBUF_C_GRPC2_UNAVAILABLE);
+		test_assert(fast_fail_status == PROTOBUF_C_GRPC2_UNAVAILABLE);
 	}
 	protobuf_c_grpc2_client_free(client);
 	client = NULL;
@@ -185,7 +185,7 @@ start_calls(void)
 	req.count = 2;
 	example__greeter__say_hello_many(svc, &req, on_reply, NULL);
 	in = example__greeter__collect(svc, NULL, on_reply, NULL);
-	assert(in != NULL);
+	test_assert(in != NULL);
 	for (i = 1; i <= 4; i++) {
 		req.count = i;
 		example__hello_request__input_stream__send(in, &req);
@@ -196,7 +196,7 @@ start_calls(void)
 	 * server's own timer (set up by the builder) must end it */
 	svc2 = protobuf_c_grpc2_client_get_service(client,
 						   &example__greeter__descriptor);
-	assert(protobuf_c_grpc2_client_service_set_timeout_ms(svc2, 150) == 0);
+	test_assert(protobuf_c_grpc2_client_service_set_timeout_ms(svc2, 150) == 0);
 	req.name = "slow";
 	req.count = 1;
 	example__greeter__say_hello_many(svc2, &req, on_reply, NULL);
@@ -215,43 +215,43 @@ check_option_handling(TestLoop *l, ProtobufCService *const *services)
 	ProtobufCGrpc2Server *server;
 	ProtobufCGrpc2IoSystem *io = test_loop_new_io(l);
 
-	assert(io != NULL);
+	test_assert(io != NULL);
 
 	/* a registry for the sans-I/O API: no options, no I/O, cannot listen */
 	server = protobuf_c_grpc2_server_new(NULL);
-	assert(server != NULL);
-	assert(protobuf_c_grpc2_server_add_service(server, services[0]) == 0);
-	assert(protobuf_c_grpc2_server_add_service(server, services[0]) == -1);
-	assert(protobuf_c_grpc2_server_listen(server, "127.0.0.1", 1) == -1);
+	test_assert(server != NULL);
+	test_assert(protobuf_c_grpc2_server_add_service(server, services[0]) == 0);
+	test_assert(protobuf_c_grpc2_server_add_service(server, services[0]) == -1);
+	test_assert(protobuf_c_grpc2_server_listen(server, "127.0.0.1", 1) == -1);
 	protobuf_c_grpc2_server_free(server);
 
 	/* struct_size is required */
 	so.struct_size = 0;
 	so.io = io;
-	assert(protobuf_c_grpc2_server_new(&so) == NULL);
+	test_assert(protobuf_c_grpc2_server_new(&so) == NULL);
 	so.struct_size = sizeof so;
 	co.struct_size = 0;
-	assert(protobuf_c_grpc2_client_new(&co) == NULL);
+	test_assert(protobuf_c_grpc2_client_new(&co) == NULL);
 	co.struct_size = sizeof co;
 
 	/* the same service twice is an error, and `io` stays ours */
 	so.services = twice;
 	so.n_services = 2;
-	assert(protobuf_c_grpc2_server_new(&so) == NULL);
+	test_assert(protobuf_c_grpc2_server_new(&so) == NULL);
 	/* TLS without an event loop makes no sense */
 	so.services = services;
 	so.n_services = 1;
 	so.io = NULL;
 	so.secure_transport = (ProtobufCGrpc2SecureTransportSystem *) io;
-	assert(protobuf_c_grpc2_server_new(&so) == NULL);
+	test_assert(protobuf_c_grpc2_server_new(&so) == NULL);
 	so.secure_transport = NULL;
 
 	/* a client needs a host and an I/O system */
 	co.io = io;
-	assert(protobuf_c_grpc2_client_new(&co) == NULL);	/* no host */
+	test_assert(protobuf_c_grpc2_client_new(&co) == NULL);	/* no host */
 	co.host = "localhost";
 	co.io = NULL;
-	assert(protobuf_c_grpc2_client_new(&co) == NULL);	/* no io */
+	test_assert(protobuf_c_grpc2_client_new(&co) == NULL);	/* no io */
 
 	/* a struct from an older version of the library (fewer fields) works:
 	 * the newer fields are read as zero, whatever the memory holds */
@@ -259,7 +259,7 @@ check_option_handling(TestLoop *l, ProtobufCService *const *services)
 	so.max_timeout_ms = 12345;		/* beyond the claimed size */
 	so.struct_size = offsetof(ProtobufCGrpc2ServerOptions, max_message_size);
 	server = protobuf_c_grpc2_server_new(&so);
-	assert(server != NULL);			/* it now owns io */
+	test_assert(server != NULL);			/* it now owns io */
 	protobuf_c_grpc2_server_free(server);
 	/* let the shutdown complete: it frees the I/O system */
 	test_loop_run(l);
@@ -282,7 +282,7 @@ run(int mode)
 	n_ok = n_failed = n_deadline = reply_count = 0;
 	slow_closure = NULL;
 	loop = test_loop_new();
-	assert(loop != NULL);
+	test_assert(loop != NULL);
 
 	services[0] = &greeter.base;
 	check_option_handling(loop, services);
@@ -291,7 +291,7 @@ run(int mode)
 	so.services = services;
 	so.n_services = 1;
 	so.io = test_loop_new_io(loop);
-	assert(so.io != NULL);
+	test_assert(so.io != NULL);
 	so.on_call_done = NULL;
 
 	co.host = "localhost";
@@ -302,7 +302,7 @@ run(int mode)
 
 	if (mode > 0) {
 		so.secure_transport = test_tls_new_server();
-		assert(so.secure_transport != NULL);
+		test_assert(so.secure_transport != NULL);
 
 		/* reference counting: the first ref claims the floating
 		 * creation reference, so two refs need two releases; a system
@@ -310,7 +310,7 @@ run(int mode)
 		{
 			ProtobufCGrpc2SecureTransportSystem *t =
 				test_tls_new_server();
-			assert(t != NULL && t->ref != NULL);
+			test_assert(t != NULL && t->ref != NULL);
 			t->ref(t);
 			t->ref(t);
 			t->destroy(t);
@@ -322,46 +322,46 @@ run(int mode)
 		/* mode 1: the client trusts the server's certificate; mode 2:
 		 * only an unrelated one */
 		co.secure_transport = test_tls_new_client(mode == 1);
-		assert(co.secure_transport != NULL);
+		test_assert(co.secure_transport != NULL);
 	}
 	server = protobuf_c_grpc2_server_new(&so);
-	assert(server != NULL);
-	assert(protobuf_c_grpc2_server_listen(server, "127.0.0.1", port) == 0);
+	test_assert(server != NULL);
+	test_assert(protobuf_c_grpc2_server_listen(server, "127.0.0.1", port) == 0);
 
 	client = protobuf_c_grpc2_client_new(&co);
-	assert(client != NULL);
+	test_assert(client != NULL);
 	svc = protobuf_c_grpc2_client_get_service(client,
 						  &example__greeter__descriptor);
-	assert(svc != NULL);
+	test_assert(svc != NULL);
 
 	timer_io = test_loop_new_io(loop);
 	timer_io->ref(timer_io);	/* claims the creation ref */
-	assert(timer_io != NULL);
+	test_assert(timer_io != NULL);
 	finish_timer = timer_io->timer_new(timer_io, finish_cb, NULL);
-	assert(finish_timer != NULL);
+	test_assert(finish_timer != NULL);
 	start_calls();
 	test_loop_run(loop);
 
 	/* ---- results ---- */
 	if (mode == 2) {
-		assert(n_ok == 0 && n_failed == 4 && reply_count == 0);
+		test_assert(n_ok == 0 && n_failed == 4 && reply_count == 0);
 	} else {
 		int i, found_hello = 0, found_total = 0, found_2 = 0;
-		assert(n_ok == 3 && n_failed == 1 && n_deadline == 1);
-		assert(slow_closure != NULL);
-		assert(reply_count == 4);
+		test_assert(n_ok == 3 && n_failed == 1 && n_deadline == 1);
+		test_assert(slow_closure != NULL);
+		test_assert(reply_count == 4);
 		for (i = 0; i < reply_count; i++) {
 			found_hello |= strcmp(replies[i], "Hello, tls!") == 0;
 			found_2 |= strcmp(replies[i], "#2") == 0;
 			found_total |= strcmp(replies[i], "total=10") == 0;
 		}
-		assert(found_hello && found_2 && found_total);
+		test_assert(found_hello && found_2 && found_total);
 	}
-	assert(server == NULL && client == NULL);
+	test_assert(server == NULL && client == NULL);
 	if (slow_closure != NULL)
 		slow_closure(NULL, slow_closure_data);	/* ends it; frees the call */
 	rv = test_loop_close(loop);		/* fails if anything leaked */
-	assert(rv == 0);
+	test_assert(rv == 0);
 }
 
 int

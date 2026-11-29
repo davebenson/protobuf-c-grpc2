@@ -3,7 +3,7 @@
  * connect contract (completion is never reported from inside the call;
  * cancelling reports nothing).
  */
-#include <assert.h>
+#include "t/test-assert.h"
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -61,18 +61,18 @@ test_timers(void)
 	io->timer_start(io, timers[2], 40);	/* freed before it is due */
 	io->timer_start(io, timers[3], 0);
 	protobuf_c_grpc2_poll_loop_run(loop);
-	assert(n_fired == 2 && fired[0] == 11 && fired[1] == 10);
-	assert(rearmed == 3);
+	test_assert(n_fired == 2 && fired[0] == 11 && fired[1] == 10);
+	test_assert(rearmed == 3);
 
 	/* stop cancels; restart works */
 	n_fired = 0;
 	io->timer_start(io, timers[0], 10000);
 	io->timer_stop(io, timers[0]);
 	protobuf_c_grpc2_poll_loop_run(loop);	/* returns at once: idle */
-	assert(n_fired == 0);
+	test_assert(n_fired == 0);
 	io->timer_start(io, timers[0], 1);
 	protobuf_c_grpc2_poll_loop_run(loop);
-	assert(n_fired == 1);
+	test_assert(n_fired == 1);
 
 	io->timer_free(io, timers[0]);
 	io->timer_free(io, timers[1]);
@@ -95,18 +95,18 @@ test_hooks_and_run_once(void)
 	void *t = io->timer_new(io, on_timer, (void *) 1L);
 	int before;
 
-	assert(h != NULL && t != NULL);
+	test_assert(h != NULL && t != NULL);
 	n_fired = 0;
 	io->timer_start(io, t, 30);
 	before = hook_calls;
 	/* nothing is due: run_once waits at most the given time */
-	assert(protobuf_c_grpc2_poll_loop_run_once(loop, 0) == 1);
-	assert(n_fired == 0 && hook_calls > before);
+	test_assert(protobuf_c_grpc2_poll_loop_run_once(loop, 0) == 1);
+	test_assert(n_fired == 0 && hook_calls > before);
 	/* the hook runs after the timer callback of the same iteration, before
 	 * the loop would block again */
 	while (protobuf_c_grpc2_poll_loop_run_once(loop, 100))
 		;
-	assert(n_fired == 1);
+	test_assert(n_fired == 1);
 	/* hooks alone do not keep the loop alive */
 	protobuf_c_grpc2_poll_loop_run(loop);
 	io->remove_iteration_hook(io, h);
@@ -131,9 +131,9 @@ test_stop_and_close(void)
 	io->timer_start(io, t, 10);
 	io->timer_start(io, t2, 200);
 	protobuf_c_grpc2_poll_loop_run(loop);	/* returns when stopped */
-	assert(n_fired == 0);
+	test_assert(n_fired == 0);
 	/* still alive: the loop cannot be closed */
-	assert(protobuf_c_grpc2_poll_loop_close(loop) == -1);
+	test_assert(protobuf_c_grpc2_poll_loop_close(loop) == -1);
 	io->timer_free(io, t);
 	io->timer_free(io, t2);
 	puts("poll: stop and close ok");
@@ -148,7 +148,7 @@ static void
 on_connected(void *data, void *stream, int error)
 {
 	(void) data;
-	assert(!in_call);	/* never from inside the connect() call */
+	test_assert(!in_call);	/* never from inside the connect() call */
 	connect_calls++;
 	connect_error = error;
 	connect_stream = stream;
@@ -163,36 +163,36 @@ test_connect(void)
 	/* nothing listens on port 1: failure, reported from the loop */
 	connect_calls = 0;
 	in_call = 1;
-	assert(io->connect(io, "127.0.0.1", 1, on_connected, NULL, &handle) == 0);
+	test_assert(io->connect(io, "127.0.0.1", 1, on_connected, NULL, &handle) == 0);
 	in_call = 0;
-	assert(connect_calls == 0);
+	test_assert(connect_calls == 0);
 	protobuf_c_grpc2_poll_loop_run(loop);
-	assert(connect_calls == 1 && connect_error != 0 && connect_stream == NULL);
+	test_assert(connect_calls == 1 && connect_error != 0 && connect_stream == NULL);
 
 	/* a name that does not resolve fails the same way */
 	connect_calls = 0;
 	in_call = 1;
-	assert(io->connect(io, "no-such-host.invalid", 80, on_connected, NULL,
+	test_assert(io->connect(io, "no-such-host.invalid", 80, on_connected, NULL,
 			   &handle) == 0);
 	in_call = 0;
 	protobuf_c_grpc2_poll_loop_run(loop);
-	assert(connect_calls == 1 && connect_error != 0);
+	test_assert(connect_calls == 1 && connect_error != 0);
 
 	/* cancelling reports nothing, whether or not the attempt had failed */
 	connect_calls = 0;
-	assert(io->connect(io, "127.0.0.1", 1, on_connected, NULL, &handle) == 0);
+	test_assert(io->connect(io, "127.0.0.1", 1, on_connected, NULL, &handle) == 0);
 	io->cancel_connect(io, handle);
 	protobuf_c_grpc2_poll_loop_run(loop);
-	assert(connect_calls == 0);
-	assert(io->connect(io, "no-such-host.invalid", 80, on_connected, NULL,
+	test_assert(connect_calls == 0);
+	test_assert(io->connect(io, "no-such-host.invalid", 80, on_connected, NULL,
 			   &handle) == 0);
 	io->cancel_connect(io, handle);
 	protobuf_c_grpc2_poll_loop_run(loop);
-	assert(connect_calls == 0);
+	test_assert(connect_calls == 0);
 
 	/* a second loop is independent */
 	l2 = protobuf_c_grpc2_poll_loop_new();
-	assert(l2 != NULL && protobuf_c_grpc2_poll_loop_close(l2) == 0);
+	test_assert(l2 != NULL && protobuf_c_grpc2_poll_loop_close(l2) == 0);
 	puts("poll: connect ok");
 }
 
@@ -204,15 +204,15 @@ main(void)
 		ProtobufCGrpc2PollOptions none = PROTOBUF_C_GRPC2_POLL_OPTIONS_INIT;
 		ProtobufCGrpc2PollOptions bad = { 0 };
 
-		assert(protobuf_c_grpc2_io_system_new_poll(NULL) == NULL);
-		assert(protobuf_c_grpc2_io_system_new_poll(&none) == NULL);
-		assert(protobuf_c_grpc2_io_system_new_poll(&bad) == NULL);
+		test_assert(protobuf_c_grpc2_io_system_new_poll(NULL) == NULL);
+		test_assert(protobuf_c_grpc2_io_system_new_poll(&none) == NULL);
+		test_assert(protobuf_c_grpc2_io_system_new_poll(&bad) == NULL);
 	}
 
 	loop = protobuf_c_grpc2_poll_loop_new();
-	assert(loop != NULL);
+	test_assert(loop != NULL);
 	io = new_io(loop);
-	assert(io != NULL);
+	test_assert(io != NULL);
 	io->ref(io);	/* claims the floating creation reference */
 
 	test_timers();
@@ -221,9 +221,9 @@ main(void)
 	test_connect();
 
 	/* reference counting: our ref is the last one */
-	assert(protobuf_c_grpc2_poll_loop_close(loop) == -1);
+	test_assert(protobuf_c_grpc2_poll_loop_close(loop) == -1);
 	io->destroy(io);
-	assert(protobuf_c_grpc2_poll_loop_close(loop) == 0);
+	test_assert(protobuf_c_grpc2_poll_loop_close(loop) == 0);
 
 	/* the first ref claims the creation ref; the second adds one */
 	loop = protobuf_c_grpc2_poll_loop_new();
@@ -231,16 +231,16 @@ main(void)
 	io->ref(io);
 	io->ref(io);
 	io->destroy(io);
-	assert(protobuf_c_grpc2_poll_loop_close(loop) == -1);
+	test_assert(protobuf_c_grpc2_poll_loop_close(loop) == -1);
 	io->destroy(io);
-	assert(protobuf_c_grpc2_poll_loop_close(loop) == 0);
+	test_assert(protobuf_c_grpc2_poll_loop_close(loop) == 0);
 
 	/* a system nobody took is freed by one release */
 	loop = protobuf_c_grpc2_poll_loop_new();
 	io = new_io(loop);
-	assert(protobuf_c_grpc2_poll_loop_close(loop) == -1);
+	test_assert(protobuf_c_grpc2_poll_loop_close(loop) == -1);
 	io->destroy(io);
-	assert(protobuf_c_grpc2_poll_loop_close(loop) == 0);
+	test_assert(protobuf_c_grpc2_poll_loop_close(loop) == 0);
 	puts("poll: ok");
 	return 0;
 }

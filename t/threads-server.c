@@ -3,7 +3,7 @@
  * threads, which answer through the response closure from there. The loop, the
  * server and a client run in the main thread.
  */
-#include <assert.h>
+#include "t/test-assert.h"
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -236,7 +236,7 @@ pump_cb(void *unused)
 		req.count = 3;
 		example__greeter__say_hello_many(svc, &req, on_many, NULL);
 		in = example__greeter__collect(svc, NULL, on_sum, NULL);
-		assert(in != NULL);
+		test_assert(in != NULL);
 		for (k = 1; k <= 4; k++) {
 			req.count = k;
 			example__hello_request__input_stream__send(in, &req);
@@ -333,7 +333,7 @@ main(void)
 	main_thread = pthread_self();
 	services[0] = &greeter.base;
 	loop = test_loop_new();
-	assert(loop != NULL);
+	test_assert(loop != NULL);
 
 	/* a system that cannot post cannot serve a thread safe server */
 	{
@@ -346,7 +346,7 @@ main(void)
 		bad.n_services = 1;
 		bad.io = &fake;
 		bad.thread_safe = true;
-		assert(protobuf_c_grpc2_server_new(&bad) == NULL);
+		test_assert(protobuf_c_grpc2_server_new(&bad) == NULL);
 		real->ref(real);
 		real->destroy(real);
 	}
@@ -356,15 +356,15 @@ main(void)
 	so.io = test_loop_new_io(loop);
 	so.thread_safe = true;
 	server = protobuf_c_grpc2_server_new(&so);
-	assert(server != NULL);
-	assert(protobuf_c_grpc2_server_listen(server, "127.0.0.1", port) == 0);
+	test_assert(server != NULL);
+	test_assert(protobuf_c_grpc2_server_listen(server, "127.0.0.1", port) == 0);
 
 	co.host = "127.0.0.1";
 	co.port = port;
 	co.io = test_loop_new_io(loop);
 	co.on_call_done = on_done;
 	client = protobuf_c_grpc2_client_new(&co);
-	assert(client != NULL);
+	test_assert(client != NULL);
 	svc = protobuf_c_grpc2_client_get_service(client,
 						  &example__greeter__descriptor);
 
@@ -376,7 +376,7 @@ main(void)
 	timer_io->timer_start(timer_io, watchdog, 30000);
 
 	for (i = 0; i < N_WORKERS; i++)
-		assert(pthread_create(&th[i], NULL, worker, NULL) == 0);
+		test_assert(pthread_create(&th[i], NULL, worker, NULL) == 0);
 
 	timer_io->timer_start(timer_io, pump_timer, 0);
 	{
@@ -386,7 +386,7 @@ main(void)
 		example__greeter__say_hello(svc, &late, on_hello, NULL);
 	}
 	test_loop_run(loop);
-	assert(late_job != NULL);	/* the handler holds its closure */
+	test_assert(late_job != NULL);	/* the handler holds its closure */
 	enqueue(late_job);		/* answered by a worker, after the server is freed */
 
 	pthread_mutex_lock(&qmu);
@@ -394,7 +394,7 @@ main(void)
 	pthread_cond_broadcast(&qcv);
 	pthread_mutex_unlock(&qmu);
 	for (i = 0; i < N_WORKERS; i++)
-		assert(pthread_join(th[i], NULL) == 0);
+		test_assert(pthread_join(th[i], NULL) == 0);
 
 	/* the late response is posted to a loop that has finished: running the
 	 * loop again delivers it, which releases the call and the I/O system */
@@ -408,11 +408,11 @@ main(void)
 		test_loop_run(loop);
 	}
 
-	assert(n_done == total_calls);
-	assert(n_failed == 0 && n_bad == 0 && n_handler_wrong_thread == 0);
-	assert(n_hello == N_ROUNDS && n_many_end == N_ROUNDS &&
+	test_assert(n_done == total_calls);
+	test_assert(n_failed == 0 && n_bad == 0 && n_handler_wrong_thread == 0);
+	test_assert(n_hello == N_ROUNDS && n_many_end == N_ROUNDS &&
 	       n_many_msgs == 3 * N_ROUNDS && n_sum == N_ROUNDS);
-	assert(test_loop_close(loop) == 0);
+	test_assert(test_loop_close(loop) == 0);
 	printf("threads-server (%s): ok\n", test_backend_name());
 	return 0;
 }

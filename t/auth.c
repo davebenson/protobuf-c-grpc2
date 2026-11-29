@@ -5,7 +5,7 @@
  * that arrives while the verdict is pending, failing credentials, and
  * credentials that answer only after the call's deadline.
  */
-#include <assert.h>
+#include "t/test-assert.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -154,7 +154,7 @@ verify(void *ud, const char *token, const ProtobufCGrpc2CallInfo *info,
 	Verdict *v;
 	(void) ud;
 	verify_calls++;
-	assert(info->method != NULL && info->service != NULL);
+	test_assert(info->method != NULL && info->service != NULL);
 	if (strcmp(token, "fast") == 0) {			/* at once */
 		done(done_data, PROTOBUF_C_GRPC2_OK, NULL, "alice");
 		return;
@@ -222,7 +222,7 @@ creds_get(ProtobufCGrpc2CallCredentials *self, ProtobufCGrpc2IoSystem *io,
 	ProtobufCGrpc2Header h = { "authorization", "Bearer fast" };
 	CredAnswer *a;
 
-	assert(io != NULL && info->method != NULL);
+	test_assert(io != NULL && info->method != NULL);
 	switch (cr->mode) {
 	case CR_FAST:
 		done(done_data, PROTOBUF_C_GRPC2_OK, NULL, &h, 1);
@@ -325,7 +325,7 @@ on_done(const ProtobufCMethodDescriptor *m, int status, const char *msg, void *u
 {
 	Case *cs = ud;
 	(void) m; (void) msg;
-	assert(!cs->done);
+	test_assert(!cs->done);
 	cs->done = 1;
 	cs->status = status;
 	n_done++;
@@ -350,8 +350,8 @@ basic_done(void *data, int status, const char *message,
 	   const ProtobufCGrpc2Header *headers, size_t n)
 {
 	(void) data; (void) message;
-	assert(status == PROTOBUF_C_GRPC2_OK && n == 1);
-	assert(strcmp(headers[0].name, "authorization") == 0);
+	test_assert(status == PROTOBUF_C_GRPC2_OK && n == 1);
+	test_assert(strcmp(headers[0].name, "authorization") == 0);
 	snprintf(basic_seen, sizeof basic_seen, "%s", headers[0].value);
 }
 
@@ -365,9 +365,9 @@ basic_expect(const char *user, const char *pass, const char *expected)
 	o.username = user;
 	o.password = pass;
 	c = protobuf_c_grpc2_call_credentials_new_basic(&o);
-	assert(c != NULL);
+	test_assert(c != NULL);
 	c->get(c, NULL, NULL, basic_done, NULL);
-	assert(strcmp(basic_seen, expected) == 0);
+	test_assert(strcmp(basic_seen, expected) == 0);
 	c->ref(c);		/* claim the floating reference */
 	c->destroy(c);
 }
@@ -388,10 +388,10 @@ check_basic(void)
 	basic_expect("u", "p:q", "Basic dTpwOnE=");
 	o.username = "a:b";
 	o.password = "c";
-	assert(protobuf_c_grpc2_call_credentials_new_basic(&o) == NULL);
+	test_assert(protobuf_c_grpc2_call_credentials_new_basic(&o) == NULL);
 	o.username = "a";
 	o.password = NULL;
-	assert(protobuf_c_grpc2_call_credentials_new_basic(&o) == NULL);
+	test_assert(protobuf_c_grpc2_call_credentials_new_basic(&o) == NULL);
 }
 
 int
@@ -406,7 +406,7 @@ main(void)
 
 	services[0] = &greeter.base;
 	loop = test_loop_new();
-	assert(loop != NULL);
+	test_assert(loop != NULL);
 	tio = test_loop_new_io(loop);
 	tio->ref(tio);
 	finish_timer = tio->timer_new(tio, finish_cb, NULL);
@@ -419,21 +419,21 @@ main(void)
 		ProtobufCGrpc2BearerCredentialsOptions cnone =
 			PROTOBUF_C_GRPC2_BEARER_CREDENTIALS_OPTIONS_INIT;
 
-		assert(protobuf_c_grpc2_server_auth_new_bearer(&none) == NULL);
-		assert(protobuf_c_grpc2_call_credentials_new_bearer(&cnone) == NULL);
+		test_assert(protobuf_c_grpc2_server_auth_new_bearer(&none) == NULL);
+		test_assert(protobuf_c_grpc2_call_credentials_new_bearer(&cnone) == NULL);
 		check_basic();
 	}
 
 	bo.verify = verify;
 	server_auth = protobuf_c_grpc2_server_auth_new_bearer(&bo);
-	assert(server_auth != NULL);
+	test_assert(server_auth != NULL);
 	so.services = services;
 	so.n_services = 1;
 	so.io = test_loop_new_io(loop);
 	so.auth = server_auth;
 	server = protobuf_c_grpc2_server_new(&so);
-	assert(server != NULL);
-	assert(protobuf_c_grpc2_server_listen(server, "127.0.0.1", port) == 0);
+	test_assert(server != NULL);
+	test_assert(protobuf_c_grpc2_server_listen(server, "127.0.0.1", port) == 0);
 
 	for (i = 0; i < N_CASES; i++) {
 		Case *cs = &cases[i];
@@ -455,14 +455,14 @@ main(void)
 
 			bc.token = cs->token;
 			co.credentials = protobuf_c_grpc2_call_credentials_new_bearer(&bc);
-			assert(co.credentials != NULL);
+			test_assert(co.credentials != NULL);
 		} else if (!cs->use_stock) {
 			cs->creds.base.get = creds_get;
 			cs->creds.mode = cs->mode;
 			co.credentials = &cs->creds.base;
 		}
 		cs->client = protobuf_c_grpc2_client_new(&co);
-		assert(cs->client != NULL);
+		test_assert(cs->client != NULL);
 		svc = protobuf_c_grpc2_client_get_service(cs->client,
 							  &example__greeter__descriptor);
 		if (cs->timeout_ms)
@@ -477,7 +477,7 @@ main(void)
 				example__greeter__collect(svc, NULL, on_reply, cs);
 			int k;
 
-			assert(in != NULL);
+			test_assert(in != NULL);
 			/* sent before any credentials or verdict can have come */
 			for (k = 1; k <= 3; k++) {
 				req.count = k;
@@ -496,7 +496,7 @@ main(void)
 		co.port = port;
 		co.io = io;
 		co.credentials = &cases[6].creds.base;
-		assert(protobuf_c_grpc2_client_new(&co) == NULL);
+		test_assert(protobuf_c_grpc2_client_new(&co) == NULL);
 		io->ref(io);		/* nothing was taken: claim and drop it */
 		io->destroy(io);
 	}
@@ -513,16 +513,16 @@ main(void)
 			fprintf(stderr, "auth: case '%s': status %s (want %s), reply '%s'\n",
 				cs->what, protobuf_c_grpc2_status_name(cs->status),
 				protobuf_c_grpc2_status_name(cs->want_status), cs->reply);
-		assert(cs->done);
-		assert(cs->status == cs->want_status);
+		test_assert(cs->done);
+		test_assert(cs->status == cs->want_status);
 		if (cs->want_reply != NULL)
-			assert(strcmp(cs->reply, cs->want_reply) == 0);
+			test_assert(strcmp(cs->reply, cs->want_reply) == 0);
 		else
-			assert(cs->reply[0] == 0);
+			test_assert(cs->reply[0] == 0);
 	}
 	/* rejected calls never reached a handler */
-	assert(handler_calls == 5);
-	assert(test_loop_close(loop) == 0);
+	test_assert(handler_calls == 5);
+	test_assert(test_loop_close(loop) == 0);
 	printf("auth (%s): ok\n", test_backend_name());
 	return 0;
 }

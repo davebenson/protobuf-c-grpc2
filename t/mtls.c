@@ -4,7 +4,7 @@
  * and hands it on as the principal, and clients with and without
  * certificates. Runs on every loop backend and TLS library (tls-backend.h).
  */
-#include <assert.h>
+#include "t/test-assert.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -152,7 +152,7 @@ main(void)
 
 	services[0] = &greeter.base;
 	loop = test_loop_new();
-	assert(loop != NULL);
+	test_assert(loop != NULL);
 	tio = test_loop_new_io(loop);
 	tio->ref(tio);
 	finish_timer = tio->timer_new(tio, finish_cb, NULL);
@@ -172,8 +172,8 @@ main(void)
 			PROTOBUF_C_GRPC2_PEER_IDENTITY_AUTO);
 		so.auth = &peer_auth;
 		servers[i] = protobuf_c_grpc2_server_new(&so);
-		assert(servers[i] != NULL);
-		assert(protobuf_c_grpc2_server_listen(servers[i], "127.0.0.1",
+		test_assert(servers[i] != NULL);
+		test_assert(protobuf_c_grpc2_server_listen(servers[i], "127.0.0.1",
 						      ports[i]) == 0);
 	}
 
@@ -192,7 +192,7 @@ main(void)
 		co.on_call_done = on_done;
 		co.user_data = cs;
 		cs->client = protobuf_c_grpc2_client_new(&co);
-		assert(cs->client != NULL);
+		test_assert(cs->client != NULL);
 		svc = protobuf_c_grpc2_client_get_service(
 			cs->client, &example__greeter__descriptor);
 		snprintf(name, sizeof name, "c%zu", i);
@@ -212,13 +212,13 @@ main(void)
 			fprintf(stderr, "mtls: case '%s': status %s, reply '%s'\n",
 				cs->what, protobuf_c_grpc2_status_name(cs->status),
 				cs->reply);
-		assert(cs->done && cs->status == cs->want_status);
+		test_assert(cs->done && cs->status == cs->want_status);
 		if (cs->want_reply != NULL)
-			assert(strcmp(cs->reply, cs->want_reply) == 0);
+			test_assert(strcmp(cs->reply, cs->want_reply) == 0);
 		else
-			assert(cs->reply[0] == 0);
+			test_assert(cs->reply[0] == 0);
 	}
-	assert(test_loop_close(loop) == 0);
+	test_assert(test_loop_close(loop) == 0);
 	printf("mtls (%s, %s): ok\n", test_backend_name(), test_tls_name());
 	return 0;
 }

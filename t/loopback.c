@@ -2,7 +2,7 @@
  * Loopback test: a grpc2 client connection and a grpc2 server connection
  * are connected in memory and driven by a simple pump.
  */
-#include <assert.h>
+#include "t/test-assert.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -164,17 +164,17 @@ pump(ProtobufCGrpc2Conn *a, ProtobufCGrpc2Conn *b)
 		moved = 0;
 		while ((n = protobuf_c_grpc2_conn_write(a, buf, sizeof buf)) > 0) {
 			int rv = protobuf_c_grpc2_conn_read(b, buf, (size_t) n);
-			assert(rv == 0);
+			test_assert(rv == 0);
 			moved = 1;
 		}
-		assert(n == 0);
+		test_assert(n == 0);
 		while ((n = protobuf_c_grpc2_conn_write(b, buf, sizeof buf)) > 0) {
 			int rv = protobuf_c_grpc2_conn_read(a, buf, (size_t) n);
-			assert(rv == 0);
+			test_assert(rv == 0);
 			moved = 1;
 		}
-		assert(n == 0);
-		assert(++rounds < 1000);
+		test_assert(n == 0);
+		test_assert(++rounds < 1000);
 	} while (moved);
 }
 
@@ -236,9 +236,9 @@ new_pair(ProtobufCGrpc2Server *server, const ProtobufCGrpc2ConnOptions *copts,
 {
 	*sc = protobuf_c_grpc2_conn_server_new(server, sopts);
 	*cc = protobuf_c_grpc2_conn_client_new(copts);
-	assert(*sc != NULL && *cc != NULL);
+	test_assert(*sc != NULL && *cc != NULL);
 	*client = protobuf_c_grpc2_conn_client_service(*cc, &loopback__counter__descriptor);
-	assert(*client != NULL);
+	test_assert(*client != NULL);
 }
 
 static void
@@ -250,7 +250,7 @@ check_still_works(ProtobufCGrpc2Conn *cc, ProtobufCGrpc2Conn *sc, ProtobufCServi
 	req.n = 1;
 	loopback__counter__unary(client, &req, on_rsp, NULL);
 	pump(cc, sc);
-	assert(rsp_count == 1 && rsp_n[0] == 2 && last_status == PROTOBUF_C_GRPC2_OK);
+	test_assert(rsp_count == 1 && rsp_n[0] == 2 && last_status == PROTOBUF_C_GRPC2_OK);
 }
 
 static void
@@ -271,7 +271,7 @@ test_teardown_and_cancel(ProtobufCGrpc2Server *server, const ProtobufCGrpc2ConnO
 	req.n = 1;
 	loopback__counter__unary(client2, &req, on_rsp, NULL);
 	protobuf_c_grpc2_conn_free(cc2);
-	assert(rsp_count == 0 && rsp_end == 1 && last_status == PROTOBUF_C_GRPC2_UNAVAILABLE);
+	test_assert(rsp_count == 0 && rsp_end == 1 && last_status == PROTOBUF_C_GRPC2_UNAVAILABLE);
 	protobuf_c_grpc2_conn_free(sc2);
 	puts("teardown: client freed, unary in flight ok");
 
@@ -280,15 +280,15 @@ test_teardown_and_cancel(ProtobufCGrpc2Server *server, const ProtobufCGrpc2ConnO
 	reset();
 	in = loopback__counter__up(client2, NULL, on_rsp, NULL);
 	req.n = 5;
-	assert(loopback__req__input_stream__send(in, &req));
+	test_assert(loopback__req__input_stream__send(in, &req));
 	pump(cc2, sc2);
 	protobuf_c_grpc2_conn_free(cc2);
-	assert(rsp_end == 1 && last_status == PROTOBUF_C_GRPC2_UNAVAILABLE);
-	assert(!loopback__req__input_stream__send(in, &req));	/* conn is gone */
-	assert(!loopback__req__input_stream__send(in, NULL));	/* releases it */
+	test_assert(rsp_end == 1 && last_status == PROTOBUF_C_GRPC2_UNAVAILABLE);
+	test_assert(!loopback__req__input_stream__send(in, &req));	/* conn is gone */
+	test_assert(!loopback__req__input_stream__send(in, NULL));	/* releases it */
 	destroyed_before = server_streams_destroyed;
 	protobuf_c_grpc2_conn_free(sc2);	/* destroys the server's input stream */
-	assert(server_streams_destroyed == destroyed_before + 1);
+	test_assert(server_streams_destroyed == destroyed_before + 1);
 	puts("teardown: client freed, input stream held ok");
 
 	/* 3. server freed with bidirectional calls in flight */
@@ -299,15 +299,15 @@ test_teardown_and_cancel(ProtobufCGrpc2Server *server, const ProtobufCGrpc2ConnO
 	req.n = 1;
 	loopback__req__input_stream__send(in, &req);
 	pump(cc2, sc2);
-	assert(rsp_count == 1);
+	test_assert(rsp_count == 1);
 	protobuf_c_grpc2_conn_free(sc2);
-	assert(server_streams_destroyed == destroyed_before + 1);
-	assert(server_done_count == 0 || server_status != PROTOBUF_C_GRPC2_OK);
+	test_assert(server_streams_destroyed == destroyed_before + 1);
+	test_assert(server_done_count == 0 || server_status != PROTOBUF_C_GRPC2_OK);
 	/* the client notices when it next talks to the dead server; here we
 	 * just free it, which completes the call */
 	protobuf_c_grpc2_conn_free(cc2);
-	assert(rsp_end == 1 && last_status == PROTOBUF_C_GRPC2_UNAVAILABLE);
-	assert(!loopback__req__input_stream__send(in, NULL));	/* releases it */
+	test_assert(rsp_end == 1 && last_status == PROTOBUF_C_GRPC2_UNAVAILABLE);
+	test_assert(!loopback__req__input_stream__send(in, NULL));	/* releases it */
 	puts("teardown: server freed, bidi in flight ok");
 
 	/* 4. the end of the request stream releases the server's stream */
@@ -317,13 +317,13 @@ test_teardown_and_cancel(ProtobufCGrpc2Server *server, const ProtobufCGrpc2ConnO
 	req.n = 3;
 	loopback__req__input_stream__send(in, &req);
 	pump(cc, sc);
-	assert(rsp_count == 1 && rsp_n[0] == 30);
-	assert(server_streams_destroyed == destroyed_before);
-	assert(loopback__req__input_stream__send(in, NULL));
+	test_assert(rsp_count == 1 && rsp_n[0] == 30);
+	test_assert(server_streams_destroyed == destroyed_before);
+	test_assert(loopback__req__input_stream__send(in, NULL));
 	pump(cc, sc);
-	assert(rsp_end == 1 && last_status == PROTOBUF_C_GRPC2_OK);
-	assert(server_streams_destroyed == destroyed_before + 1);
-	assert(server_done_count == 1 && server_status == PROTOBUF_C_GRPC2_OK);
+	test_assert(rsp_end == 1 && last_status == PROTOBUF_C_GRPC2_OK);
+	test_assert(server_streams_destroyed == destroyed_before + 1);
+	test_assert(server_done_count == 1 && server_status == PROTOBUF_C_GRPC2_OK);
 	check_still_works(cc, sc, client);
 	puts("end of stream releases both ends ok");
 
@@ -335,10 +335,10 @@ test_teardown_and_cancel(ProtobufCGrpc2Server *server, const ProtobufCGrpc2ConnO
 	req.n = 4;
 	loopback__req__input_stream__send(in, &req);
 	pump(cc, sc);
-	assert(rsp_count == 1 && rsp_n[0] == 40 && rsp_end == 1);
-	assert(last_status == PROTOBUF_C_GRPC2_OK);
-	assert(server_streams_destroyed == destroyed_before + 1);
-	assert(!loopback__req__input_stream__send(in, NULL));	/* call is over */
+	test_assert(rsp_count == 1 && rsp_n[0] == 40 && rsp_end == 1);
+	test_assert(last_status == PROTOBUF_C_GRPC2_OK);
+	test_assert(server_streams_destroyed == destroyed_before + 1);
+	test_assert(!loopback__req__input_stream__send(in, NULL));	/* call is over */
 	check_still_works(cc, sc, client);
 	puts("handler finishes inside send ok");
 
@@ -347,15 +347,15 @@ test_teardown_and_cancel(ProtobufCGrpc2Server *server, const ProtobufCGrpc2ConnO
 	destroyed_before = server_streams_destroyed;
 	in = loopback__counter__reject(client, NULL, on_rsp, NULL);
 	pump(cc, sc);
-	assert(rsp_end == 1 && rsp_count == 0 && last_status == PROTOBUF_C_GRPC2_UNKNOWN);
+	test_assert(rsp_end == 1 && rsp_count == 0 && last_status == PROTOBUF_C_GRPC2_UNKNOWN);
 	req.n = 1;
 	loopback__req__input_stream__send(in, &req);	/* may or may not be accepted */
 	pump(cc, sc);
-	assert(!loopback__req__input_stream__send(in, &req));
+	test_assert(!loopback__req__input_stream__send(in, &req));
 	loopback__req__input_stream__send(in, NULL);	/* releases it */
 	pump(cc, sc);
-	assert(server_streams_destroyed == destroyed_before + 1);
-	assert(rsp_end == 1);			/* closure not called again */
+	test_assert(server_streams_destroyed == destroyed_before + 1);
+	test_assert(rsp_end == 1);			/* closure not called again */
 	check_still_works(cc, sc, client);
 	puts("cancel: server rejects early ok");
 
@@ -365,7 +365,7 @@ test_teardown_and_cancel(ProtobufCGrpc2Server *server, const ProtobufCGrpc2ConnO
 	held_closure = NULL;
 	in = loopback__counter__hold(client2, NULL, on_rsp, NULL);
 	pump(cc2, sc2);
-	assert(held_closure != NULL);
+	test_assert(held_closure != NULL);
 	protobuf_c_grpc2_conn_free(sc2);
 	late.n = 5;
 	held_closure(&late.base, held_closure_data);	/* ignored */
@@ -380,7 +380,7 @@ test_teardown_and_cancel(ProtobufCGrpc2Server *server, const ProtobufCGrpc2ConnO
 	req.n = 3;
 	loopback__counter__down(client, &req, on_rsp, NULL);
 	pump(cc, sc);
-	assert(rsp_count == 3 && rsp_end == 1);
+	test_assert(rsp_count == 3 && rsp_end == 1);
 	puts("teardown tests ok");
 }
 
@@ -401,15 +401,15 @@ main(void)
 	sopts = (ProtobufCGrpc2ConnOptions) PROTOBUF_C_GRPC2_CONN_OPTIONS_INIT;
 	copts.on_call_done = on_done;
 	sopts.on_call_done = on_server_done;
-	assert(server != NULL);
-	assert(protobuf_c_grpc2_server_add_service(server, &impl.base) == 0);
-	assert(protobuf_c_grpc2_server_add_service(server, &impl.base) == -1);
+	test_assert(server != NULL);
+	test_assert(protobuf_c_grpc2_server_add_service(server, &impl.base) == 0);
+	test_assert(protobuf_c_grpc2_server_add_service(server, &impl.base) == -1);
 
 	sc = protobuf_c_grpc2_conn_server_new(server, &sopts);
 	cc = protobuf_c_grpc2_conn_client_new(&copts);
-	assert(sc != NULL && cc != NULL);
+	test_assert(sc != NULL && cc != NULL);
 	client = protobuf_c_grpc2_conn_client_service(cc, &loopback__counter__descriptor);
-	assert(client != NULL);
+	test_assert(client != NULL);
 
 	/* unary */
 	reset();
@@ -417,8 +417,8 @@ main(void)
 	req.text = "hello";
 	loopback__counter__unary(client, &req, on_rsp, NULL);
 	pump(cc, sc);
-	assert(rsp_count == 1 && rsp_n[0] == 42 && rsp_end == 0);
-	assert(last_status == PROTOBUF_C_GRPC2_OK);
+	test_assert(rsp_count == 1 && rsp_n[0] == 42 && rsp_end == 0);
+	test_assert(last_status == PROTOBUF_C_GRPC2_OK);
 	puts("unary ok");
 
 	/* server streaming */
@@ -426,26 +426,26 @@ main(void)
 	req.n = 5;
 	loopback__counter__down(client, &req, on_rsp, NULL);
 	pump(cc, sc);
-	assert(rsp_count == 5 && rsp_end == 1);
+	test_assert(rsp_count == 5 && rsp_end == 1);
 	for (i = 0; i < 5; i++)
-		assert(rsp_n[i] == 5 - i);
-	assert(last_status == PROTOBUF_C_GRPC2_OK);
+		test_assert(rsp_n[i] == 5 - i);
+	test_assert(last_status == PROTOBUF_C_GRPC2_OK);
 	puts("server streaming ok");
 
 	/* client streaming; no first message */
 	reset();
 	in = loopback__counter__up(client, NULL, on_rsp, NULL);
-	assert(in != NULL);
+	test_assert(in != NULL);
 	for (i = 1; i <= 3; i++) {
 		req.n = i;
-		assert(loopback__req__input_stream__send(in, &req));
+		test_assert(loopback__req__input_stream__send(in, &req));
 	}
 	pump(cc, sc);
-	assert(rsp_count == 0);
-	assert(loopback__req__input_stream__send(in, NULL));	/* the end */
+	test_assert(rsp_count == 0);
+	test_assert(loopback__req__input_stream__send(in, NULL));	/* the end */
 	pump(cc, sc);
-	assert(rsp_count == 1 && rsp_n[0] == 6);
-	assert(last_status == PROTOBUF_C_GRPC2_OK);
+	test_assert(rsp_count == 1 && rsp_n[0] == 6);
+	test_assert(last_status == PROTOBUF_C_GRPC2_OK);
 	puts("client streaming ok");
 
 	/* client streaming; first message given to invoke */
@@ -456,7 +456,7 @@ main(void)
 	loopback__req__input_stream__send(in, &req);
 	loopback__req__input_stream__send(in, NULL);
 	pump(cc, sc);
-	assert(rsp_count == 1 && rsp_n[0] == 101);
+	test_assert(rsp_count == 1 && rsp_n[0] == 101);
 	puts("client streaming (first message) ok");
 
 	/* bidirectional: server answers while client is still sending */
@@ -465,22 +465,22 @@ main(void)
 	req.n = 1;
 	loopback__req__input_stream__send(in, &req);
 	pump(cc, sc);
-	assert(rsp_count == 1 && rsp_n[0] == 10 && rsp_end == 0);
+	test_assert(rsp_count == 1 && rsp_n[0] == 10 && rsp_end == 0);
 	req.n = 2;
 	loopback__req__input_stream__send(in, &req);
 	pump(cc, sc);
-	assert(rsp_count == 2 && rsp_n[1] == 20 && rsp_end == 0);
+	test_assert(rsp_count == 2 && rsp_n[1] == 20 && rsp_end == 0);
 	loopback__req__input_stream__send(in, NULL);
 	pump(cc, sc);
-	assert(rsp_end == 1 && last_status == PROTOBUF_C_GRPC2_OK);
+	test_assert(rsp_end == 1 && last_status == PROTOBUF_C_GRPC2_OK);
 	puts("bidirectional ok");
 
 	/* failure: closure gets NULL, status reported out of band */
 	reset();
 	loopback__counter__fail(client, &req, on_rsp, NULL);
 	pump(cc, sc);
-	assert(rsp_count == 0 && rsp_end == 1);
-	assert(last_status == PROTOBUF_C_GRPC2_UNKNOWN);
+	test_assert(rsp_count == 0 && rsp_end == 1);
+	test_assert(last_status == PROTOBUF_C_GRPC2_UNKNOWN);
 	puts("failure ok");
 
 	/* big message (multiple DATA frames and flow control) */
@@ -494,13 +494,13 @@ main(void)
 		req.text = text;
 		loopback__counter__unary(client, &req, on_rsp, NULL);
 		pump(cc, sc);
-		assert(rsp_count == 1 && rsp_n[0] == 8 && last_status == PROTOBUF_C_GRPC2_OK);
+		test_assert(rsp_count == 1 && rsp_n[0] == 8 && last_status == PROTOBUF_C_GRPC2_OK);
 		free(text);
 		req.text = NULL;
 	}
 	puts("large message ok");
 
-	assert(server_streams_destroyed == 3);
+	test_assert(server_streams_destroyed == 3);
 
 	test_teardown_and_cancel(server, &copts, &sopts, cc, sc, client);
 

@@ -4,7 +4,7 @@
  * rotation and the failure kinds; with libcurl, a small HTTP server on a
  * thread checks the real request and answer.
  */
-#include <assert.h>
+#include "t/test-assert.h"
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -42,7 +42,7 @@ fake_post(ProtobufCGrpc2TokenTransport *self, const ProtobufCGrpc2TokenRequest *
 		done(data, f->auto_status, f->auto_body, strlen(f->auto_body));
 		return;
 	}
-	assert(f->pending_fn == NULL);
+	test_assert(f->pending_fn == NULL);
 	f->pending_fn = done;
 	f->pending_data = data;
 }
@@ -59,7 +59,7 @@ fake_answer(Fake *f, int status, const char *body)
 	ProtobufCGrpc2TokenResponseFn fn = f->pending_fn;
 	void *data = f->pending_data;
 
-	assert(fn != NULL);
+	test_assert(fn != NULL);
 	f->pending_fn = NULL;
 	fn(data, status, body, strlen(body));
 }
@@ -93,10 +93,10 @@ got_done(void *data, int status, const char *message,
 	g->status = status;
 	snprintf(g->message, sizeof g->message, "%s", message != NULL ? message : "");
 	if (status == 0) {
-		assert(n == 1 && strcmp(h[0].name, "authorization") == 0);
+		test_assert(n == 1 && strcmp(h[0].name, "authorization") == 0);
 		snprintf(g->authorization, sizeof g->authorization, "%s", h[0].value);
 	} else {
-		assert(n == 0);
+		test_assert(n == 0);
 		g->authorization[0] = '\0';
 	}
 }
@@ -138,24 +138,24 @@ test_bad_options(void)
 	ProtobufCGrpc2Header extra = { "audience", NULL };
 
 	o.token_url = "http://auth.example/token";	/* secrets in clear */
-	assert(protobuf_c_grpc2_call_credentials_new_oauth(&o) == NULL);
+	test_assert(protobuf_c_grpc2_call_credentials_new_oauth(&o) == NULL);
 	o = cc_options(f);
 	o.client_secret = NULL;
-	assert(protobuf_c_grpc2_call_credentials_new_oauth(&o) == NULL);
+	test_assert(protobuf_c_grpc2_call_credentials_new_oauth(&o) == NULL);
 	o = cc_options(f);
 	o.client_auth = PROTOBUF_C_GRPC2_OAUTH_CLIENT_AUTH_NONE;	/* no grant */
-	assert(protobuf_c_grpc2_call_credentials_new_oauth(&o) == NULL);
+	test_assert(protobuf_c_grpc2_call_credentials_new_oauth(&o) == NULL);
 	o = cc_options(f);
 	o.extra_params = &extra;
 	o.n_extra_params = 1;
-	assert(protobuf_c_grpc2_call_credentials_new_oauth(&o) == NULL);
+	test_assert(protobuf_c_grpc2_call_credentials_new_oauth(&o) == NULL);
 	o = cc_options(f);
 	o.grant = PROTOBUF_C_GRPC2_OAUTH_REFRESH_TOKEN;	/* no refresh token */
-	assert(protobuf_c_grpc2_call_credentials_new_oauth(&o) == NULL);
+	test_assert(protobuf_c_grpc2_call_credentials_new_oauth(&o) == NULL);
 	o = cc_options(f);
 	o.transport = NULL;
-	assert(protobuf_c_grpc2_call_credentials_new_oauth(&o) == NULL);
-	assert(!f->destroyed);		/* a failed call leaves it ours */
+	test_assert(protobuf_c_grpc2_call_credentials_new_oauth(&o) == NULL);
+	test_assert(!f->destroyed);		/* a failed call leaves it ours */
 	free(f);
 }
 
@@ -172,28 +172,28 @@ test_client_credentials(void)
 	o.extra_params = extra;
 	o.n_extra_params = 1;
 	c = protobuf_c_grpc2_call_credentials_new_oauth(&o);
-	assert(c != NULL);
-	assert(f->n_requests == 0);		/* lazily */
+	test_assert(c != NULL);
+	test_assert(f->n_requests == 0);		/* lazily */
 
 	/* two calls at once make one request */
 	get(c, &a);
 	get(c, &b);
-	assert(f->n_requests == 1 && a.calls == 0 && b.calls == 0);
-	assert(strcmp(f->url, "https://auth.example/token") == 0);
-	assert(strcmp(f->authorization, "Basic bXklMjBpZDpzJTNBZWNyZXQlMkI=") == 0);
-	assert(strcmp(f->body, "grant_type=client_credentials&scope=read%20write"
+	test_assert(f->n_requests == 1 && a.calls == 0 && b.calls == 0);
+	test_assert(strcmp(f->url, "https://auth.example/token") == 0);
+	test_assert(strcmp(f->authorization, "Basic bXklMjBpZDpzJTNBZWNyZXQlMkI=") == 0);
+	test_assert(strcmp(f->body, "grant_type=client_credentials&scope=read%20write"
 			       "&audience=api%2Fv%201") == 0);
 	fake_answer(f, 200,
 		"{\"access_token\":\"tok\\u00e9-1\",\"token_type\":\"Bearer\","
 		"\"expires_in\":3600,\"ext\":{\"a\":[1,2,{\"b\":\"}\"}]},"
 		"\"scope\":\"read write\"}");
-	assert(a.calls == 1 && b.calls == 1);
-	assert(a.status == 0 && strcmp(a.authorization, "Bearer tok\xc3\xa9-1") == 0);
-	assert(strcmp(b.authorization, a.authorization) == 0);
+	test_assert(a.calls == 1 && b.calls == 1);
+	test_assert(a.status == 0 && strcmp(a.authorization, "Bearer tok\xc3\xa9-1") == 0);
+	test_assert(strcmp(b.authorization, a.authorization) == 0);
 
 	/* cached */
 	get(c, &d);
-	assert(f->n_requests == 1 && d.calls == 1 && d.status == 0);
+	test_assert(f->n_requests == 1 && d.calls == 1 && d.status == 0);
 
 	/* it expires: a lifetime of 1 s is renewed by half of it */
 	{
@@ -205,34 +205,34 @@ test_client_credentials(void)
 		o2.refresh_leeway_s = 1;
 		c2 = protobuf_c_grpc2_call_credentials_new_oauth(&o2);
 		get(c2, &e);
-		assert(strcmp(f2->body,
+		test_assert(strcmp(f2->body,
 			"grant_type=client_credentials&client_id=my%20id"
 			"&client_secret=s%3Aecret%2B") == 0);
-		assert(f2->authorization[0] == '\0');
+		test_assert(f2->authorization[0] == '\0');
 		fake_answer(f2, 200, "{\"access_token\":\"one\",\"token_type\":\"bearer\","
 				     "\"expires_in\":\"1\"}");
-		assert(e.status == 0 && strcmp(e.authorization, "Bearer one") == 0);
+		test_assert(e.status == 0 && strcmp(e.authorization, "Bearer one") == 0);
 		sleep_ms(700);			/* past half of its life */
 		get(c2, &e);
-		assert(f2->n_requests == 2);	/* renewing */
+		test_assert(f2->n_requests == 2);	/* renewing */
 		/* the renewal fails: the old token still serves */
 		fake_answer(f2, 503, "busy");
-		assert(e.calls == 2 && e.status == 0);
-		assert(strcmp(e.authorization, "Bearer one") == 0);
+		test_assert(e.calls == 2 && e.status == 0);
+		test_assert(strcmp(e.authorization, "Bearer one") == 0);
 		/* ...and the failure is not retried at once */
 		get(c2, &e);
-		assert(f2->n_requests == 2 && e.status == 0);
+		test_assert(f2->n_requests == 2 && e.status == 0);
 		sleep_ms(500);			/* it has expired now, as has the
 						 * back off (1 s was too long) */
 		get(c2, &e);
-		assert(e.calls == 4 && e.status == PROTOBUF_C_GRPC2_UNAVAILABLE);
+		test_assert(e.calls == 4 && e.status == PROTOBUF_C_GRPC2_UNAVAILABLE);
 		c2->destroy(c2);
-		assert(f2->destroyed);
+		test_assert(f2->destroyed);
 		free(f2);
 	}
 	/* the first credentials: destroyed with the last reference */
 	c->destroy(c);
-	assert(f->destroyed);
+	test_assert(f->destroyed);
 	free(f);
 }
 
@@ -249,41 +249,41 @@ test_failures(void)
 	f->auto_status = 401;
 	f->auto_body = "{\"error\":\"invalid_client\",\"error_description\":\"no\"}";
 	get(c, &g);
-	assert(g.calls == 1 && g.status == PROTOBUF_C_GRPC2_UNAUTHENTICATED);
-	assert(strstr(g.message, "invalid_client") != NULL);
-	assert(strstr(g.message, "s:ecret") == NULL);
+	test_assert(g.calls == 1 && g.status == PROTOBUF_C_GRPC2_UNAUTHENTICATED);
+	test_assert(strstr(g.message, "invalid_client") != NULL);
+	test_assert(strstr(g.message, "s:ecret") == NULL);
 	get(c, &g);			/* within the back off: no request */
-	assert(f->n_requests == 1 && g.calls == 2 &&
+	test_assert(f->n_requests == 1 && g.calls == 2 &&
 	       g.status == PROTOBUF_C_GRPC2_UNAUTHENTICATED);
 	sleep_ms(350);
 	f->auto_status = 400;
 	f->auto_body = "{\"error\":\"invalid_scope\"}";
 	get(c, &g);
-	assert(f->n_requests == 2 && g.status == PROTOBUF_C_GRPC2_PERMISSION_DENIED);
+	test_assert(f->n_requests == 2 && g.status == PROTOBUF_C_GRPC2_PERMISSION_DENIED);
 	sleep_ms(350);
 	f->auto_status = 503;
 	f->auto_body = "<html>oops</html>";
 	get(c, &g);
-	assert(g.status == PROTOBUF_C_GRPC2_UNAVAILABLE);
+	test_assert(g.status == PROTOBUF_C_GRPC2_UNAVAILABLE);
 	sleep_ms(350);
 	f->auto_status = 0;
 	f->auto_body = "connection refused";
 	get(c, &g);
-	assert(g.status == PROTOBUF_C_GRPC2_UNAVAILABLE);
-	assert(strstr(g.message, "connection refused") != NULL);
+	test_assert(g.status == PROTOBUF_C_GRPC2_UNAVAILABLE);
+	test_assert(strstr(g.message, "connection refused") != NULL);
 	sleep_ms(350);
 	f->auto_status = 200;
 	f->auto_body = "{\"access_token\":\"x\",\"token_type\":\"mac\"}";
 	get(c, &g);
-	assert(g.status == PROTOBUF_C_GRPC2_UNAUTHENTICATED);
+	test_assert(g.status == PROTOBUF_C_GRPC2_UNAUTHENTICATED);
 	sleep_ms(350);
 	f->auto_body = "{\"token_type\":\"Bearer\"}";
 	get(c, &g);
-	assert(g.status == PROTOBUF_C_GRPC2_UNAVAILABLE);
+	test_assert(g.status == PROTOBUF_C_GRPC2_UNAVAILABLE);
 	sleep_ms(350);
 	f->auto_body = "not json";
 	get(c, &g);
-	assert(g.status == PROTOBUF_C_GRPC2_UNAVAILABLE);
+	test_assert(g.status == PROTOBUF_C_GRPC2_UNAVAILABLE);
 	sleep_ms(350);
 	/* an error that is not a string (some servers send an object), and
 	 * members of other types that we do not use */
@@ -291,7 +291,7 @@ test_failures(void)
 	f->auto_status = 400;
 	f->auto_body = "{\"error\":{\"message\":\"nested\"},\"scope\":[1,2]}";
 	get(c, &g);
-	assert(g.status == PROTOBUF_C_GRPC2_UNAUTHENTICATED &&
+	test_assert(g.status == PROTOBUF_C_GRPC2_UNAUTHENTICATED &&
 	       strstr(g.message, "HTTP status 400") != NULL);
 	/* a member we use with the wrong type: unreadable, and the message says
 	 * where, without quoting the value */
@@ -299,7 +299,7 @@ test_failures(void)
 	f->auto_status = 200;
 	f->auto_body = "{\"access_token\":12345678,\"token_type\":\"Bearer\"}";
 	get(c, &g);
-	assert(g.status == PROTOBUF_C_GRPC2_UNAVAILABLE &&
+	test_assert(g.status == PROTOBUF_C_GRPC2_UNAVAILABLE &&
 	       strstr(g.message, "cannot be read") != NULL &&
 	       strstr(g.message, "access_token") != NULL &&
 	       strstr(g.message, "12345678") == NULL);
@@ -307,18 +307,18 @@ test_failures(void)
 	sleep_ms(350);
 	f->auto_body = "{\"access_token\":\"a\",\"token_type\":\"Bearer\"} {}";
 	get(c, &g);
-	assert(g.status == PROTOBUF_C_GRPC2_UNAVAILABLE);
+	test_assert(g.status == PROTOBUF_C_GRPC2_UNAVAILABLE);
 	sleep_ms(350);
 	f->auto_body = "";
 	get(c, &g);
-	assert(g.status == PROTOBUF_C_GRPC2_UNAVAILABLE);
+	test_assert(g.status == PROTOBUF_C_GRPC2_UNAVAILABLE);
 	sleep_ms(350);
 	/* it recovers, with a default lifetime when none is given */
 	f->auto_body = "{\"access_token\":\"good\",\"token_type\":\"Bearer\"}";
 	get(c, &g);
-	assert(g.status == 0 && strcmp(g.authorization, "Bearer good") == 0);
+	test_assert(g.status == 0 && strcmp(g.authorization, "Bearer good") == 0);
 	c->destroy(c);
-	assert(f->destroyed);
+	test_assert(f->destroyed);
 	free(f);
 }
 
@@ -357,49 +357,49 @@ test_refresh_token(void)
 	o.refresh_leeway_s = 1;
 	o.retry_backoff_ms = 100;
 	c = protobuf_c_grpc2_call_credentials_new_oauth(&o);
-	assert(c != NULL);
+	test_assert(c != NULL);
 
 	get(c, &g);
-	assert(strcmp(f->body, "grant_type=refresh_token&refresh_token=r1"
+	test_assert(strcmp(f->body, "grant_type=refresh_token&refresh_token=r1"
 			       "&client_id=app") == 0);
-	assert(f->authorization[0] == '\0');
+	test_assert(f->authorization[0] == '\0');
 	/* no expires_in: the default (1 s); the server rotates the token */
 	fake_answer(f, 200, "{\"access_token\":\"a1\",\"token_type\":\"Bearer\","
 			    "\"refresh_token\":\"r2\"}");
-	assert(g.status == 0 && rot.n == 1 && strcmp(rot.last, "r2") == 0);
+	test_assert(g.status == 0 && rot.n == 1 && strcmp(rot.last, "r2") == 0);
 
 	sleep_ms(700);
 	get(c, &g);
-	assert(strcmp(f->body, "grant_type=refresh_token&refresh_token=r2"
+	test_assert(strcmp(f->body, "grant_type=refresh_token&refresh_token=r2"
 			       "&client_id=app") == 0);
 	/* no new refresh token in the answer: r2 is kept */
 	fake_answer(f, 200, "{\"access_token\":\"a2\",\"token_type\":\"Bearer\","
 			    "\"expires_in\":1}");
-	assert(strcmp(g.authorization, "Bearer a2") == 0 && rot.n == 1);
+	test_assert(strcmp(g.authorization, "Bearer a2") == 0 && rot.n == 1);
 
 	sleep_ms(700);
 	get(c, &g);
-	assert(strcmp(f->body, "grant_type=refresh_token&refresh_token=r2"
+	test_assert(strcmp(f->body, "grant_type=refresh_token&refresh_token=r2"
 			       "&client_id=app") == 0);
 	/* the same one back is not a rotation */
 	fake_answer(f, 200, "{\"access_token\":\"a3\",\"token_type\":\"Bearer\","
 			    "\"expires_in\":1,\"refresh_token\":\"r2\"}");
-	assert(rot.n == 1);
+	test_assert(rot.n == 1);
 
 	/* the server refuses the refresh token: that is final */
 	sleep_ms(700);
 	get(c, &g);
-	assert(g.status == 0);			/* a3 is still good */
+	test_assert(g.status == 0);			/* a3 is still good */
 	fake_answer(f, 400, "{\"error\":\"invalid_grant\"}");
-	assert(g.status == 0 && g.calls == 4);
+	test_assert(g.status == 0 && g.calls == 4);
 	sleep_ms(450);				/* a3 has expired */
 	get(c, &g);
-	assert(f->n_requests == 4);		/* no new request */
-	assert(g.status == PROTOBUF_C_GRPC2_UNAUTHENTICATED &&
+	test_assert(f->n_requests == 4);		/* no new request */
+	test_assert(g.status == PROTOBUF_C_GRPC2_UNAUTHENTICATED &&
 	       strstr(g.message, "invalid_grant") != NULL);
 	sleep_ms(150);
 	get(c, &g);
-	assert(f->n_requests == 4 && g.status == PROTOBUF_C_GRPC2_UNAUTHENTICATED);
+	test_assert(f->n_requests == 4 && g.status == PROTOBUF_C_GRPC2_UNAUTHENTICATED);
 	c->destroy(c);
 	free(f);
 }
@@ -416,10 +416,10 @@ test_destroy_while_fetching(void)
 
 	get(c, &g);
 	c->destroy(c);			/* the creator's reference */
-	assert(!f->destroyed && g.calls == 0);
+	test_assert(!f->destroyed && g.calls == 0);
 	fake_answer(f, 200, "{\"access_token\":\"t\",\"token_type\":\"Bearer\"}");
-	assert(g.calls == 1 && g.status == 0);
-	assert(f->destroyed);
+	test_assert(g.calls == 1 && g.status == 0);
+	test_assert(f->destroyed);
 	free(f);
 }
 

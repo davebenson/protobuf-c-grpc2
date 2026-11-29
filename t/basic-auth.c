@@ -3,7 +3,7 @@
  * network): decoding, the password checker (immediate and deferred), per-user
  * authorizers, the unknown-user decoy, lifetimes and destruction.
  */
-#include <assert.h>
+#include "t/test-assert.h"
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -59,7 +59,7 @@ release_held(void)
 {
 	ProtobufCGrpc2CheckPasswordDone d = held_done;
 
-	assert(d != NULL);
+	test_assert(d != NULL);
 	held_done = NULL;
 	d(held_data, held_matches);
 }
@@ -161,10 +161,10 @@ expect_at(int line, int status, const char *message)
 	if (n_done != 1 || last_status != status)
 		fprintf(stderr, "line %d: n_done=%d status=%d (wanted %d)\n",
 			line, n_done, last_status, status);
-	assert(n_done == 1);
-	assert(last_status == status);
+	test_assert(n_done == 1);
+	test_assert(last_status == status);
 	if (message != NULL)
-		assert(strcmp(last_message, message) == 0);
+		test_assert(strcmp(last_message, message) == 0);
 	n_done = 0;
 }
 
@@ -185,31 +185,31 @@ main(void)
 	ProtobufCGrpc2BasicAuthUser colon = { "a:b", "H:1", NULL, NULL, NULL };
 
 	/* bad options */
-	assert(protobuf_c_grpc2_server_auth_new_basic(NULL) == NULL);
-	assert(protobuf_c_grpc2_server_auth_new_basic(&o) == NULL);	/* no checker */
+	test_assert(protobuf_c_grpc2_server_auth_new_basic(NULL) == NULL);
+	test_assert(protobuf_c_grpc2_server_auth_new_basic(&o) == NULL);	/* no checker */
 	o.password_checker = &the_checker;
 	o.users = dup;
 	o.n_users = 2;
-	assert(protobuf_c_grpc2_server_auth_new_basic(&o) == NULL);	/* duplicate */
+	test_assert(protobuf_c_grpc2_server_auth_new_basic(&o) == NULL);	/* duplicate */
 	o.users = &colon;
 	o.n_users = 1;
-	assert(protobuf_c_grpc2_server_auth_new_basic(&o) == NULL);	/* ':' in name */
+	test_assert(protobuf_c_grpc2_server_auth_new_basic(&o) == NULL);	/* ':' in name */
 	o.users = NULL;
-	assert(protobuf_c_grpc2_server_auth_new_basic(&o) == NULL);
-	assert(checker_freed == 0 && authorizers_freed == 0);	/* not ours yet */
+	test_assert(protobuf_c_grpc2_server_auth_new_basic(&o) == NULL);
+	test_assert(checker_freed == 0 && authorizers_freed == 0);	/* not ours yet */
 
 	o.users = users;
 	o.n_users = 4;
 	auth = protobuf_c_grpc2_server_auth_new_basic(&o);
-	assert(auth != NULL);
+	test_assert(auth != NULL);
 	auth->ref(auth);			/* claim the floating reference */
 
 	/* the fast path: the verdict is in before check returns */
 	check_cred("Basic ", "alice:wonderland");
 	expect(PROTOBUF_C_GRPC2_OK, NULL);
-	assert(strcmp(last_principal, "alice") == 0);
-	assert(strcmp(seen_password, "wonderland") == 0);
-	assert(strcmp(seen_hash, "H:wonderland") == 0);
+	test_assert(strcmp(last_principal, "alice") == 0);
+	test_assert(strcmp(seen_password, "wonderland") == 0);
+	test_assert(strcmp(seen_hash, "H:wonderland") == 0);
 
 	/* the scheme is case-insensitive, extra spaces are fine */
 	check_cred("basic  ", "alice:wonderland");
@@ -221,16 +221,16 @@ main(void)
 	n_checks = 0;
 	check_cred("Basic ", "alice:wrong");
 	expect(PROTOBUF_C_GRPC2_UNAUTHENTICATED, "invalid credentials");
-	assert(n_checks == 1 && !principal_given);
+	test_assert(n_checks == 1 && !principal_given);
 	check_cred("Basic ", "mallory:wonderland");
 	expect(PROTOBUF_C_GRPC2_UNAUTHENTICATED, "invalid credentials");
-	assert(n_checks == 1);
+	test_assert(n_checks == 1);
 
 	/* colons in the password, empty password */
 	check_cred("Basic ", "carol:p:w:d");
 	expect(PROTOBUF_C_GRPC2_OK, NULL);
-	assert(strcmp(last_principal, "admin-role") == 0);	/* authorizer's */
-	assert(strcmp(seen_password, "p:w:d") == 0);
+	test_assert(strcmp(last_principal, "admin-role") == 0);	/* authorizer's */
+	test_assert(strcmp(seen_password, "p:w:d") == 0);
 	check_cred("Basic ", "dave:");
 	expect(PROTOBUF_C_GRPC2_OK, NULL);
 
@@ -250,39 +250,39 @@ main(void)
 	expect(PROTOBUF_C_GRPC2_UNAUTHENTICATED, NULL);
 	auth->check(auth, &info, NULL, 0, verdict, NULL);
 	expect(PROTOBUF_C_GRPC2_UNAUTHENTICATED, NULL);
-	assert(n_checks == 0);
+	test_assert(n_checks == 0);
 	/* an embedded NUL is refused rather than truncating the password */
 	check_raw("Basic YWxpY2U6YQBi");	/* "alice:a\0b" */
 	expect(PROTOBUF_C_GRPC2_UNAUTHENTICATED, NULL);
-	assert(n_checks == 0);
+	test_assert(n_checks == 0);
 
 	/* an authorizer can refuse */
 	authorizer_calls = 0;
 	info.peer = "spiffe://peer";
 	check_cred("Basic ", "bob:builder");
 	expect(PROTOBUF_C_GRPC2_PERMISSION_DENIED, "no");
-	assert(authorizer_calls == 1 && !principal_given);
-	assert(strcmp(authz_seen_peer, "spiffe://peer") == 0);
+	test_assert(authorizer_calls == 1 && !principal_given);
+	test_assert(strcmp(authz_seen_peer, "spiffe://peer") == 0);
 	info.peer = NULL;
 	check_cred("Basic ", "bob:wrong");	/* the authorizer is not asked */
 	expect(PROTOBUF_C_GRPC2_UNAUTHENTICATED, NULL);
-	assert(authorizer_calls == 1);
+	test_assert(authorizer_calls == 1);
 
 	/* a deferred password check: nothing until the checker answers; the
 	 * password is gone from our side by then */
 	defer = 1;
 	check_cred("Basic ", "alice:wonderland");
-	assert(n_done == 0 && held_done != NULL);
+	test_assert(n_done == 0 && held_done != NULL);
 	release_held();
 	expect(PROTOBUF_C_GRPC2_OK, NULL);
-	assert(strcmp(last_principal, "alice") == 0);
+	test_assert(strcmp(last_principal, "alice") == 0);
 
 	/* ... and a deferred authorizer after a deferred check */
 	authz_defer = 1;
 	check_cred("Basic ", "dave:");
-	assert(n_done == 0);
+	test_assert(n_done == 0);
 	release_held();
-	assert(n_done == 0 && authz_done != NULL);
+	test_assert(n_done == 0 && authz_done != NULL);
 	{
 		ProtobufCGrpc2AuthDone d = authz_done;
 		authz_done = NULL;
@@ -294,29 +294,29 @@ main(void)
 	/* the authenticator may be released while a check is in flight: the
 	 * check still completes, and the plugin goes away after it */
 	check_cred("Basic ", "alice:wonderland");
-	assert(n_done == 0);
+	test_assert(n_done == 0);
 	auth->destroy(auth);			/* the server lets go */
-	assert(checker_freed == 0 && authorizers_freed == 0);
+	test_assert(checker_freed == 0 && authorizers_freed == 0);
 	release_held();
 	expect(PROTOBUF_C_GRPC2_OK, NULL);
-	assert(checker_freed == 1 && authorizers_freed == 3);
+	test_assert(checker_freed == 1 && authorizers_freed == 3);
 	defer = 0;
 
 	/* the decoy: with it, an unknown user costs one check, answered no
 	 * even when the "hash" matches */
 	o.unknown_user_hashed_password = "H:mallory-pw";
 	auth = protobuf_c_grpc2_server_auth_new_basic(&o);
-	assert(auth != NULL);
+	test_assert(auth != NULL);
 	auth->ref(auth);
 	n_checks = 0;
 	check_cred("Basic ", "mallory:mallory-pw");
 	expect(PROTOBUF_C_GRPC2_UNAUTHENTICATED, "invalid credentials");
-	assert(n_checks == 1 && strcmp(seen_hash, "H:mallory-pw") == 0);
+	test_assert(n_checks == 1 && strcmp(seen_hash, "H:mallory-pw") == 0);
 	auth->destroy(auth);
-	assert(checker_freed == 2 && authorizers_freed == 6);
+	test_assert(checker_freed == 2 && authorizers_freed == 6);
 
 	/* the stock plain checker: a static object, named */
-	assert(strcmp(protobuf_c_grpc2_password_checker_plain()->name, "plain") == 0);
+	test_assert(strcmp(protobuf_c_grpc2_password_checker_plain()->name, "plain") == 0);
 	{
 		ProtobufCGrpc2BasicAuthOptions p = PROTOBUF_C_GRPC2_BASIC_AUTH_OPTIONS_INIT;
 		ProtobufCGrpc2BasicAuthUser u = { "u", "secret", NULL, NULL, NULL };
@@ -325,7 +325,7 @@ main(void)
 		p.n_users = 1;
 		p.password_checker = protobuf_c_grpc2_password_checker_plain();
 		auth = protobuf_c_grpc2_server_auth_new_basic(&p);
-		assert(auth != NULL);
+		test_assert(auth != NULL);
 		auth->ref(auth);
 		check_cred("Basic ", "u:secret");
 		expect(PROTOBUF_C_GRPC2_OK, NULL);
@@ -344,7 +344,7 @@ main(void)
 
 		p.password_checker = protobuf_c_grpc2_password_checker_plain();
 		auth = protobuf_c_grpc2_server_auth_new_basic(&p);
-		assert(auth != NULL);
+		test_assert(auth != NULL);
 		auth->ref(auth);
 		check_cred("Basic ", "u:secret");
 		expect(PROTOBUF_C_GRPC2_UNAUTHENTICATED, NULL);

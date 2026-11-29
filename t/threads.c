@@ -4,7 +4,7 @@
  * thread, which also hosts the server. Every closure and on_call_done must
  * run in the main thread.
  */
-#include <assert.h>
+#include "t/test-assert.h"
 #include <pthread.h>
 #include <sched.h>
 #include <stdatomic.h>
@@ -213,7 +213,7 @@ worker(void *arg)
 		req.count = 3;
 		example__greeter__say_hello_many(svc, &req, on_many, NULL);
 		in = example__greeter__collect(svc, NULL, on_sum, NULL);
-		assert(in != NULL);
+		test_assert(in != NULL);
 		for (k = 1; k <= 4; k++) {
 			req.count = k;
 			example__hello_request__input_stream__send(in, &req);
@@ -239,13 +239,13 @@ main(void)
 	greeter = (Example__Greeter_Service) EXAMPLE__GREETER__INIT(greeter_);
 
 	loop = test_loop_new();
-	assert(loop != NULL);
+	test_assert(loop != NULL);
 	so.services = services;
 	so.n_services = 1;
 	so.io = test_loop_new_io(loop);
 	server = protobuf_c_grpc2_server_new(&so);
-	assert(server != NULL);
-	assert(protobuf_c_grpc2_server_listen(server, "127.0.0.1", port) == 0);
+	test_assert(server != NULL);
+	test_assert(protobuf_c_grpc2_server_listen(server, "127.0.0.1", port) == 0);
 
 	/* a system that cannot post cannot serve a thread safe client */
 	{
@@ -258,7 +258,7 @@ main(void)
 		bad.port = port;
 		bad.io = &fake;
 		bad.thread_safe = true;
-		assert(protobuf_c_grpc2_client_new(&bad) == NULL);
+		test_assert(protobuf_c_grpc2_client_new(&bad) == NULL);
 		real->ref(real);	/* claim the creation reference, then drop it */
 		real->destroy(real);
 	}
@@ -269,10 +269,10 @@ main(void)
 	co.thread_safe = true;
 	co.on_call_done = on_done;
 	client = protobuf_c_grpc2_client_new(&co);
-	assert(client != NULL);
+	test_assert(client != NULL);
 	svc = protobuf_c_grpc2_client_get_service(client,
 						  &example__greeter__descriptor);
-	assert(svc != NULL);
+	test_assert(svc != NULL);
 
 	timer_io = test_loop_new_io(loop);
 	timer_io->ref(timer_io);
@@ -286,19 +286,19 @@ main(void)
 	example__greeter__say_hello(svc, &req, on_hello, (void *) 1);
 
 	for (i = 0; i < N_THREADS; i++)
-		assert(pthread_create(&th[i], NULL, worker, (void *) i) == 0);
+		test_assert(pthread_create(&th[i], NULL, worker, (void *) i) == 0);
 	test_loop_run(loop);
 	for (i = 0; i < N_THREADS; i++)
-		assert(pthread_join(th[i], NULL) == 0);
+		test_assert(pthread_join(th[i], NULL) == 0);
 
-	assert(n_done == total_calls);
+	test_assert(n_done == total_calls);
 	if (n_failed || n_bad || n_wrong_thread)
 		fprintf(stderr, "failed=%d bad=%d wrong_thread=%d\n", n_failed, n_bad, n_wrong_thread);
-	assert(n_failed == 0 && n_bad == 0 && n_wrong_thread == 0);
-	assert(n_unary == N_THREADS * N_ROUNDS + 1);
-	assert(n_many == N_THREADS * N_ROUNDS && many_seen == 3 * n_many);
-	assert(n_sum == N_THREADS * N_ROUNDS);
-	assert(test_loop_close(loop) == 0);
+	test_assert(n_failed == 0 && n_bad == 0 && n_wrong_thread == 0);
+	test_assert(n_unary == N_THREADS * N_ROUNDS + 1);
+	test_assert(n_many == N_THREADS * N_ROUNDS && many_seen == 3 * n_many);
+	test_assert(n_sum == N_THREADS * N_ROUNDS);
+	test_assert(test_loop_close(loop) == 0);
 	printf("threads (%s): ok\n", test_backend_name());
 	return 0;
 }

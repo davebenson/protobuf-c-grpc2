@@ -5,7 +5,7 @@
  * must refuse). The sessions are connected directly through their
  * ciphertext interfaces, so no event loop is involved.
  */
-#include <assert.h>
+#include "t/test-assert.h"
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -54,7 +54,7 @@ pump(Sess *c, Sess *s)
 		if (!moved)
 			return;
 	}
-	assert(!"the handshake does not settle");
+	test_assert(!"the handshake does not settle");
 }
 
 /* Send `len` bytes from `from` to `to` and check they arrive intact. */
@@ -66,18 +66,18 @@ transfer(Sess *from, Sess *to, size_t len, Sess *c, Sess *s)
 
 	for (i = 0; i < len; i++)
 		data[i] = (uint8_t) (i * 31 + len);
-	assert(from->vtable->write_plaintext(from, data, len) == (ssize_t) len);
+	test_assert(from->vtable->write_plaintext(from, data, len) == (ssize_t) len);
 	while (have < len) {
 		ssize_t n;
 
 		pump(c, s);
 		n = to->vtable->read_plaintext(to, got + have, len - have);
-		assert(n >= 0);
+		test_assert(n >= 0);
 		have += (size_t) n;
 		if (n == 0 && have < len)
 			pump(c, s);
 	}
-	assert(memcmp(data, got, len) == 0);
+	test_assert(memcmp(data, got, len) == 0);
 	free(data);
 	free(got);
 }
@@ -99,12 +99,12 @@ pair(const char *what,
 	/* trusted */
 	c = cs->new_client(cs, "localhost");
 	s = ss->new_server(ss);
-	assert(c != NULL && s != NULL);
+	test_assert(c != NULL && s != NULL);
 	pump(c, s);
-	assert(c->vtable->handshake_state(c) == 1);
-	assert(s->vtable->handshake_state(s) == 1);
-	assert(strcmp(c->vtable->alpn(c), "h2") == 0);
-	assert(strcmp(s->vtable->alpn(s), "h2") == 0);
+	test_assert(c->vtable->handshake_state(c) == 1);
+	test_assert(s->vtable->handshake_state(s) == 1);
+	test_assert(strcmp(c->vtable->alpn(c), "h2") == 0);
+	test_assert(strcmp(s->vtable->alpn(s), "h2") == 0);
 	transfer(c, s, 5, c, s);
 	transfer(s, c, 17, c, s);
 	transfer(c, s, 300000, c, s);
@@ -116,7 +116,7 @@ pair(const char *what,
 	c = cs->new_client(cs, "example.invalid");
 	s = ss->new_server(ss);
 	pump(c, s);
-	assert(c->vtable->handshake_state(c) == -1);
+	test_assert(c->vtable->handshake_state(c) == -1);
 	c->vtable->destroy(c);
 	s->vtable->destroy(s);
 
@@ -124,8 +124,8 @@ pair(const char *what,
 	c = bad->new_client(bad, "localhost");
 	s = ss->new_server(ss);
 	pump(c, s);
-	assert(c->vtable->handshake_state(c) == -1);
-	assert(s->vtable->handshake_state(s) != 1 ||
+	test_assert(c->vtable->handshake_state(c) == -1);
+	test_assert(s->vtable->handshake_state(s) != 1 ||
 	       s->vtable->read_plaintext(s, (uint8_t[1]) { 0 }, 1) < 0);
 	c->vtable->destroy(c);
 	s->vtable->destroy(s);
@@ -162,7 +162,7 @@ mtls_handshake(ProtobufCGrpc2SecureTransportSystem *(*new_client)(int),
 	m.ss = ss;
 	m.c = cs->new_client(cs, "localhost");
 	m.s = ss->new_server(ss);
-	assert(m.c != NULL && m.s != NULL);
+	test_assert(m.c != NULL && m.s != NULL);
 	pump(m.c, m.s);
 	m.ok = m.c->vtable->handshake_state(m.c) == 1 &&
 	       m.s->vtable->handshake_state(m.s) == 1;
@@ -197,59 +197,59 @@ mtls_pair(const char *what,
 
 	/* a client with a trusted certificate: each end knows the other */
 	m = mtls_handshake(new_client, new_server, 1, REQ, AUTO);
-	assert(m.ok);
-	assert(identity(m.s) != NULL && strcmp(identity(m.s), TEST_CLIENT_A_IDENTITY) == 0);
-	assert(identity(m.c) != NULL && strcmp(identity(m.c), "localhost") == 0);
+	test_assert(m.ok);
+	test_assert(identity(m.s) != NULL && strcmp(identity(m.s), TEST_CLIENT_A_IDENTITY) == 0);
+	test_assert(identity(m.c) != NULL && strcmp(identity(m.c), "localhost") == 0);
 	transfer(m.c, m.s, 1000, m.c, m.s);
 	mtls_free(&m);
 
 	/* no URI, DNS or e-mail name: the common name */
 	m = mtls_handshake(new_client, new_server, 2, REQ, AUTO);
-	assert(m.ok);
-	assert(identity(m.s) != NULL && strcmp(identity(m.s), TEST_CLIENT_B_IDENTITY) == 0);
+	test_assert(m.ok);
+	test_assert(identity(m.s) != NULL && strcmp(identity(m.s), TEST_CLIENT_B_IDENTITY) == 0);
 	mtls_free(&m);
 
 	/* the other kinds of identity */
 	m = mtls_handshake(new_client, new_server, 1, REQ,
 			   PROTOBUF_C_GRPC2_PEER_IDENTITY_SUBJECT);
-	assert(m.ok && identity(m.s) != NULL &&
+	test_assert(m.ok && identity(m.s) != NULL &&
 	       strcmp(identity(m.s), TEST_CLIENT_A_SUBJECT) == 0);
 	mtls_free(&m);
 	m = mtls_handshake(new_client, new_server, 1, REQ,
 			   PROTOBUF_C_GRPC2_PEER_IDENTITY_FINGERPRINT);
-	assert(m.ok && identity(m.s) != NULL &&
+	test_assert(m.ok && identity(m.s) != NULL &&
 	       strcmp(identity(m.s), TEST_CLIENT_A_FINGERPRINT) == 0);
 	mtls_free(&m);
 
 	/* required, and not given: refused */
 	m = mtls_handshake(new_client, new_server, 0, REQ, AUTO);
-	assert(m.s->vtable->handshake_state(m.s) == -1);
+	test_assert(m.s->vtable->handshake_state(m.s) == -1);
 	mtls_free(&m);
 
 	/* a certificate the server does not trust: refused when required */
 	m = mtls_handshake(new_client, new_server, 3, REQ, AUTO);
-	assert(m.s->vtable->handshake_state(m.s) == -1);
+	test_assert(m.s->vtable->handshake_state(m.s) == -1);
 	mtls_free(&m);
 	/* ... and when optional it is either refused (a client that sends it
 	 * anyway) or, if the client holds it back because it is not on the
 	 * list of CAs that the server accepts, treated as no certificate at all:
 	 * never accepted as an identity */
 	m = mtls_handshake(new_client, new_server, 3, OPT, AUTO);
-	assert(m.s->vtable->handshake_state(m.s) == -1 || identity(m.s) == NULL);
+	test_assert(m.s->vtable->handshake_state(m.s) == -1 || identity(m.s) == NULL);
 	mtls_free(&m);
 
 	/* optional, and not given: let in, anonymous */
 	m = mtls_handshake(new_client, new_server, 0, OPT, AUTO);
-	assert(m.ok);
-	assert(identity(m.s) == NULL);
-	assert(identity(m.c) != NULL);		/* the client knows the server */
+	test_assert(m.ok);
+	test_assert(identity(m.s) == NULL);
+	test_assert(identity(m.c) != NULL);		/* the client knows the server */
 	transfer(m.c, m.s, 1000, m.c, m.s);
 	mtls_free(&m);
 
 	/* not asked: a client's certificate is not even looked at */
 	m = mtls_handshake(new_client, new_server, 1, NONE, AUTO);
-	assert(m.ok);
-	assert(identity(m.s) == NULL);
+	test_assert(m.ok);
+	test_assert(identity(m.s) == NULL);
 	mtls_free(&m);
 	printf("tls-interop: mutual TLS %s ok\n", what);
 }
@@ -268,8 +268,8 @@ server_creds(void)
 	gnutls_datum_t key = { (unsigned char *) test_server_key_pem,
 			       (unsigned) strlen(test_server_key_pem) };
 
-	assert(gnutls_certificate_allocate_credentials(&cred) == 0);
-	assert(gnutls_certificate_set_x509_key_mem(cred, &cert, &key,
+	test_assert(gnutls_certificate_allocate_credentials(&cred) == 0);
+	test_assert(gnutls_certificate_set_x509_key_mem(cred, &cert, &key,
 						   GNUTLS_X509_FMT_PEM) == 0);
 	return cred;
 }
@@ -283,21 +283,21 @@ test_options(void)
 	Sess *c, *s;
 
 	/* unusable options touch nothing */
-	assert(protobuf_c_grpc2_secure_transport_system_new_gnutls(NULL) == NULL);
+	test_assert(protobuf_c_grpc2_secure_transport_system_new_gnutls(NULL) == NULL);
 	cred = server_creds();
 	o.credentials = cred;
 	o.struct_size = 0;
-	assert(protobuf_c_grpc2_secure_transport_system_new_gnutls(&o) == NULL);
+	test_assert(protobuf_c_grpc2_secure_transport_system_new_gnutls(&o) == NULL);
 	o.struct_size = offsetof(ProtobufCGrpc2GnutlsOptions, credentials);
-	assert(protobuf_c_grpc2_secure_transport_system_new_gnutls(&o) == NULL);
+	test_assert(protobuf_c_grpc2_secure_transport_system_new_gnutls(&o) == NULL);
 	o.struct_size = sizeof o;
 	o.credentials = NULL;
-	assert(protobuf_c_grpc2_secure_transport_system_new_gnutls(&o) == NULL);
+	test_assert(protobuf_c_grpc2_secure_transport_system_new_gnutls(&o) == NULL);
 
 	/* a bad policy fails, and frees the credentials */
 	o.credentials = cred;
 	o.policy = "NO:SUCH:+POLICY";
-	assert(protobuf_c_grpc2_secure_transport_system_new_gnutls(&o) == NULL);
+	test_assert(protobuf_c_grpc2_secure_transport_system_new_gnutls(&o) == NULL);
 
 	/* an older struct (without `policy`) works, whatever follows it */
 	cred = server_creds();
@@ -305,7 +305,7 @@ test_options(void)
 	o.policy = "NO:SUCH:+POLICY";	/* beyond struct_size: not read */
 	o.struct_size = offsetof(ProtobufCGrpc2GnutlsOptions, policy);
 	sys = protobuf_c_grpc2_secure_transport_system_new_gnutls(&o);
-	assert(sys != NULL);
+	test_assert(sys != NULL);
 	sys->destroy(sys);
 
 	/* TLS 1.2 only, client and server */
@@ -313,15 +313,15 @@ test_options(void)
 	o.credentials = server_creds();
 	o.policy = "NORMAL:-VERS-ALL:+VERS-TLS1.2";
 	sys = protobuf_c_grpc2_secure_transport_system_new_gnutls(&o);
-	assert(sys != NULL);
+	test_assert(sys != NULL);
 	cs = gtls_new_client(1);
 	sys->ref(sys);
 	cs->ref(cs);
 	c = cs->new_client(cs, "localhost");
 	s = sys->new_server(sys);
 	pump(c, s);
-	assert(c->vtable->handshake_state(c) == 1);
-	assert(s->vtable->handshake_state(s) == 1);
+	test_assert(c->vtable->handshake_state(c) == 1);
+	test_assert(s->vtable->handshake_state(s) == 1);
 	c->vtable->destroy(c);
 	s->vtable->destroy(s);
 	cs->destroy(cs);
@@ -331,27 +331,27 @@ test_options(void)
 	o.credentials = server_creds();
 	o.policy = "NORMAL:-VERS-ALL:+VERS-TLS1.3";
 	sys = protobuf_c_grpc2_secure_transport_system_new_gnutls(&o);
-	assert(sys != NULL);
+	test_assert(sys != NULL);
 	{
 		ProtobufCGrpc2GnutlsOptions co = PROTOBUF_C_GRPC2_GNUTLS_OPTIONS_INIT;
 		gnutls_certificate_credentials_t ccred;
 		gnutls_datum_t cert = { (unsigned char *) test_server_cert_pem,
 					(unsigned) strlen(test_server_cert_pem) };
 
-		assert(gnutls_certificate_allocate_credentials(&ccred) == 0);
-		assert(gnutls_certificate_set_x509_trust_mem(
+		test_assert(gnutls_certificate_allocate_credentials(&ccred) == 0);
+		test_assert(gnutls_certificate_set_x509_trust_mem(
 			ccred, &cert, GNUTLS_X509_FMT_PEM) == 1);
 		co.credentials = ccred;
 		co.policy = "NORMAL:-VERS-ALL:+VERS-TLS1.2";
 		cs = protobuf_c_grpc2_secure_transport_system_new_gnutls(&co);
-		assert(cs != NULL);
+		test_assert(cs != NULL);
 	}
 	sys->ref(sys);
 	cs->ref(cs);
 	c = cs->new_client(cs, "localhost");
 	s = sys->new_server(sys);
 	pump(c, s);
-	assert(c->vtable->handshake_state(c) == -1);	/* no common version */
+	test_assert(c->vtable->handshake_state(c) == -1);	/* no common version */
 	c->vtable->destroy(c);
 	s->vtable->destroy(s);
 	cs->destroy(cs);

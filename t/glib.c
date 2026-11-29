@@ -3,7 +3,7 @@
  * never reported from inside the call; cancelling reports nothing), sharing a
  * context with other users of it, and reference counting.
  */
-#include <assert.h>
+#include "t/test-assert.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -91,25 +91,25 @@ test_timers(void)
 	io->timer_start(io, timers[2], 40);	/* freed before it is due */
 	io->timer_start(io, timers[3], 0);
 	run_until_idle();
-	assert(n_fired == 2 && fired[0] == 11 && fired[1] == 10);
-	assert(rearmed == 3);
+	test_assert(n_fired == 2 && fired[0] == 11 && fired[1] == 10);
+	test_assert(rearmed == 3);
 
 	/* stop cancels; restart works */
 	n_fired = 0;
 	io->timer_start(io, timers[0], 10000);
 	io->timer_stop(io, timers[0]);
 	run_until_idle();			/* returns at once: idle */
-	assert(n_fired == 0);
+	test_assert(n_fired == 0);
 	io->timer_start(io, timers[0], 1);
 	run_until_idle();
-	assert(n_fired == 1);
+	test_assert(n_fired == 1);
 
 	/* restarting a pending timer replaces its deadline */
 	n_fired = 0;
 	io->timer_start(io, timers[0], 10000);
 	io->timer_start(io, timers[0], 1);
 	run_until_idle();
-	assert(n_fired == 1);
+	test_assert(n_fired == 1);
 
 	io->timer_free(io, timers[0]);
 	io->timer_free(io, timers[1]);
@@ -142,17 +142,17 @@ test_hooks(void)
 	void *t = io->timer_new(io, on_timer, (void *) 1L);
 	int before;
 
-	assert(h != NULL && t != NULL);
+	test_assert(h != NULL && t != NULL);
 	n_fired = 0;
 	io->timer_start(io, t, 30);
 	before = hook_calls;
 	/* nothing is due: one iteration runs the hook before it waits */
 	glib_iterate(ctx);
-	assert(hook_calls > before);
+	test_assert(hook_calls > before);
 	run_until_idle();
-	assert(n_fired == 1);
+	test_assert(n_fired == 1);
 	/* hooks alone do not keep the loop alive */
-	assert(!alive());
+	test_assert(!alive());
 	io->remove_iteration_hook(io, h);
 
 	/* a hook may remove itself */
@@ -162,13 +162,13 @@ test_hooks(void)
 	run_until_idle();
 	io->timer_start(io, t, 1);
 	run_until_idle();
-	assert(self_hook_calls == 1);
+	test_assert(self_hook_calls == 1);
 
 	/* a removed hook is not called */
 	before = hook_calls;
 	io->timer_start(io, t, 1);
 	run_until_idle();
-	assert(hook_calls == before);
+	test_assert(hook_calls == before);
 	io->timer_free(io, t);
 	puts("glib: hooks ok");
 }
@@ -183,8 +183,8 @@ on_pipe(gint fd, GIOCondition cond, gpointer data)
 {
 	char c;
 	(void) data;
-	assert(fd == pipe_fds[0] && (cond & G_IO_IN));
-	assert(read(fd, &c, 1) == 1);
+	test_assert(fd == pipe_fds[0] && (cond & G_IO_IN));
+	test_assert(read(fd, &c, 1) == 1);
 	pipe_events++;
 	return G_SOURCE_REMOVE;
 }
@@ -203,7 +203,7 @@ test_shared(void)
 	void *t = io->timer_new(io, on_timer, (void *) 7L);
 	GSource *ps, *ts;
 
-	assert(pipe(pipe_fds) == 0);
+	test_assert(pipe(pipe_fds) == 0);
 	n_fired = 0;
 	ps = g_unix_fd_source_new(pipe_fds[0], G_IO_IN);
 	g_source_set_callback(ps, (GSourceFunc) on_pipe, NULL, NULL);
@@ -214,10 +214,10 @@ test_shared(void)
 	g_source_attach(ts, ctx);
 	g_source_unref(ts);
 	io->timer_start(io, t, 40);
-	assert(write(pipe_fds[1], "x", 1) == 1);
+	test_assert(write(pipe_fds[1], "x", 1) == 1);
 	while (n_fired == 0)
 		glib_iterate(ctx);
-	assert(pipe_events == 1 && direct_timer_fired == 1 && n_fired == 1);
+	test_assert(pipe_events == 1 && direct_timer_fired == 1 && n_fired == 1);
 	close(pipe_fds[0]);
 	close(pipe_fds[1]);
 	run_until_idle();
@@ -244,7 +244,7 @@ test_main_loop(void)
 	main_loop = g_main_loop_new(ctx, FALSE);
 	io->timer_start(io, t, 20);
 	g_main_loop_run(main_loop);
-	assert(hook_calls > before);
+	test_assert(hook_calls > before);
 	g_main_loop_unref(main_loop);
 	io->remove_iteration_hook(io, h);
 	io->timer_free(io, t);
@@ -268,7 +268,7 @@ static void
 on_connected(void *data, void *stream, int error)
 {
 	(void) data;
-	assert(!in_call);	/* never from inside the connect() call */
+	test_assert(!in_call);	/* never from inside the connect() call */
 	connect_calls++;
 	connect_error = error;
 	connect_stream = stream;
@@ -282,57 +282,57 @@ test_connect(void)
 	/* nothing listens on port 1: failure, reported from the loop */
 	connect_calls = 0;
 	in_call = 1;
-	assert(io->connect(io, "127.0.0.1", 1, on_connected, NULL, &handle) == 0);
+	test_assert(io->connect(io, "127.0.0.1", 1, on_connected, NULL, &handle) == 0);
 	in_call = 0;
-	assert(connect_calls == 0);
+	test_assert(connect_calls == 0);
 	run_until_idle();
-	assert(connect_calls == 1 && connect_error != 0 && connect_stream == NULL);
+	test_assert(connect_calls == 1 && connect_error != 0 && connect_stream == NULL);
 
 	/* a name that does not resolve fails the same way */
 	connect_calls = 0;
 	in_call = 1;
-	assert(io->connect(io, "no-such-host.invalid", 80, on_connected, NULL,
+	test_assert(io->connect(io, "no-such-host.invalid", 80, on_connected, NULL,
 			   &handle) == 0);
 	in_call = 0;
 	run_until_idle();
-	assert(connect_calls == 1 && connect_error != 0);
+	test_assert(connect_calls == 1 && connect_error != 0);
 
 	/* cancelling reports nothing, whether or not the attempt had failed */
 	connect_calls = 0;
-	assert(io->connect(io, "127.0.0.1", 1, on_connected, NULL, &handle) == 0);
+	test_assert(io->connect(io, "127.0.0.1", 1, on_connected, NULL, &handle) == 0);
 	io->cancel_connect(io, handle);
 	run_until_idle();
-	assert(connect_calls == 0);
-	assert(io->connect(io, "no-such-host.invalid", 80, on_connected, NULL,
+	test_assert(connect_calls == 0);
+	test_assert(io->connect(io, "no-such-host.invalid", 80, on_connected, NULL,
 			   &handle) == 0);
 	io->cancel_connect(io, handle);
 	run_until_idle();
-	assert(connect_calls == 0);
+	test_assert(connect_calls == 0);
 
 	/* cancelling while the lookup is under way (a name that resolves) */
-	assert(io->connect(io, "localhost", 1, on_connected, NULL, &handle) == 0);
+	test_assert(io->connect(io, "localhost", 1, on_connected, NULL, &handle) == 0);
 	io->cancel_connect(io, handle);
 	run_until_idle();
-	assert(connect_calls == 0);
+	test_assert(connect_calls == 0);
 
 	/* a name that resolves, and a listener to connect to */
 	{
 		void *listener, *stream;
 		unsigned port = test_free_port();
 
-		assert(io->listen(io, "127.0.0.1", port, on_accepted, NULL,
+		test_assert(io->listen(io, "127.0.0.1", port, on_accepted, NULL,
 				  &listener) == 0);
 		connect_calls = 0;
 		connect_stream = NULL;
 		in_call = 1;
-		assert(io->connect(io, "localhost", port, on_connected, NULL,
+		test_assert(io->connect(io, "localhost", port, on_connected, NULL,
 				   &handle) == 0);
 		in_call = 0;
 		while (connect_calls == 0 || accepted_stream == NULL)
 			glib_iterate(ctx);
-		assert(connect_calls == 1 && connect_error == 0);
+		test_assert(connect_calls == 1 && connect_error == 0);
 		stream = connect_stream;
-		assert(stream != NULL);
+		test_assert(stream != NULL);
 		io->stream_close(io, stream);		/* never started: no callback */
 		io->stream_close(io, accepted_stream);
 		io->unlisten(io, listener);
@@ -346,7 +346,7 @@ main(void)
 {
 	ctx = g_main_context_new();
 	io = new_io(ctx);
-	assert(io != NULL);
+	test_assert(io != NULL);
 	io->ref(io);	/* claims the floating creation reference */
 
 	test_timers();
@@ -370,14 +370,14 @@ main(void)
 
 	/* NULL: the default context */
 	io = protobuf_c_grpc2_io_system_new_glib(NULL);	/* no options: the default context */
-	assert(io != NULL);
+	test_assert(io != NULL);
 	io->destroy(io);
 
 	/* an options struct without a usable struct_size is refused */
 	{
 		ProtobufCGrpc2GlibOptions bad = { 0 };
 
-		assert(protobuf_c_grpc2_io_system_new_glib(&bad) == NULL);
+		test_assert(protobuf_c_grpc2_io_system_new_glib(&bad) == NULL);
 	}
 
 	g_main_context_unref(ctx);

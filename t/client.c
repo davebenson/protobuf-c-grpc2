@@ -3,7 +3,7 @@
  * lazy reconnect, calls queued while connecting, and reconnecting after the
  * server goes away and comes back.
  */
-#include <assert.h>
+#include "t/test-assert.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -75,10 +75,10 @@ start_server(void)
 	so.services = services;
 	so.n_services = 1;
 	so.io = test_loop_new_io(loop);
-	assert(so.io != NULL);
+	test_assert(so.io != NULL);
 	server = protobuf_c_grpc2_server_new(&so);
-	assert(server != NULL);
-	assert(protobuf_c_grpc2_server_listen(server, "127.0.0.1", port) == 0);
+	test_assert(server != NULL);
+	test_assert(protobuf_c_grpc2_server_listen(server, "127.0.0.1", port) == 0);
 }
 
 static void
@@ -122,7 +122,7 @@ step_cb(void *unused)
 	switch (phase) {
 	case 0:
 		/* A: nobody is listening, so connecting fails */
-		assert(n_done == 1 && last_status[0] == PROTOBUF_C_GRPC2_UNAVAILABLE);
+		test_assert(n_done == 1 && last_status[0] == PROTOBUF_C_GRPC2_UNAVAILABLE);
 		{
 			/* B: the client is now backing off: this fails at once */
 			Example__HelloRequest req = EXAMPLE__HELLO_REQUEST__INIT;
@@ -131,7 +131,7 @@ step_cb(void *unused)
 			sync_status = -1;
 			example__greeter__say_hello(svc, &req, on_reply, NULL);
 			probing = 0;
-			assert(sync_status == PROTOBUF_C_GRPC2_UNAVAILABLE);
+			test_assert(sync_status == PROTOBUF_C_GRPC2_UNAVAILABLE);
 		}
 		puts("client: connect failure and backoff ok");
 		start_server();
@@ -145,10 +145,10 @@ step_cb(void *unused)
 		phase = 2;
 		break;
 	case 2:
-		assert(n_done == 3);
-		assert(last_status[1] == PROTOBUF_C_GRPC2_OK);
-		assert(last_status[2] == PROTOBUF_C_GRPC2_OK);
-		assert(strcmp(last_reply, "Hello, c2!") == 0 ||
+		test_assert(n_done == 3);
+		test_assert(last_status[1] == PROTOBUF_C_GRPC2_OK);
+		test_assert(last_status[2] == PROTOBUF_C_GRPC2_OK);
+		test_assert(strcmp(last_reply, "Hello, c2!") == 0 ||
 		       strcmp(last_reply, "Hello, c!") == 0);
 		puts("client: lazy connect and queued calls ok");
 		/* the server goes away; the client should notice */
@@ -169,8 +169,8 @@ step_cb(void *unused)
 		phase = 5;
 		break;
 	case 5:
-		assert(n_done == 4 && last_status[3] == PROTOBUF_C_GRPC2_OK);
-		assert(strcmp(last_reply, "Hello, d!") == 0);
+		test_assert(n_done == 4 && last_status[3] == PROTOBUF_C_GRPC2_OK);
+		test_assert(strcmp(last_reply, "Hello, d!") == 0);
 		puts("client: reconnect after server restart ok");
 		protobuf_c_grpc2_client_free(client);
 		client = NULL;
@@ -215,15 +215,15 @@ test_free_while_connecting(void)
 	co.io = test_loop_new_io(l);
 	co.on_call_done = free_test_call_done;
 	c = protobuf_c_grpc2_client_new(&co);
-	assert(c != NULL);
+	test_assert(c != NULL);
 	s = protobuf_c_grpc2_client_get_service(c, &example__greeter__descriptor);
 	req.name = "x";
 	example__greeter__say_hello(s, &req, on_reply, NULL);	/* starts connecting */
 	protobuf_c_grpc2_client_free(c);	/* ... which is cancelled */
 	test_loop_run(l);
-	assert(free_test_done == 1 && free_test_status == PROTOBUF_C_GRPC2_UNAVAILABLE);
+	test_assert(free_test_done == 1 && free_test_status == PROTOBUF_C_GRPC2_UNAVAILABLE);
 	rv = test_loop_close(l);
-	assert(rv == 0);
+	test_assert(rv == 0);
 	puts("client: free while connecting ok");
 }
 
@@ -245,22 +245,22 @@ main(void)
 	co.max_backoff_ms = 200;
 	co.on_call_done = on_call_done;
 	client = protobuf_c_grpc2_client_new(&co);
-	assert(client != NULL);
+	test_assert(client != NULL);
 	svc = protobuf_c_grpc2_client_get_service(client,
 						  &example__greeter__descriptor);
-	assert(svc != NULL);
+	test_assert(svc != NULL);
 
 	timer_io = test_loop_new_io(loop);
 	timer_io->ref(timer_io);	/* claims the creation ref */
-	assert(timer_io != NULL);
+	test_assert(timer_io != NULL);
 	step_timer = timer_io->timer_new(timer_io, step_cb, NULL);
-	assert(step_timer != NULL);
+	test_assert(step_timer != NULL);
 	say("a");			/* starts connecting, which will fail */
 	test_loop_run(loop);
 
-	assert(phase == 6 && client == NULL && server == NULL);
+	test_assert(phase == 6 && client == NULL && server == NULL);
 	rv = test_loop_close(loop);
-	assert(rv == 0);
+	test_assert(rv == 0);
 	printf("client[%s]: ok\n", test_backend_name());
 	return 0;
 }
