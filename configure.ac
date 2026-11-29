@@ -65,6 +65,20 @@ AC_SUBST([PASSWORD_CPPFLAGS])
 AC_SUBST([PASSWORD_LIBS])
 AM_CONDITIONAL([WITH_PASSWORD], [test "$have_crypt" = yes -o "$have_sodium" = yes])
 
+# The OAuth credentials need nothing; their curl transport needs libcurl.
+AC_ARG_WITH([oauth], AS_HELP_STRING([--without-oauth], [do not build the OAuth credentials]))
+have_curl=no
+OAUTH_CPPFLAGS=
+OAUTH_LIBS=
+AS_IF([test "x$with_oauth" != xno],
+      [PKG_CHECK_MODULES([LIBCURL], [libcurl], [have_curl=yes], [have_curl=no])
+       AS_IF([test "$have_curl" = yes],
+             [OAUTH_CPPFLAGS="-DHAVE_CURL=1 $LIBCURL_CFLAGS"
+              OAUTH_LIBS="$LIBCURL_LIBS"])])
+AC_SUBST([OAUTH_CPPFLAGS])
+AC_SUBST([OAUTH_LIBS])
+AM_CONDITIONAL([WITH_OAUTH], [test "x$with_oauth" != xno])
+
 # The ProtobufCDispatch adapter needs protobuf-c-rpc with prepare functions.
 AC_ARG_WITH([dispatch], AS_HELP_STRING([--without-dispatch], [do not build the ProtobufCDispatch adapter]))
 have_dispatch=no
@@ -117,6 +131,8 @@ AM_CONDITIONAL([BUILD_POLL_ENDPOINTS_TEST],
                [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a "x$with_poll" != xno -a "$have_openssl" = yes])
 AM_CONDITIONAL([BUILD_PASSWORD_TESTS],
                [test \( "$have_crypt" = yes -o "$have_sodium" = yes \) -a "x$with_poll" != xno])
+AM_CONDITIONAL([BUILD_OAUTH_CURL_TEST],
+               [test "x$with_oauth" != xno -a "$have_curl" = yes -a "x$with_poll" != xno])
 AM_CONDITIONAL([BUILD_URING_TESTS],
                [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a "$have_uring" = yes])
 AM_CONDITIONAL([BUILD_URING_ENDPOINTS_TEST],
@@ -144,5 +160,5 @@ AM_CONDITIONAL([BUILD_EXAMPLES],
                [test "x$enable_examples" != xno -a "$have_uv" = yes -a -n "$PROTOC" -a -n "$PROTOC_GEN_C"])
 AM_CONDITIONAL([EXAMPLES_OPENSSL], [test "$have_openssl" = yes])
 
-AC_CONFIG_FILES([Makefile libprotobuf-c-grpc2.pc libprotobuf-c-grpc2-uv.pc libprotobuf-c-grpc2-poll.pc libprotobuf-c-grpc2-uring.pc libprotobuf-c-grpc2-password.pc libprotobuf-c-grpc2-dispatch.pc libprotobuf-c-grpc2-glib.pc libprotobuf-c-grpc2-openssl.pc libprotobuf-c-grpc2-gnutls.pc])
+AC_CONFIG_FILES([Makefile libprotobuf-c-grpc2.pc libprotobuf-c-grpc2-uv.pc libprotobuf-c-grpc2-poll.pc libprotobuf-c-grpc2-uring.pc libprotobuf-c-grpc2-password.pc libprotobuf-c-grpc2-oauth.pc libprotobuf-c-grpc2-dispatch.pc libprotobuf-c-grpc2-glib.pc libprotobuf-c-grpc2-openssl.pc libprotobuf-c-grpc2-gnutls.pc])
 AC_OUTPUT

@@ -20,7 +20,7 @@ supported.
 The libraries build against *installed* copies of these, so this package can
 be released and packaged separately from protobuf-c itself.
 
-It builds up to nine libraries, each with its own pkg-config file and headers, so
+It builds up to ten libraries, each with its own pkg-config file and headers, so
 distributions can split it into separate packages:
 
 | library                     | needs            | provides |
@@ -29,15 +29,16 @@ distributions can split it into separate packages:
 | `protobuf-c-grpc2-uv`       | libuv            | a libuv I/O system |
 | `protobuf-c-grpc2-poll`     | POSIX            | a small poll(2) event loop and I/O system, for programs without an event loop of their own |
 | `protobuf-c-grpc2-password` | crypt_r(3) and/or libsodium | password checkers for basic authentication (bcrypt via crypt, argon2/scrypt via libsodium) |
+| `protobuf-c-grpc2-oauth`    | libcurl (for its transport) | OAuth 2.0 client credentials: the client-credentials and refresh-token grants, with token caching and renewal |
 | `protobuf-c-grpc2-uring`    | Linux 5.6+, liburing | an io_uring event loop and I/O system, for programs without an event loop of their own |
 | `protobuf-c-grpc2-dispatch` | protobuf-c-rpc (with prepare functions) | an I/O system on protobuf-c-rpc's `ProtobufCRPCDispatch`, to share a main-loop with protobuf-c-rpc services |
 | `protobuf-c-grpc2-glib`     | GLib >= 2.36, GIO | an I/O system on a `GMainContext`, to run gRPC from a GLib or GTK main-loop |
 | `protobuf-c-grpc2-openssl`  | OpenSSL          | an OpenSSL secure transport |
 | `protobuf-c-grpc2-gnutls`   | GnuTLS           | a GnuTLS secure transport |
 
-`--without-uv` / `--without-poll` / `--without-uring` / `--without-password` / `--without-dispatch` / `--without-glib` /
+`--without-uv` / `--without-poll` / `--without-uring` / `--without-password` / `--without-oauth` / `--without-dispatch` / `--without-glib` /
 `--without-openssl` / `--without-gnutls` (or `-DWITH_UV=OFF` / `-DWITH_POLL=OFF` /
-`-DWITH_URING=OFF` / `-DWITH_PASSWORD=OFF` / `-DWITH_DISPATCH=OFF` / `-DWITH_GLIB=OFF` / `-DWITH_OPENSSL=OFF` / `-DWITH_GNUTLS=OFF`) skip an adapter; they are otherwise built when found.
+`-DWITH_URING=OFF` / `-DWITH_PASSWORD=OFF` / `-DWITH_OAUTH=OFF` / `-DWITH_DISPATCH=OFF` / `-DWITH_GLIB=OFF` / `-DWITH_OPENSSL=OFF` / `-DWITH_GNUTLS=OFF`) skip an adapter; they are otherwise built when found.
 
 ## Building
 
@@ -516,6 +517,47 @@ A hash a checker does not recognise never matches. Each constructor returns
 NULL if its library was not available when this one was built. The password
 arrives in the clear: use
 basic authentication only on TLS connections.
+
+### OAuth 2.0 (clients)
+
+`protobuf_c_grpc2_call_credentials_new_oauth()` (`protobuf-c-grpc2-oauth.h`,
+library `protobuf-c-grpc2-oauth`) makes call credentials that get an access
+token from an authorization server's token endpoint (RFC 6749), cache it, renew
+it shortly before it expires and send `authorization: Bearer <token>` with every
+call. There is no server side: what a server accepts (introspection, JWT
+signature checks, a session store) depends on the backend, so a server keeps
+using `protobuf_c_grpc2_server_auth_new_bearer()` with a verifier that knows it.
+
+The grants differ in what they send and what a failure means, so each is
+handled on its own terms: `CLIENT_CREDENTIALS` (service to service: there is
+no refresh token, the grant is just asked again) and `REFRESH_TOKEN` (the
+program holds a refresh token from a login done elsewhere; a rotated one is
+kept and handed to `on_refresh_token` so you can store it, and a refresh token
+the server calls `invalid_grant` is dead for good, so it is not sent again).
+The client proves itself with HTTP Basic (default), in the body, or as a public
+client (`client_auth`); `scope` and `extra_params` (`audience`, `resource`...)
+are sent as given.
+
+    ProtobufCGrpc2CurlTransportOptions to =
+        PROTOBUF_C_GRPC2_CURL_TRANSPORT_OPTIONS_INIT;
+    to.io = io;                            /* needs `post`, like the checkers */
+    ProtobufCGrpc2OAuthOptions oa = PROTOBUF_C_GRPC2_OAUTH_OPTIONS_INIT;
+    oa.grant = PROTOBUF_C_GRPC2_OAUTH_CLIENT_CREDENTIALS;
+    oa.transport = protobuf_c_grpc2_token_transport_new_curl(&to);
+    oa.token_url = "https://auth.example/oauth/token";
+    oa.client_id = "svc";  oa.client_secret = secret;  oa.scope = "read write";
+    co.credentials = protobuf_c_grpc2_call_credentials_new_oauth(&oa);
+
+How the HTTP POST is made is a plugin too (`ProtobufCGrpc2TokenTransport`);
+the curl one runs each request on a worker thread and answers on the loop. Calls
+that need a token while one is being fetched share that one request, a renewal
+that fails while the old token is still good keeps using it, and after a failed
+fetch the next attempt waits `retry_backoff_ms`. Network trouble, 429 and 5xx
+are `UNAVAILABLE`; a refusal (`invalid_client`, `invalid_grant`...) is
+`UNAUTHENTICATED`, `invalid_scope` `PERMISSION_DENIED`. The token endpoint must
+be `https://`, and redirects are not followed. The password grant, the
+interactive (device and authorization code) grants and JWT client
+authentication are not implemented.
 
 ## Building a client
 

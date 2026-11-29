@@ -15,12 +15,12 @@ grpc2includedir = $(includedir)/protobuf-c-grpc2
 
 EXTRA_DIST = CMakeLists.txt \
 	libprotobuf-c-grpc2.pc.in libprotobuf-c-grpc2-uv.pc.in \
-	libprotobuf-c-grpc2-openssl.pc.in libprotobuf-c-grpc2-poll.pc.in libprotobuf-c-grpc2-uring.pc.in libprotobuf-c-grpc2-password.pc.in \
+	libprotobuf-c-grpc2-openssl.pc.in libprotobuf-c-grpc2-poll.pc.in libprotobuf-c-grpc2-uring.pc.in libprotobuf-c-grpc2-password.pc.in libprotobuf-c-grpc2-oauth.pc.in \
 	libprotobuf-c-grpc2-dispatch.pc.in libprotobuf-c-grpc2-gnutls.pc.in \
 	libprotobuf-c-grpc2-glib.pc.in \
 	protobuf-c-grpc2/protobuf-c-grpc2-internal.h \
 	t/loopback.proto t/loopback.c t/endpoints.c t/client.c t/protocol.c \
-	t/bulk.c t/poll.c t/dispatch.c t/loop-backend.h t/loop-backend-uv.c t/loop-backend-poll.c t/uring.c t/loop-backend-uring.c t/password.c \
+	t/bulk.c t/poll.c t/dispatch.c t/loop-backend.h t/loop-backend-uv.c t/loop-backend-poll.c t/uring.c t/loop-backend-uring.c t/password.c t/oauth.c t/oauth-curl.c \
 	t/loop-backend-dispatch.c t/loop-backend-dispatch-embed.c \
 	t/threads.c t/threads-server.c t/auth.c t/stats.c t/basic-auth.c t/mtls.c t/glib.c t/glib-iterate.h t/loop-backend-glib.c \
 	t/free-port.h t/tls-backend.h t/tls-backend-openssl.c t/tls-backend-gnutls.c t/tls-test-certs.h t/tls-interop.c \
@@ -77,6 +77,16 @@ libprotobuf_c_grpc2_dispatch_la_LDFLAGS = -version-info 0:0:0 -no-undefined
 grpc2include_HEADERS += protobuf-c-grpc2/protobuf-c-grpc2-dispatch.h
 pkgconfig_DATA += libprotobuf-c-grpc2-dispatch.pc
 endif
+if WITH_OAUTH
+lib_LTLIBRARIES += libprotobuf-c-grpc2-oauth.la
+libprotobuf_c_grpc2_oauth_la_SOURCES = oauth/protobuf-c-grpc2-oauth.c
+libprotobuf_c_grpc2_oauth_la_CPPFLAGS = $(AM_CPPFLAGS) $(OAUTH_CPPFLAGS)
+libprotobuf_c_grpc2_oauth_la_LIBADD = libprotobuf-c-grpc2.la $(OAUTH_LIBS) -lpthread
+libprotobuf_c_grpc2_oauth_la_LDFLAGS = -version-info 0:0:0 -no-undefined
+grpc2include_HEADERS += protobuf-c-grpc2/protobuf-c-grpc2-oauth.h
+pkgconfig_DATA += libprotobuf-c-grpc2-oauth.pc
+endif
+
 if WITH_PASSWORD
 lib_LTLIBRARIES += libprotobuf-c-grpc2-password.la
 libprotobuf_c_grpc2_password_la_SOURCES = password/protobuf-c-grpc2-password.c
@@ -597,6 +607,20 @@ TESTS += t/test-password
 t_test_password_SOURCES = t/password.c
 t_test_password_CPPFLAGS = $(AM_CPPFLAGS) $(PASSWORD_CPPFLAGS)
 t_test_password_LDADD = libprotobuf-c-grpc2-password.la libprotobuf-c-grpc2-poll.la libprotobuf-c-grpc2.la $(PASSWORD_LIBS)
+endif
+
+# ---- OAuth credentials ----
+if WITH_OAUTH
+check_PROGRAMS += t/test-oauth
+TESTS += t/test-oauth
+t_test_oauth_SOURCES = t/oauth.c
+t_test_oauth_LDADD = libprotobuf-c-grpc2-oauth.la libprotobuf-c-grpc2.la
+endif
+if BUILD_OAUTH_CURL_TEST
+check_PROGRAMS += t/test-oauth-curl
+TESTS += t/test-oauth-curl
+t_test_oauth_curl_SOURCES = t/oauth-curl.c
+t_test_oauth_curl_LDADD = libprotobuf-c-grpc2-oauth.la libprotobuf-c-grpc2-poll.la libprotobuf-c-grpc2.la
 endif
 
 # ---- io_uring ----

@@ -1,0 +1,1227 @@
+/*
+ * OAuth 2.0 call credentials: the token cache and the grants (this file), and
+ * a libcurl transport that runs on worker threads (second half).
+ */
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
+#include <stdbool.h>
+#include <stdint.h>
+#include <errno.h>
+#include <pthread.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <time.h>
+
+#include "protobuf-c-grpc2-oauth.h"
+
+#ifdef HAVE_CURL
+#include <curl/curl.h>
+#endif
+
+/* ------------------------------------------------------------------ */
+/* small helpers */
+
+/* Not optimised away, unlike memset() before free(). */
+static void
+wipe(void *p, size_t n)
+{
+	volatile unsigned char *v = p;
+
+	while (n-- > 0)
+		*v++ = 0;
+}
+
+static void
+free_secret(char *s)
+{
+	if (s != NULL) {
+		wipe(s, strlen(s));
+		free(s);
+	}
+}
+
+static int64_t
+now_ms(void)
+{
+	struct timespec ts;
+
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (int64_t) ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+/* A growing string. */
+typedef struct {
+	char *s;
+	size_t len, cap;
+	bool failed;
+} Buf;
+
+static void
+buf_add(Buf *b, const char *p, size_t n)
+{
+	if (b->failed)
+		return;
+	if (b->len + n + 1 > b->cap) {
+		size_t cap = b->cap ? b->cap : 128;
+		char *s;
+
+		while (cap < b->len + n + 1)
+			cap *= 2;
+		s = realloc(b->s, cap);
+		if (s == NULL) {
+			b->failed = true;
+			return;
+		}
+		b->s = s;
+		b->cap = cap;
+	}
+	memcpy(b->s + b->len, p, n);
+	b->len += n;
+	b->s[b->len] = '\0';
+}
+
+static void
+buf_str(Buf *b, const char *s)
+{
+	buf_add(b, s, strlen(s));
+}
+
+/* Percent-encoding of everything but the unreserved characters, which is what
+ * application/x-www-form-urlencoded needs (a space is %20, which every server
+ * decodes as well as '+'). */
+static void
+buf_urlencoded(Buf *b, const char *s)
+{
+	static const char hex[] = "0123456789ABCDEF";
+
+	for (; *s != '\0'; s++) {
+		unsigned char c = (unsigned char) *s;
+
+		if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+		    (c >= '0' && c <= '9') || c == '-' || c == '.' ||
+		    c == '_' || c == '~') {
+			buf_add(b, (const char *) &c, 1);
+		} else {
+			char e[3] = { '%', hex[c >> 4], hex[c & 15] };
+
+			buf_add(b, e, 3);
+		}
+	}
+}
+
+static void
+buf_param(Buf *b, const char *name, const char *value)
+{
+	if (b->len > 0)
+		buf_add(b, "&", 1);
+	buf_urlencoded(b, name);
+	buf_add(b, "=", 1);
+	buf_urlencoded(b, value);
+}
+
+static const char b64_alphabet[] =
+	"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+static void
+buf_base64(Buf *b, const unsigned char *in, size_t n)
+{
+	while (n > 0) {
+		char o[4];
+		unsigned v = (unsigned) in[0] << 16;
+
+		if (n > 1)
+			v |= (unsigned) in[1] << 8;
+		if (n > 2)
+			v |= in[2];
+		o[0] = b64_alphabet[v >> 18];
+		o[1] = b64_alphabet[(v >> 12) & 63];
+		o[2] = n > 1 ? b64_alphabet[(v >> 6) & 63] : '=';
+		o[3] = n > 2 ? b64_alphabet[v & 63] : '=';
+		buf_add(b, o, 4);
+		in += n < 3 ? n : 3;
+		n -= n < 3 ? n : 3;
+	}
+}
+
+/* ------------------------------------------------------------------ */
+/* A token endpoint's answer: a JSON object, of which the few top-level members
+ * that matter are kept (strings, or numbers and literals as text). */
+
+typedef struct {
+	char *access_token, *token_type, *expires_in, *refresh_token;
+	char *error, *error_description;
+} TokenFields;
+
+static void
+fields_clear(TokenFields *f)
+{
+	free_secret(f->access_token);
+	free(f->token_type);
+	free(f->expires_in);
+	free_secret(f->refresh_token);
+	free(f->error);
+	free(f->error_description);
+	memset(f, 0, sizeof *f);
+}
+
+typedef struct {
+	const char *p, *end;
+} Cursor;
+
+static void
+skip_ws(Cursor *c)
+{
+	while (c->p < c->end &&
+	       (*c->p == ' ' || *c->p == '\t' || *c->p == '\n' || *c->p == '\r'))
+		c->p++;
+}
+
+static int
+hex4(const char *p)
+{
+	int v = 0, i;
+
+	for (i = 0; i < 4; i++) {
+		char ch = p[i];
+
+		v <<= 4;
+		if (ch >= '0' && ch <= '9')
+			v |= ch - '0';
+		else if (ch >= 'a' && ch <= 'f')
+			v |= ch - 'a' + 10;
+		else if (ch >= 'A' && ch <= 'F')
+			v |= ch - 'A' + 10;
+		else
+			return -1;
+	}
+	return v;
+}
+
+static void
+buf_utf8(Buf *b, unsigned cp)
+{
+	char o[4];
+	size_t n;
+
+	if (cp < 0x80) {
+		o[0] = (char) cp; n = 1;
+	} else if (cp < 0x800) {
+		o[0] = (char) (0xC0 | (cp >> 6));
+		o[1] = (char) (0x80 | (cp & 63)); n = 2;
+	} else if (cp < 0x10000) {
+		o[0] = (char) (0xE0 | (cp >> 12));
+		o[1] = (char) (0x80 | ((cp >> 6) & 63));
+		o[2] = (char) (0x80 | (cp & 63)); n = 3;
+	} else {
+		o[0] = (char) (0xF0 | (cp >> 18));
+		o[1] = (char) (0x80 | ((cp >> 12) & 63));
+		o[2] = (char) (0x80 | ((cp >> 6) & 63));
+		o[3] = (char) (0x80 | (cp & 63)); n = 4;
+	}
+	buf_add(b, o, n);
+}
+
+/* At the opening quote. On success returns a malloc'ed string. */
+static char *
+parse_string(Cursor *c)
+{
+	Buf b = { 0 };
+
+	if (c->p >= c->end || *c->p != '"')
+		return NULL;
+	c->p++;
+	for (;;) {
+		char ch;
+
+		if (c->p >= c->end)
+			goto bad;
+		ch = *c->p++;
+		if (ch == '"')
+			break;
+		if ((unsigned char) ch < 0x20)
+			goto bad;
+		if (ch != '\\') {
+			buf_add(&b, &ch, 1);
+			continue;
+		}
+		if (c->p >= c->end)
+			goto bad;
+		ch = *c->p++;
+		switch (ch) {
+		case '"': case '\\': case '/': buf_add(&b, &ch, 1); break;
+		case 'b': buf_add(&b, "\b", 1); break;
+		case 'f': buf_add(&b, "\f", 1); break;
+		case 'n': buf_add(&b, "\n", 1); break;
+		case 'r': buf_add(&b, "\r", 1); break;
+		case 't': buf_add(&b, "\t", 1); break;
+		case 'u': {
+			int u, lo;
+
+			if (c->end - c->p < 4 || (u = hex4(c->p)) < 0)
+				goto bad;
+			c->p += 4;
+			if (u >= 0xD800 && u < 0xDC00) {	/* a pair */
+				if (c->end - c->p < 6 || c->p[0] != '\\' ||
+				    c->p[1] != 'u' || (lo = hex4(c->p + 2)) < 0 ||
+				    lo < 0xDC00 || lo > 0xDFFF)
+					goto bad;
+				c->p += 6;
+				u = 0x10000 + ((u - 0xD800) << 10) + (lo - 0xDC00);
+			} else if (u >= 0xDC00 && u <= 0xDFFF) {
+				goto bad;
+			}
+			buf_utf8(&b, (unsigned) u);
+			break;
+		}
+		default:
+			goto bad;
+		}
+	}
+	if (b.failed)
+		goto bad;
+	if (b.s == NULL)
+		b.s = strdup("");
+	return b.s;
+bad:
+	free_secret(b.s);
+	return NULL;
+}
+
+/* Skip one value of any kind, nested ones included (depth is bounded). */
+static bool
+skip_value(Cursor *c, int depth)
+{
+	skip_ws(c);
+	if (c->p >= c->end || depth > 32)
+		return false;
+	if (*c->p == '"') {
+		char *s = parse_string(c);
+
+		free_secret(s);
+		return s != NULL;
+	}
+	if (*c->p == '{' || *c->p == '[') {
+		char close = *c->p == '{' ? '}' : ']';
+
+		c->p++;
+		skip_ws(c);
+		if (c->p < c->end && *c->p == close) {
+			c->p++;
+			return true;
+		}
+		for (;;) {
+			if (close == '}') {
+				char *k;
+
+				skip_ws(c);
+				k = parse_string(c);
+				if (k == NULL)
+					return false;
+				free(k);
+				skip_ws(c);
+				if (c->p >= c->end || *c->p++ != ':')
+					return false;
+			}
+			if (!skip_value(c, depth + 1))
+				return false;
+			skip_ws(c);
+			if (c->p >= c->end)
+				return false;
+			if (*c->p == ',') {
+				c->p++;
+				continue;
+			}
+			if (*c->p == close) {
+				c->p++;
+				return true;
+			}
+			return false;
+		}
+	}
+	/* number, true, false, null */
+	while (c->p < c->end && *c->p != ',' && *c->p != '}' && *c->p != ']' &&
+	       *c->p != ' ' && *c->p != '\t' && *c->p != '\n' && *c->p != '\r')
+		c->p++;
+	return true;
+}
+
+/* A scalar as text: a string decoded, anything else (a number) verbatim. */
+static char *
+parse_scalar(Cursor *c)
+{
+	const char *start;
+
+	skip_ws(c);
+	if (c->p >= c->end)
+		return NULL;
+	if (*c->p == '"')
+		return parse_string(c);
+	if (*c->p == '{' || *c->p == '[') {
+		if (!skip_value(c, 0))
+			return NULL;
+		return strdup("");		/* present, but not a scalar */
+	}
+	start = c->p;
+	while (c->p < c->end && *c->p != ',' && *c->p != '}' && *c->p != ' ' &&
+	       *c->p != '\t' && *c->p != '\n' && *c->p != '\r')
+		c->p++;
+	if (c->p == start)
+		return NULL;
+	{
+		char *s = malloc((size_t) (c->p - start) + 1);
+
+		if (s != NULL) {
+			memcpy(s, start, (size_t) (c->p - start));
+			s[c->p - start] = '\0';
+		}
+		return s;
+	}
+}
+
+static bool
+parse_token_json(const char *body, size_t len, TokenFields *f)
+{
+	Cursor c = { body, body + len };
+
+	memset(f, 0, sizeof *f);
+	skip_ws(&c);
+	if (c.p >= c.end || *c.p++ != '{')
+		return false;
+	skip_ws(&c);
+	if (c.p < c.end && *c.p == '}')
+		return true;
+	for (;;) {
+		char *key, *value;
+		char **slot = NULL;
+
+		skip_ws(&c);
+		key = parse_string(&c);
+		if (key == NULL)
+			goto bad;
+		skip_ws(&c);
+		if (c.p >= c.end || *c.p++ != ':') {
+			free(key);
+			goto bad;
+		}
+		if (strcmp(key, "access_token") == 0) slot = &f->access_token;
+		else if (strcmp(key, "token_type") == 0) slot = &f->token_type;
+		else if (strcmp(key, "expires_in") == 0) slot = &f->expires_in;
+		else if (strcmp(key, "refresh_token") == 0) slot = &f->refresh_token;
+		else if (strcmp(key, "error") == 0) slot = &f->error;
+		else if (strcmp(key, "error_description") == 0)
+			slot = &f->error_description;
+		free(key);
+		if (slot != NULL) {
+			value = parse_scalar(&c);
+			if (value == NULL)
+				goto bad;
+			free_secret(*slot);	/* a repeated name: the last wins */
+			*slot = value;
+		} else if (!skip_value(&c, 0)) {
+			goto bad;
+		}
+		skip_ws(&c);
+		if (c.p >= c.end)
+			goto bad;
+		if (*c.p == ',') {
+			c.p++;
+			continue;
+		}
+		if (*c.p == '}')
+			return true;
+		goto bad;
+	}
+bad:
+	fields_clear(f);
+	return false;
+}
+
+/* ------------------------------------------------------------------ */
+/* the credentials */
+
+typedef struct Waiter Waiter;
+struct Waiter {
+	Waiter *next;
+	ProtobufCGrpc2CredentialsDone done;
+	void *done_data;
+};
+
+typedef struct {
+	ProtobufCGrpc2CallCredentials base;	/* must be first */
+	int refs;
+	bool floating;
+
+	ProtobufCGrpc2OAuthGrant grant;
+	ProtobufCGrpc2TokenTransport *transport;
+	char *token_url;
+	char *client_id, *client_secret;
+	ProtobufCGrpc2OAuthClientAuth client_auth;
+	char *scope;
+	ProtobufCGrpc2Header *extra;
+	size_t n_extra;
+	char *refresh_token;
+	void (*on_refresh_token)(void *, const char *);
+	void *user_data;
+	int64_t leeway_ms, default_lifetime_ms, backoff_ms;
+
+	/* the cache */
+	char *header_value;		/* "Bearer <token>", or NULL */
+	int64_t expires_at;		/* when it stops being valid, ms */
+	int64_t renew_at;		/* when to get another */
+	/* the last failure */
+	int64_t retry_at;		/* no fetching before this; 0: no failure */
+	int fail_status;
+	char *fail_message;
+	bool dead;			/* refused for good (a bad refresh token) */
+	/* the fetch */
+	bool fetching;
+	Waiter *waiters, **waiters_tail;
+} OAuth;
+
+static void
+oauth_ref(ProtobufCGrpc2CallCredentials *self)
+{
+	OAuth *o = (OAuth *) self;
+
+	if (o->floating)
+		o->floating = false;
+	else
+		o->refs++;
+}
+
+static void
+oauth_destroy(ProtobufCGrpc2CallCredentials *self)
+{
+	OAuth *o = (OAuth *) self;
+	size_t i;
+
+	if (--o->refs > 0)
+		return;
+	if (o->transport != NULL && o->transport->destroy != NULL)
+		o->transport->destroy(o->transport);
+	free(o->token_url);
+	free(o->client_id);
+	free_secret(o->client_secret);
+	free(o->scope);
+	for (i = 0; i < o->n_extra; i++) {
+		free((char *) o->extra[i].name);
+		free((char *) o->extra[i].value);
+	}
+	free(o->extra);
+	free_secret(o->refresh_token);
+	free_secret(o->header_value);
+	free(o->fail_message);
+	free(o);
+}
+
+static bool
+token_unexpired(const OAuth *o, int64_t now)
+{
+	return o->header_value != NULL && now < o->expires_at;
+}
+
+/* Answer one call from the state, which has a verdict: a usable token, else the
+ * last failure. */
+static void
+answer(OAuth *o, ProtobufCGrpc2CredentialsDone done, void *done_data,
+       int64_t now)
+{
+	if (token_unexpired(o, now)) {
+		ProtobufCGrpc2Header h = { "authorization", o->header_value };
+
+		done(done_data, PROTOBUF_C_GRPC2_OK, NULL, &h, 1);
+	} else {
+		done(done_data, o->fail_status != 0 ? o->fail_status :
+				PROTOBUF_C_GRPC2_UNAVAILABLE,
+		     o->fail_message != NULL ? o->fail_message :
+					       "oauth: no access token",
+		     NULL, 0);
+	}
+}
+
+static void
+set_failure(OAuth *o, int status, const char *what, const char *code,
+	    const char *description, int64_t now)
+{
+	char message[512];
+
+	if (code != NULL && description != NULL && description[0] != '\0')
+		snprintf(message, sizeof message, "oauth: %s: %s (%.150s)", what,
+			 code, description);
+	else if (code != NULL)
+		snprintf(message, sizeof message, "oauth: %s: %s", what, code);
+	else
+		snprintf(message, sizeof message, "oauth: %s", what);
+	free(o->fail_message);
+	o->fail_message = strdup(message);
+	o->fail_status = status;
+	o->retry_at = now + o->backoff_ms;
+}
+
+static void
+flush_waiters(OAuth *o)
+{
+	Waiter *w = o->waiters;
+
+	o->waiters = NULL;
+	o->waiters_tail = &o->waiters;
+	while (w != NULL) {
+		Waiter *next = w->next;
+		ProtobufCGrpc2CredentialsDone done = w->done;
+		void *data = w->done_data;
+
+		free(w);
+		answer(o, done, data, now_ms());
+		w = next;
+	}
+}
+
+/* An error answer from the server: 4xx with {"error": ...}. */
+static void
+handle_error_answer(OAuth *o, int http_status, const TokenFields *f, int64_t now)
+{
+	const char *code = f->error;
+	int status;
+
+	if (http_status == 429 || http_status >= 500 ||
+	    (code != NULL && strcmp(code, "temporarily_unavailable") == 0)) {
+		set_failure(o, PROTOBUF_C_GRPC2_UNAVAILABLE,
+			    "the token endpoint is unavailable", code,
+			    f->error_description, now);
+		if (code == NULL) {
+			char m[64];
+
+			snprintf(m, sizeof m, "HTTP status %d", http_status);
+			set_failure(o, PROTOBUF_C_GRPC2_UNAVAILABLE,
+				    "the token endpoint is unavailable", m, NULL,
+				    now);
+		}
+		return;
+	}
+	status = PROTOBUF_C_GRPC2_UNAUTHENTICATED;
+	if (code != NULL && strcmp(code, "invalid_scope") == 0)
+		status = PROTOBUF_C_GRPC2_PERMISSION_DENIED;
+	if (code == NULL) {
+		char m[64];
+
+		snprintf(m, sizeof m, "HTTP status %d", http_status);
+		set_failure(o, status, "the token request was refused", m, NULL,
+			    now);
+		return;
+	}
+	set_failure(o, status, "the token request was refused", code,
+		    f->error_description, now);
+	/* A refresh token that is refused is not going to work next time. */
+	if (o->grant == PROTOBUF_C_GRPC2_OAUTH_REFRESH_TOKEN &&
+	    strcmp(code, "invalid_grant") == 0)
+		o->dead = true;
+}
+
+static bool
+is_bearer_type(const char *t)
+{
+	return t != NULL && strcasecmp(t, "bearer") == 0;
+}
+
+static void
+fetch_done(void *data, int http_status, const char *body, size_t body_len)
+{
+	OAuth *o = data;
+	TokenFields f;
+	int64_t now = now_ms();
+
+	o->fetching = false;
+	if (http_status == 0) {
+		set_failure(o, PROTOBUF_C_GRPC2_UNAVAILABLE,
+			    "the token endpoint could not be reached", body, NULL,
+			    now);
+		goto done;
+	}
+	if (!parse_token_json(body, body_len, &f)) {
+		if (http_status >= 200 && http_status < 300) {
+			set_failure(o, PROTOBUF_C_GRPC2_UNAVAILABLE,
+				    "the token endpoint's answer is not JSON",
+				    NULL, NULL, now);
+		} else {
+			TokenFields none;
+
+			memset(&none, 0, sizeof none);
+			handle_error_answer(o, http_status, &none, now);
+		}
+		goto done;
+	}
+	if (http_status < 200 || http_status >= 300) {
+		handle_error_answer(o, http_status, &f, now);
+	} else if (f.access_token == NULL || f.access_token[0] == '\0') {
+		set_failure(o, PROTOBUF_C_GRPC2_UNAVAILABLE,
+			    "the token endpoint's answer has no access_token",
+			    f.error, f.error_description, now);
+	} else if (!is_bearer_type(f.token_type)) {
+		set_failure(o, PROTOBUF_C_GRPC2_UNAUTHENTICATED,
+			    "the token is not a bearer token", f.token_type,
+			    NULL, now);
+	} else {
+		int64_t lifetime = o->default_lifetime_ms, leeway;
+		char *value = malloc(strlen(f.access_token) + sizeof "Bearer ");
+
+		if (f.expires_in != NULL) {
+			char *end;
+			double secs = strtod(f.expires_in, &end);
+
+			if (end != f.expires_in && secs > 0 && secs < 1e9)
+				lifetime = (int64_t) (secs * 1000);
+			else if (end != f.expires_in && secs <= 0)
+				lifetime = 0;
+		}
+		if (value == NULL) {
+			set_failure(o, PROTOBUF_C_GRPC2_UNAVAILABLE,
+				    "out of memory", NULL, NULL, now);
+			goto parsed;
+		}
+		strcpy(value, "Bearer ");
+		strcat(value, f.access_token);
+		free_secret(o->header_value);
+		o->header_value = value;
+		/* never renew sooner than half way through the lifetime */
+		leeway = o->leeway_ms < lifetime / 2 ? o->leeway_ms : lifetime / 2;
+		o->expires_at = now + lifetime;
+		o->renew_at = now + lifetime - leeway;
+		o->retry_at = 0;
+		o->fail_status = 0;
+		free(o->fail_message);
+		o->fail_message = NULL;
+		if (o->grant == PROTOBUF_C_GRPC2_OAUTH_REFRESH_TOKEN &&
+		    f.refresh_token != NULL && f.refresh_token[0] != '\0' &&
+		    strcmp(f.refresh_token, o->refresh_token) != 0) {
+			char *fresh = strdup(f.refresh_token);
+
+			if (fresh != NULL) {
+				free_secret(o->refresh_token);
+				o->refresh_token = fresh;
+				if (o->on_refresh_token != NULL)
+					o->on_refresh_token(o->user_data, fresh);
+			}
+		}
+	}
+parsed:
+	fields_clear(&f);
+done:
+	flush_waiters(o);
+	oauth_destroy(&o->base);		/* the fetch's reference */
+}
+
+static void
+start_fetch(OAuth *o)
+{
+	Buf body = { 0 }, auth = { 0 };
+	ProtobufCGrpc2TokenRequest req;
+	size_t i;
+	bool ok;
+
+	/* the grant: what it sends differs */
+	switch (o->grant) {
+	case PROTOBUF_C_GRPC2_OAUTH_CLIENT_CREDENTIALS:
+		buf_param(&body, "grant_type", "client_credentials");
+		break;
+	case PROTOBUF_C_GRPC2_OAUTH_REFRESH_TOKEN:
+		buf_param(&body, "grant_type", "refresh_token");
+		buf_param(&body, "refresh_token", o->refresh_token);
+		break;
+	}
+	if (o->scope != NULL)
+		buf_param(&body, "scope", o->scope);
+	for (i = 0; i < o->n_extra; i++)
+		buf_param(&body, o->extra[i].name, o->extra[i].value);
+	/* the client: how it says who it is */
+	switch (o->client_auth) {
+	case PROTOBUF_C_GRPC2_OAUTH_CLIENT_AUTH_BASIC: {
+		Buf cred = { 0 };
+
+		buf_urlencoded(&cred, o->client_id);
+		buf_add(&cred, ":", 1);
+		buf_urlencoded(&cred, o->client_secret);
+		buf_str(&auth, "Basic ");
+		if (!cred.failed && cred.s != NULL)
+			buf_base64(&auth, (const unsigned char *) cred.s, cred.len);
+		free_secret(cred.s);
+		break;
+	}
+	case PROTOBUF_C_GRPC2_OAUTH_CLIENT_AUTH_POST:
+		buf_param(&body, "client_id", o->client_id);
+		buf_param(&body, "client_secret", o->client_secret);
+		break;
+	case PROTOBUF_C_GRPC2_OAUTH_CLIENT_AUTH_NONE:
+		if (o->client_id != NULL)
+			buf_param(&body, "client_id", o->client_id);
+		break;
+	}
+	ok = !body.failed && !auth.failed && body.s != NULL;
+
+	o->fetching = true;
+	o->refs++;				/* the fetch's, until fetch_done */
+	if (!ok) {
+		set_failure(o, PROTOBUF_C_GRPC2_UNAVAILABLE, "out of memory",
+			    NULL, NULL, now_ms());
+		free_secret(body.s);
+		free_secret(auth.s);
+		fetch_done(o, 0, "out of memory", 13);
+		return;
+	}
+	memset(&req, 0, sizeof req);
+	req.struct_size = sizeof req;
+	req.url = o->token_url;
+	req.authorization = auth.s;
+	req.body = body.s;
+	o->transport->post(o->transport, &req, fetch_done, o);
+	/* The transport has copied the request, or answered already (in which
+	 * case fetch_done may have freed everything but these). */
+	free_secret(body.s);
+	free_secret(auth.s);
+}
+
+static void
+oauth_get(ProtobufCGrpc2CallCredentials *self, ProtobufCGrpc2IoSystem *io,
+	  const ProtobufCGrpc2CallInfo *info,
+	  ProtobufCGrpc2CredentialsDone done, void *done_data)
+{
+	OAuth *o = (OAuth *) self;
+	int64_t now = now_ms();
+	Waiter *w;
+	(void) io; (void) info;
+
+	if (o->dead) {
+		answer(o, done, done_data, now);	/* the token is no help */
+		return;
+	}
+	if (o->header_value != NULL && now < o->renew_at) {
+		answer(o, done, done_data, now);
+		return;
+	}
+	/* after a failure: no new attempt for a while, the old token if any */
+	if (o->retry_at != 0 && now < o->retry_at && !o->fetching) {
+		answer(o, done, done_data, now);
+		return;
+	}
+	w = malloc(sizeof *w);
+	if (w == NULL) {
+		done(done_data, PROTOBUF_C_GRPC2_UNAVAILABLE, "out of memory",
+		     NULL, 0);
+		return;
+	}
+	w->next = NULL;
+	w->done = done;
+	w->done_data = done_data;
+	*o->waiters_tail = w;
+	o->waiters_tail = &w->next;
+	if (!o->fetching)
+		start_fetch(o);
+}
+
+static char *
+dup_opt(const char *s)
+{
+	return s != NULL ? strdup(s) : NULL;
+}
+
+ProtobufCGrpc2CallCredentials *
+protobuf_c_grpc2_call_credentials_new_oauth(const ProtobufCGrpc2OAuthOptions *options)
+{
+	ProtobufCGrpc2OAuthOptions op;
+	OAuth *o;
+	size_t i;
+	bool needs_secret, needs_id;
+
+	if (options == NULL ||
+	    protobuf_c_grpc2_options_copy(&op, sizeof op, options) != 0 ||
+	    op.transport == NULL || op.transport->post == NULL ||
+	    op.token_url == NULL)
+		return NULL;
+	if (op.grant != PROTOBUF_C_GRPC2_OAUTH_CLIENT_CREDENTIALS &&
+	    op.grant != PROTOBUF_C_GRPC2_OAUTH_REFRESH_TOKEN)
+		return NULL;
+	if (op.client_auth != PROTOBUF_C_GRPC2_OAUTH_CLIENT_AUTH_BASIC &&
+	    op.client_auth != PROTOBUF_C_GRPC2_OAUTH_CLIENT_AUTH_POST &&
+	    op.client_auth != PROTOBUF_C_GRPC2_OAUTH_CLIENT_AUTH_NONE)
+		return NULL;
+	if (strncmp(op.token_url, "https://", 8) != 0 &&
+	    !(op.allow_insecure_http && strncmp(op.token_url, "http://", 7) == 0))
+		return NULL;
+	needs_secret = op.client_auth != PROTOBUF_C_GRPC2_OAUTH_CLIENT_AUTH_NONE;
+	needs_id = needs_secret ||
+		   op.grant == PROTOBUF_C_GRPC2_OAUTH_CLIENT_CREDENTIALS;
+	if ((needs_id && op.client_id == NULL) ||
+	    (needs_secret && op.client_secret == NULL))
+		return NULL;
+	/* a public client has no credentials of its own to get a token with */
+	if (op.grant == PROTOBUF_C_GRPC2_OAUTH_CLIENT_CREDENTIALS && !needs_secret)
+		return NULL;
+	if (op.grant == PROTOBUF_C_GRPC2_OAUTH_REFRESH_TOKEN &&
+	    (op.refresh_token == NULL || op.refresh_token[0] == '\0'))
+		return NULL;
+	if (op.n_extra_params > 0 && op.extra_params == NULL)
+		return NULL;
+
+	o = calloc(1, sizeof(*o));
+	if (o == NULL)
+		return NULL;
+	o->grant = op.grant;
+	o->client_auth = op.client_auth;
+	o->token_url = strdup(op.token_url);
+	o->client_id = dup_opt(op.client_id);
+	o->client_secret = dup_opt(op.client_secret);
+	o->scope = dup_opt(op.scope);
+	o->refresh_token = dup_opt(op.refresh_token);
+	o->on_refresh_token = op.on_refresh_token;
+	o->user_data = op.user_data;
+	o->leeway_ms = (op.refresh_leeway_s != 0 ? op.refresh_leeway_s : 30) * 1000;
+	o->default_lifetime_ms =
+		(int64_t) (op.default_lifetime_s != 0 ? op.default_lifetime_s : 3600) * 1000;
+	o->backoff_ms = op.retry_backoff_ms != 0 ? op.retry_backoff_ms : 1000;
+	o->waiters_tail = &o->waiters;
+	if (op.n_extra_params > 0) {
+		o->extra = calloc(op.n_extra_params, sizeof(*o->extra));
+		if (o->extra == NULL)
+			goto fail;
+		for (i = 0; i < op.n_extra_params; i++) {
+			if (op.extra_params[i].name == NULL ||
+			    op.extra_params[i].value == NULL)
+				goto fail;
+			o->extra[i].name = strdup(op.extra_params[i].name);
+			o->extra[i].value = strdup(op.extra_params[i].value);
+			o->n_extra = i + 1;
+			if (o->extra[i].name == NULL || o->extra[i].value == NULL)
+				goto fail;
+		}
+	}
+	if (o->token_url == NULL ||
+	    (op.client_id != NULL && o->client_id == NULL) ||
+	    (op.client_secret != NULL && o->client_secret == NULL) ||
+	    (op.scope != NULL && o->scope == NULL) ||
+	    (op.refresh_token != NULL && o->refresh_token == NULL))
+		goto fail;
+	o->transport = op.transport;		/* ours from here on */
+	o->base.get = oauth_get;
+	o->base.destroy = oauth_destroy;
+	o->base.ref = oauth_ref;
+	o->refs = 1;
+	o->floating = true;
+	return &o->base;
+fail:
+	o->refs = 1;
+	oauth_destroy(&o->base);		/* the transport is not ours yet */
+	return NULL;
+}
+
+/* ------------------------------------------------------------------ */
+/* libcurl transport: worker threads, answers posted to the loop */
+
+#ifdef HAVE_CURL
+
+typedef struct CurlPool CurlPool;
+typedef struct CurlJob CurlJob;
+
+struct CurlJob {
+	CurlJob *next;
+	CurlPool *pool;
+	char *url, *authorization, *body;
+	ProtobufCGrpc2TokenResponseFn done;
+	void *done_data;
+	int http_status;
+	char *answer;			/* the response body, or an error text */
+	size_t answer_len;
+};
+
+struct CurlPool {
+	ProtobufCGrpc2TokenTransport base;	/* must be first */
+	ProtobufCGrpc2IoSystem *io;
+	unsigned timeout_ms;
+	char *ca_file;
+	pthread_mutex_t mutex;
+	pthread_cond_t cond;
+	CurlJob *head, *tail;
+	bool stop;
+	pthread_t *threads;
+	unsigned n_threads;
+};
+
+#ifdef HAVE_CURL
+
+#define MAX_RESPONSE (1024 * 1024)
+
+static pthread_once_t curl_once = PTHREAD_ONCE_INIT;
+static int curl_ok;
+
+static void
+curl_setup(void)
+{
+	curl_ok = curl_global_init(CURL_GLOBAL_DEFAULT) == CURLE_OK;
+}
+
+static size_t
+curl_write(char *p, size_t size, size_t n, void *arg)
+{
+	Buf *b = arg;
+	size_t bytes = size * n;
+
+	if (b->len + bytes > MAX_RESPONSE)
+		return 0;			/* too much: aborts the transfer */
+	buf_add(b, p, bytes);
+	return b->failed ? 0 : bytes;
+}
+
+static void
+curl_job_run(CurlPool *p, CURL *easy, CurlJob *job)
+{
+	struct curl_slist *headers = NULL;
+	Buf resp = { 0 };
+	char errbuf[CURL_ERROR_SIZE] = "";
+	CURLcode rc;
+	long status = 0;
+	char *line = NULL;
+
+	curl_easy_reset(easy);
+	headers = curl_slist_append(headers,
+		"Content-Type: application/x-www-form-urlencoded");
+	headers = curl_slist_append(headers, "Accept: application/json");
+	if (job->authorization != NULL) {
+		size_t n = strlen(job->authorization) + 32;
+
+		line = malloc(n);
+		if (line != NULL) {
+			snprintf(line, n, "Authorization: %s", job->authorization);
+			headers = curl_slist_append(headers, line);
+		}
+	}
+	curl_easy_setopt(easy, CURLOPT_URL, job->url);
+	curl_easy_setopt(easy, CURLOPT_POST, 1L);
+	curl_easy_setopt(easy, CURLOPT_POSTFIELDS, job->body);
+	curl_easy_setopt(easy, CURLOPT_HTTPHEADER, headers);
+	curl_easy_setopt(easy, CURLOPT_FOLLOWLOCATION, 0L);
+	curl_easy_setopt(easy, CURLOPT_PROTOCOLS_STR, "http,https");
+	curl_easy_setopt(easy, CURLOPT_TIMEOUT_MS, (long) p->timeout_ms);
+	curl_easy_setopt(easy, CURLOPT_NOSIGNAL, 1L);
+	curl_easy_setopt(easy, CURLOPT_ERRORBUFFER, errbuf);
+	curl_easy_setopt(easy, CURLOPT_WRITEFUNCTION, curl_write);
+	curl_easy_setopt(easy, CURLOPT_WRITEDATA, &resp);
+	if (p->ca_file != NULL)
+		curl_easy_setopt(easy, CURLOPT_CAINFO, p->ca_file);
+	rc = curl_easy_perform(easy);
+	if (rc == CURLE_OK) {
+		curl_easy_getinfo(easy, CURLINFO_RESPONSE_CODE, &status);
+		job->http_status = (int) status;
+		job->answer = resp.s != NULL ? resp.s : strdup("");
+		job->answer_len = resp.len;
+		resp.s = NULL;
+	} else {
+		const char *why = errbuf[0] != '\0' ? errbuf : curl_easy_strerror(rc);
+
+		job->http_status = 0;
+		job->answer = strdup(why);
+		job->answer_len = job->answer != NULL ? strlen(job->answer) : 0;
+	}
+	free_secret(resp.s);
+	if (line != NULL)
+		free_secret(line);
+	curl_slist_free_all(headers);
+}
+
+#endif /* HAVE_CURL */
+
+static void
+curl_job_free(CurlJob *job)
+{
+	free(job->url);
+	free_secret(job->authorization);
+	free_secret(job->body);
+	free_secret(job->answer);
+	free(job);
+}
+
+static void
+curl_job_answer(void *arg)
+{
+	CurlJob *job = arg;
+	ProtobufCGrpc2TokenResponseFn done = job->done;
+	void *done_data = job->done_data;
+	static const char oom[] = "out of memory";
+
+	if (job->answer == NULL)
+		done(done_data, 0, oom, sizeof oom - 1);
+	else
+		done(done_data, job->http_status, job->answer, job->answer_len);
+	curl_job_free(job);
+}
+
+static void *
+curl_worker_main(void *arg)
+{
+	CurlPool *p = arg;
+#ifdef HAVE_CURL
+	CURL *easy = curl_easy_init();
+#endif
+
+	for (;;) {
+		CurlJob *job;
+		int tries;
+
+		pthread_mutex_lock(&p->mutex);
+		while (p->head == NULL && !p->stop)
+			pthread_cond_wait(&p->cond, &p->mutex);
+		job = p->head;
+		if (job == NULL) {
+			pthread_mutex_unlock(&p->mutex);
+			break;
+		}
+		p->head = job->next;
+		if (p->head == NULL)
+			p->tail = NULL;
+		pthread_mutex_unlock(&p->mutex);
+
+#ifdef HAVE_CURL
+		if (easy != NULL)
+			curl_job_run(p, easy, job);
+		else
+			job->answer = strdup("could not start libcurl");
+#endif
+		if (job->answer != NULL && job->answer_len == 0 &&
+		    job->http_status == 0)
+			job->answer_len = strlen(job->answer);
+		free_secret(job->authorization);
+		job->authorization = NULL;
+		free_secret(job->body);
+		job->body = NULL;
+		for (tries = 0; tries < 1000; tries++) {
+			struct timespec ts = { 0, 1000000 };
+
+			if (p->io->post(p->io, curl_job_answer, job) == 0)
+				break;
+			nanosleep(&ts, NULL);
+		}
+		if (tries == 1000)
+			curl_job_answer(job);
+	}
+#ifdef HAVE_CURL
+	if (easy != NULL)
+		curl_easy_cleanup(easy);
+#endif
+	return NULL;
+}
+
+static void
+curl_transport_post(ProtobufCGrpc2TokenTransport *self,
+		    const ProtobufCGrpc2TokenRequest *request,
+		    ProtobufCGrpc2TokenResponseFn done, void *done_data)
+{
+	CurlPool *p = (CurlPool *) self;
+	CurlJob *job = calloc(1, sizeof(*job));
+
+	if (job != NULL) {
+		job->pool = p;
+		job->url = strdup(request->url);
+		job->body = strdup(request->body);
+		job->authorization = dup_opt(request->authorization);
+		if (job->url == NULL || job->body == NULL ||
+		    (request->authorization != NULL &&
+		     job->authorization == NULL)) {
+			curl_job_free(job);
+			job = NULL;
+		}
+	}
+	if (job == NULL) {
+		static const char oom[] = "out of memory";
+
+		done(done_data, 0, oom, sizeof oom - 1);
+		return;
+	}
+	job->done = done;
+	job->done_data = done_data;
+	pthread_mutex_lock(&p->mutex);
+	if (p->tail != NULL)
+		p->tail->next = job;
+	else
+		p->head = job;
+	p->tail = job;
+	pthread_cond_signal(&p->cond);
+	pthread_mutex_unlock(&p->mutex);
+}
+
+static void
+curl_transport_destroy(ProtobufCGrpc2TokenTransport *self)
+{
+	CurlPool *p = (CurlPool *) self;
+	unsigned i;
+
+	pthread_mutex_lock(&p->mutex);
+	p->stop = true;
+	pthread_cond_broadcast(&p->cond);
+	pthread_mutex_unlock(&p->mutex);
+	for (i = 0; i < p->n_threads; i++)
+		pthread_join(p->threads[i], NULL);
+	free(p->threads);
+	pthread_cond_destroy(&p->cond);
+	pthread_mutex_destroy(&p->mutex);
+	if (p->io->destroy != NULL)
+		p->io->destroy(p->io);
+	free(p->ca_file);
+	free(p);
+}
+
+#endif /* HAVE_CURL */
+
+ProtobufCGrpc2TokenTransport *
+protobuf_c_grpc2_token_transport_new_curl(
+	const ProtobufCGrpc2CurlTransportOptions *options)
+{
+#ifdef HAVE_CURL
+	ProtobufCGrpc2CurlTransportOptions o;
+	CurlPool *p;
+	unsigned i;
+
+	pthread_once(&curl_once, curl_setup);
+	if (!curl_ok || options == NULL ||
+	    protobuf_c_grpc2_options_copy(&o, sizeof o, options) != 0 ||
+	    o.io == NULL || o.io->post == NULL)
+		return NULL;
+	p = calloc(1, sizeof(*p));
+	if (p == NULL)
+		return NULL;
+	p->n_threads = o.n_threads != 0 ? o.n_threads : 1;
+	p->timeout_ms = o.timeout_ms != 0 ? o.timeout_ms : 10000;
+	p->ca_file = dup_opt(o.ca_file);
+	p->threads = calloc(p->n_threads, sizeof(*p->threads));
+	if ((o.ca_file != NULL && p->ca_file == NULL) || p->threads == NULL ||
+	    pthread_mutex_init(&p->mutex, NULL) != 0) {
+		free(p->ca_file);
+		free(p->threads);
+		free(p);
+		return NULL;
+	}
+	if (pthread_cond_init(&p->cond, NULL) != 0) {
+		pthread_mutex_destroy(&p->mutex);
+		free(p->ca_file);
+		free(p->threads);
+		free(p);
+		return NULL;
+	}
+	p->base.post = curl_transport_post;
+	p->base.destroy = curl_transport_destroy;
+	p->io = o.io;
+	if (p->io->ref != NULL)
+		p->io->ref(p->io);
+	for (i = 0; i < p->n_threads; i++)
+		if (pthread_create(&p->threads[i], NULL, curl_worker_main, p) != 0)
+			break;
+	if (i < p->n_threads) {
+		p->n_threads = i;
+		curl_transport_destroy(&p->base);
+		return NULL;
+	}
+	return &p->base;
+#else
+	(void) options;
+	return NULL;
+#endif
+}
