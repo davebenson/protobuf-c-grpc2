@@ -300,6 +300,89 @@ frame(uint8_t *out, uint8_t compressed, const uint8_t *payload, size_t n)
 	return 5 + n;
 }
 
+/* A WINDOW_UPDATE frame (increment 1) for stream `id`. */
+static void
+window_update_frame(uint8_t f[13], uint32_t id)
+{
+	static const uint8_t head[5] = { 0, 0, 4, 8, 0 };	/* len 4, type 8, no flags */
+
+	memcpy(f, head, 5);
+	f[5] = (uint8_t) (id >> 24);
+	f[6] = (uint8_t) (id >> 16);
+	f[7] = (uint8_t) (id >> 8);
+	f[8] = (uint8_t) id;
+	f[9] = f[10] = f[11] = 0;
+	f[12] = 1;
+}
+
+/* A request that is answered at once (the service is unknown), so stream 1
+ * is closed afterwards; then WINDOW_UPDATE frames for that stream, which a
+ * peer sends legitimately while the end of the stream is in flight. Returns
+ * how many the connection took before it gave up (at most `max`). */
+static int
+late_window_updates(ProtobufCGrpc2Server *server,
+		    const ProtobufCGrpc2ConnOptions *sopts, int max)
+{
+	Raw r;
+	nghttp2_conn *raw;
+	nghttp2_callbacks cb;
+	nghttp2_settings st;
+	ProtobufCGrpc2Conn *ours;
+	nghttp2_nv nva[5];
+	uint8_t f[13];
+	int i;
+
+	memset(&r, 0, sizeof r);
+	raw_clear(&r);
+	raw_callbacks(&cb);
+	nghttp2_settings_default(&st);
+	test_assert(nghttp2_conn_client_new(&raw, &cb, &st, NULL, &r) == 0);
+	ours = protobuf_c_grpc2_conn_server_new(server, sopts);
+#define NV(i, nm, val) do { \
+	nva[i].name = (const uint8_t *) (nm); nva[i].namelen = strlen(nm); \
+	nva[i].value = (const uint8_t *) (val); nva[i].valuelen = strlen(val); \
+	nva[i].flags = NGHTTP2_NV_FLAG_NONE; } while (0)
+	NV(0, ":method", "POST");
+	NV(1, ":scheme", "http");
+	NV(2, ":path", "/nosuch.Service/Method");
+	NV(3, ":authority", "localhost");
+	NV(4, "content-type", "application/grpc");
+#undef NV
+	test_assert(nghttp2_conn_submit_request(raw, nva, 5, NULL, NULL) == 1);
+	pump_raw(raw, ours);
+	test_assert(r.closed);		/* stream 1 is over, on both ends */
+	window_update_frame(f, 1);
+	for (i = 0; i < max; i++)
+		if (protobuf_c_grpc2_conn_read(ours, f, sizeof f) < 0)
+			break;
+	nghttp2_conn_del(raw);
+	protobuf_c_grpc2_conn_free(ours);
+	return i;
+}
+
+static void
+test_glitch_limits(ProtobufCGrpc2Server *server)
+{
+	ProtobufCGrpc2ConnOptions o = PROTOBUF_C_GRPC2_CONN_OPTIONS_INIT;
+	int n;
+
+	/* by default the bucket holds 10000 tokens, one per frame */
+	n = late_window_updates(server, NULL, 30000);
+	test_assert(n > 5000 && n < 15000);
+
+	/* a smaller bucket gives up sooner */
+	o.glitch_ratelim_burst = 50;
+	n = late_window_updates(server, &o, 30000);
+	test_assert(n > 20 && n < 100);
+
+	/* a larger one does not give up at all in this many frames */
+	o.glitch_ratelim_burst = 1000000;
+	o.glitch_ratelim_rate = 1000000;
+	n = late_window_updates(server, &o, 30000);
+	test_assert(n == 30000);
+	puts("protocol: glitch limits ok");
+}
+
 /* Hold never answers, so only a deadline can end the call. */
 static void
 hold_request(ProtobufCGrpc2Server *server, Raw *r, const char *timeout,
@@ -458,6 +541,7 @@ test_server_responses(void)
 	puts("protocol: bad message payloads ok");
 
 	test_server_deadlines(server);
+	test_glitch_limits(server);
 	protobuf_c_grpc2_server_free(server);
 }
 

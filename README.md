@@ -739,6 +739,13 @@ short run of every method (`stress/smoke.sh`).
   then runs every method for each combination. If libgrpc++ is in a directory
   that is not on the linker's path, give Autotools
   `LDFLAGS=-Wl,-rpath,<dir>`.
+* `-g` the C server's flood protection (`glitch_ratelim_burst` and
+  `glitch_ratelim_rate` of the server options). The default bucket is too small
+  for a gRPC C++ client at full speed: it sends a WINDOW_UPDATE for every
+  response, which arrives after the stream has closed, and the HTTP/2 library
+  counts each of those against the bucket and closes the connection when it is
+  empty. A run of `-S c -C cpp` at tens of thousands of calls per second needs
+  something like `-g 100000000`.
 * `-f` the address book for `lookup` and `mixed`: `stress/addresses.tsv` is
   100 invented records, tab separated (first name, last name, street, city,
   state, zip, phone). The server answers from it, and each client checks every

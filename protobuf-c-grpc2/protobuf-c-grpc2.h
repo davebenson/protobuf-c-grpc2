@@ -106,6 +106,22 @@ typedef struct ProtobufCGrpc2ConnOptions {
 	/** Optional; see ProtobufCGrpc2CallDoneFn. */
 	ProtobufCGrpc2CallDoneFn on_call_done;
 	void *user_data;
+	/**
+	 * The flood protection of the HTTP/2 library: frames that are legal
+	 * but suspect (an empty DATA frame, a PING, a WINDOW_UPDATE for a
+	 * stream that has just closed, ...) each take a token from a bucket
+	 * that holds `glitch_ratelim_burst` tokens and refills at
+	 * `glitch_ratelim_rate` tokens per second; when it is empty the
+	 * connection is closed. 0 keeps the library's default for each
+	 * (10000 and 330). A busy server may need much more: a client such as
+	 * gRPC C++ sends a WINDOW_UPDATE for every response it reads, and that
+	 * reaches the server after the stream has closed whenever the response
+	 * was quick; at tens of thousands of calls per second the default
+	 * bucket runs dry in a second, and every call in flight is lost. Very
+	 * large values (UINT64_MAX / 2) effectively turn the protection off.
+	 */
+	uint64_t glitch_ratelim_burst;
+	uint64_t glitch_ratelim_rate;
 } ProtobufCGrpc2ConnOptions;
 
 #define PROTOBUF_C_GRPC2_CONN_OPTIONS_INIT \
@@ -301,6 +317,10 @@ struct ProtobufCGrpc2ServerOptions {
 	 * by protobuf_c_grpc2_server_new() and stays yours.
 	 */
 	ProtobufCGrpc2StatsUpdaterFactory *stats_factory;
+	/** The flood protection of every connection; see the same fields of
+	 *  ProtobufCGrpc2ConnOptions. 0 means the library's default. */
+	uint64_t glitch_ratelim_burst;
+	uint64_t glitch_ratelim_rate;
 };
 
 #define PROTOBUF_C_GRPC2_SERVER_OPTIONS_INIT \

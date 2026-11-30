@@ -167,6 +167,8 @@ run_server_c(int ready_fd)
 	opts.services = services;
 	opts.n_services = 1;
 	opts.io = server_io;
+	opts.glitch_ratelim_burst = cfg.glitch_limit;
+	opts.glitch_ratelim_rate = cfg.glitch_limit;
 	server = protobuf_c_grpc2_server_new(&opts);	/* takes its own ref */
 	if (server == NULL ||
 	    protobuf_c_grpc2_server_listen(server, "127.0.0.1", cfg.port) != 0) {

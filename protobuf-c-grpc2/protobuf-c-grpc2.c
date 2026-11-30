@@ -1883,6 +1883,10 @@ conn_new(ProtobufCGrpc2Server *server, const ProtobufCGrpc2ConnOptions *options,
 	fill_callbacks(&cb);
 	nghttp2_settings_default(&settings);
 	settings.initial_ts = now_ns();
+	if (conn->options.glitch_ratelim_burst != 0)
+		settings.glitch_ratelim_burst = conn->options.glitch_ratelim_burst;
+	if (conn->options.glitch_ratelim_rate != 0)
+		settings.glitch_ratelim_rate = conn->options.glitch_ratelim_rate;
 	/* The server lets clients open streams; clients refuse pushes. */
 	settings.max_concurrent_streams_remote = is_server ? 100 : 0;
 	if (is_server)

@@ -23,6 +23,9 @@
  *   -f  address book, tab separated: first_name last_name street city
  *       state zip phone; '#' starts a comment line  (default addresses.tsv
  *       next to this program's sources; needed by lookup and mixed)
+ *   -g  C server: tokens of the HTTP/2 flood protection (burst, and per
+ *       second); the default is too low for gRPC C++ clients at full speed
+ *       (default: the library's)
  *   -S  implementation of the server: c (protobuf-c-grpc2, the default) or
  *       cpp (gRPC C++, if built)
  *   -C  implementation of the clients, the same choice; so -S cpp -C c is the
@@ -70,7 +73,7 @@ usage(const char *prog)
 	fprintf(stderr,
 		"usage: %s [-n clients] [-m noop|spin|delay|echo|lookup|mixed]\n"
 		"          [-p pending] [-r requests] [-d duration_ms] [-c echo_messages]\n"
-		"          [-f addresses.tsv] [-S c|cpp] [-C c|cpp] [-P port]\n"
+		"          [-f addresses.tsv] [-g glitch_limit] [-S c|cpp] [-C c|cpp] [-P port]\n"
 		"          [-t seconds]\n", prog);
 	exit(2);
 }
@@ -100,7 +103,7 @@ main(int argc, char **argv)
 	double mean_sum = 0;
 	int n_results = 0;
 
-	while ((opt = getopt(argc, argv, "n:m:p:r:d:c:f:S:C:P:t:h")) != -1) {
+	while ((opt = getopt(argc, argv, "n:m:p:r:d:c:f:g:S:C:P:t:h")) != -1) {
 		switch (opt) {
 		case 'n': cfg.n_clients = (int) num_arg(argv[0], optarg, 1); break;
 		case 'p': cfg.pending = (int) num_arg(argv[0], optarg, 1); break;
@@ -108,6 +111,7 @@ main(int argc, char **argv)
 		case 'd': cfg.duration_ms = (int) num_arg(argv[0], optarg, 0); break;
 		case 'c': cfg.echo_count = (int) num_arg(argv[0], optarg, 0); break;
 		case 'f': cfg.book_path = optarg; break;
+		case 'g': cfg.glitch_limit = (unsigned long) num_arg(argv[0], optarg, 1); break;
 		case 'P': cfg.port = (unsigned) num_arg(argv[0], optarg, 1); break;
 		case 't': cfg.timeout_s = (int) num_arg(argv[0], optarg, 1); break;
 		case 'S':

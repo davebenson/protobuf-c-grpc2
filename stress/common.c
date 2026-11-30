@@ -16,7 +16,7 @@ const char *const method_names[N_METHODS] = {
 const char *const impl_names[2] = { "c", "cpp" };
 
 StressConfig cfg = { 1, M_NOOP, 10, 1000, 1, 4, 50099, 120, NULL,
-		     IMPL_C, IMPL_C };
+		     IMPL_C, IMPL_C, 0 };
 
 int64_t
 now_ns(void)

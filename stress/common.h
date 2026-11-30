@@ -33,6 +33,7 @@ typedef struct {
 	int timeout_s;
 	const char *book_path;
 	Impl server_impl, client_impl;
+	unsigned long glitch_limit;	/* C server: flood protection bucket; 0 = default */
 } StressConfig;
 
 extern StressConfig cfg;

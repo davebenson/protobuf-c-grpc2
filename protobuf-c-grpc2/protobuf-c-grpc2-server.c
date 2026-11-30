@@ -341,6 +341,8 @@ protobuf_c_grpc2_server_new(const ProtobufCGrpc2ServerOptions *options)
 	server->conn_options.max_timeout_ms = o.max_timeout_ms;
 	server->conn_options.on_call_done = o.on_call_done;
 	server->conn_options.user_data = o.user_data;
+	server->conn_options.glitch_ratelim_burst = o.glitch_ratelim_burst;
+	server->conn_options.glitch_ratelim_rate = o.glitch_ratelim_rate;
 	if (o.io != NULL) {
 		server->hook = o.io->add_iteration_hook(o.io, server_iteration_hook,
 							server);
