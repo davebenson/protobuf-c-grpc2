@@ -31,6 +31,8 @@ EXTRA_DIST = CMakeLists.txt \
 	stress/impl-c.c stress/impl-cpp.cc stress/smoke.sh \
 	stress/rust/Cargo.toml stress/rust/Cargo.lock stress/rust/build.rs \
 	stress/rust/src/main.rs stress/rust/.gitignore \
+	stress/go/main.go stress/go/go.mod stress/go/go.sum stress/go/build.sh \
+	stress/go/.gitignore \
 	stress/addresses.tsv
 
 # ---- core: no event loop or TLS dependencies ----

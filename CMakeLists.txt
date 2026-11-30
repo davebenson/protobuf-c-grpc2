@@ -619,6 +619,27 @@ if(BUILD_TESTS AND BACKENDS AND CMAKE_CXX_COMPILER)
     message(STATUS "stress: with the Rust implementation")
   endif()
 
+  # The Go implementation (stress/go), if go is there: build.sh runs the
+  # generators of its module and builds ./stress-go.
+  option(WITH_GO "Build the Go implementation of the stress test" ON)
+  set(STRESS_GO_BIN "")
+  if(WITH_GO)
+    find_program(GO go)
+  endif()
+  if(WITH_GO AND GO)
+    set(STRESS_GO_BIN ${CMAKE_CURRENT_BINARY_DIR}/stress-go)
+    file(GLOB STRESS_GO_SRC stress/go/*.go)
+    add_custom_command(
+      OUTPUT ${STRESS_GO_BIN}
+      COMMAND ${CMAKE_COMMAND} -E env PROTOC=${PROTOC}
+              ${CMAKE_CURRENT_SOURCE_DIR}/stress/go/build.sh ${STRESS_GO_BIN}
+      DEPENDS stress/go/go.mod stress/go/build.sh ${STRESS_GO_SRC}
+              stress/stress.proto
+      COMMENT "Building the Go stress implementation")
+    add_custom_target(stress-go ALL DEPENDS ${STRESS_GO_BIN})
+    message(STATUS "stress: with the Go implementation")
+  endif()
+
   set(STRESS_BINARIES "")
   foreach(backend ${BACKENDS})
     string(REGEX REPLACE "-embed$" "" lib ${backend})
@@ -638,9 +659,15 @@ if(BUILD_TESTS AND BACKENDS AND CMAKE_CXX_COMPILER)
   add_test(NAME stress-smoke
     COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/stress/smoke.sh ${STRESS_BINARIES})
   set_tests_properties(stress-smoke PROPERTIES TIMEOUT 600)
+  set(STRESS_ENV "")
   if(STRESS_RUST_BIN)
-    set_tests_properties(stress-smoke PROPERTIES
-      ENVIRONMENT STRESS_RUST=${STRESS_RUST_BIN})
+    list(APPEND STRESS_ENV STRESS_RUST=${STRESS_RUST_BIN})
+  endif()
+  if(STRESS_GO_BIN)
+    list(APPEND STRESS_ENV STRESS_GO=${STRESS_GO_BIN})
+  endif()
+  if(STRESS_ENV)
+    set_tests_properties(stress-smoke PROPERTIES ENVIRONMENT "${STRESS_ENV}")
   endif()
 endif()
 

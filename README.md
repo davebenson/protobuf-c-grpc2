@@ -753,8 +753,10 @@ short run of every method (`stress/smoke.sh`).
   implementation: CMake builds it with cargo (`-DWITH_RUST=OFF` to skip) and
   `smoke.sh` runs it against the others; with Autotools, run `cargo build
   --release` in `stress/rust` (with `PROTOC` set) and `smoke.sh` will find the
-  binary, or set `STRESS_RUST`. An interpreter works the same way if the
-  script has a `#!` line.
+  binary, or set `STRESS_RUST`. `stress/go` is a grpc-go implementation, built
+  the same way (`-DWITH_GO=OFF` to skip; otherwise run `stress/go/build.sh`,
+  which needs `go` and `protoc`; `STRESS_GO` names the binary). An
+  interpreter works the same way if the script has a `#!` line.
 * `-g` the C server's flood protection (`glitch_ratelim_burst` and
   `glitch_ratelim_rate` of the server options). The default bucket is too small
   for a gRPC C++ client at full speed: it sends a WINDOW_UPDATE for every

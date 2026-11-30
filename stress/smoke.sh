@@ -3,8 +3,9 @@
 # method with a few clients, and fail if any run does. If the binaries have
 # the gRPC C++ implementation, also run the C server against C++ clients and
 # the other way around (and, once, C++ against C++); likewise for the Rust
-# implementation (stress/rust) if it has been built: $STRESS_RUST, or
-# rust/target/release/stress-rust next to this script.
+# and Go implementations (stress/rust, stress/go) if they have been built:
+# $STRESS_RUST, or rust/target/release/stress-rust next to this script, and
+# $STRESS_GO, or go/stress-go.
 # usage: smoke.sh [stress-binary ...]
 if [ $# -eq 0 ]; then
 	for b in ./stress/stress-uv ./stress/stress-poll \
@@ -19,6 +20,8 @@ here=$(dirname "$0")
 book=$here/addresses.tsv
 rust=${STRESS_RUST:-$here/rust/target/release/stress-rust}
 [ -x "$rust" ] || rust=
+go=${STRESS_GO:-$here/go/stress-go}
+[ -x "$go" ] || go=
 status=0
 first=yes
 for bin in "$@"; do
@@ -33,19 +36,22 @@ for bin in "$@"; do
 	else
 		have_cpp=no
 	fi
-	if [ -n "$rust" ]; then
-		combos="$combos c:rust rust:c"
+	for lang in rust go; do
+		eval "[ -n \"\$$lang\" ]" || continue
+		combos="$combos c:$lang $lang:c"
 		if [ $first = yes ]; then
-			combos="$combos rust:rust"
-			[ $have_cpp = yes ] && combos="$combos cpp:rust rust:cpp"
+			combos="$combos $lang:$lang"
+			[ $have_cpp = yes ] && combos="$combos cpp:$lang $lang:cpp"
 		fi
-	fi
+	done
 	first=no
 	for combo in $combos; do
 		s=${combo%:*}
 		c=${combo#*:}
 		[ "$s" = rust ] && s=exec:$rust
 		[ "$c" = rust ] && c=exec:$rust
+		[ "$s" = go ] && s=exec:$go
+		[ "$c" = go ] && c=exec:$go
 		for method in noop spin delay echo lookup mixed; do
 			"$bin" -n 3 -p 8 -r 300 -d 1 -m "$method" -f "$book" \
 				-S "$s" -C "$c" -P "$port" -t 60 || status=1
