@@ -1,5 +1,6 @@
 /* What the stress test's implementations share: see common.h. */
 #include "t/test-assert.h"
+#include <errno.h>
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -7,6 +8,7 @@
 #include <strings.h>
 #include <sys/time.h>
 #include <time.h>
+#include <unistd.h>
 
 #include "common.h"
 
@@ -16,7 +18,7 @@ const char *const method_names[N_METHODS] = {
 const char *const impl_names[2] = { "c", "cpp" };
 
 StressConfig cfg = { 1, M_NOOP, 10, 1000, 1, 4, 50099, 120, NULL,
-		     IMPL_C, IMPL_C, 0 };
+		     IMPL_C, IMPL_C, NULL, NULL, 0 };
 
 int64_t
 now_ns(void)
@@ -208,4 +210,92 @@ result_summarize(Result *r, uint64_t completed, uint64_t errors,
 	r->p50_us = lat_us[n_lat / 2];
 	r->p99_us = lat_us[(n_lat * 99) / 100 < n_lat ? (n_lat * 99) / 100 : n_lat - 1];
 	r->max_us = lat_us[n_lat - 1];
+}
+
+/* ------------------------------------------------------------------ */
+/* the line protocol */
+
+static void
+write_all(int fd, const char *s, size_t n)
+{
+	while (n > 0) {
+		ssize_t w = write(fd, s, n);
+
+		if (w <= 0)
+			_exit(1);	/* the driver is gone */
+		s += w;
+		n -= (size_t) w;
+	}
+}
+
+void
+proto_ready(int fd)
+{
+	write_all(fd, "ready\n", 6);
+}
+
+int
+proto_read_line(int fd, char *buf, size_t size)
+{
+	size_t n = 0;
+
+	while (n + 1 < size) {
+		char c;
+		ssize_t r = read(fd, &c, 1);
+
+		if (r < 0 && errno == EINTR)
+			continue;
+		if (r <= 0)
+			return -1;
+		if (c == '\n') {
+			buf[n] = '\0';
+			return 0;
+		}
+		buf[n++] = c;
+	}
+	return -1;
+}
+
+int
+proto_wait_go(int fd)
+{
+	char line[64];
+
+	return proto_read_line(fd, line, sizeof line) == 0 &&
+	       strcmp(line, "go") == 0 ? 0 : -1;
+}
+
+void
+proto_result(int fd, const Result *r)
+{
+	char line[512];
+	int n = snprintf(line, sizeof line,
+		"result completed=%" PRIu64 " errors=%" PRIu64 " replies=%" PRIu64
+		" elapsed_s=%.6f mean_us=%.1f min_us=%u p50_us=%u p99_us=%u max_us=%u\n",
+		r->completed, r->errors, r->replies, r->elapsed_s, r->mean_us,
+		r->min_us, r->p50_us, r->p99_us, r->max_us);
+
+	write_all(fd, line, (size_t) n);
+}
+
+int
+proto_parse_result(const char *line, Result *r)
+{
+	unsigned long long completed, errors, replies;
+	unsigned min_us, p50_us, p99_us, max_us;
+
+	memset(r, 0, sizeof *r);
+	if (sscanf(line, "result completed=%llu errors=%llu replies=%llu "
+		   "elapsed_s=%lf mean_us=%lf min_us=%u p50_us=%u p99_us=%u "
+		   "max_us=%u", &completed, &errors, &replies, &r->elapsed_s,
+		   &r->mean_us, &min_us, &p50_us, &p99_us, &max_us) != 9)
+		return -1;
+	r->completed = completed;
+	r->errors = errors;
+	r->replies = replies;
+	r->min_us = min_us;
+	r->p50_us = p50_us;
+	r->p99_us = p99_us;
+	r->max_us = max_us;
+	return 0;
 }

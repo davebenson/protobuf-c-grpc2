@@ -161,28 +161,21 @@ class StressService final : public stress::Stress::CallbackService {
 }  // namespace
 
 extern "C" void
-run_server_cpp(int ready_fd)
+run_server_cpp(int out_fd)
 {
 	StressService service;
 	grpc::ServerBuilder builder;
 	int port = 0;
 	std::string addr = "127.0.0.1:" + std::to_string(cfg.port);
-	char status;
 
 	builder.AddListeningPort(addr, grpc::InsecureServerCredentials(), &port);
 	builder.RegisterService(&service);
 	std::unique_ptr<grpc::Server> server = builder.BuildAndStart();
 	if (!server || port == 0) {
 		fprintf(stderr, "stress: cannot listen on port %u\n", cfg.port);
-		status = 'F';
-		if (write(ready_fd, &status, 1) < 0)
-			;
 		_exit(1);
 	}
-	status = 'R';
-	if (write(ready_fd, &status, 1) < 0)
-		_exit(1);
-	close(ready_fd);
+	proto_ready(out_fd);
 	server->Wait();		/* until killed */
 	_exit(0);
 }
@@ -405,7 +398,7 @@ fill()
 }  // namespace
 
 extern "C" int
-run_client_cpp(int result_fd)
+run_client_cpp(int fd)
 {
 	Result r;
 	int bad;
@@ -413,6 +406,23 @@ run_client_cpp(int result_fd)
 	stub = stress::Stress::NewStub(grpc::CreateChannel(
 		"127.0.0.1:" + std::to_string(cfg.port),
 		grpc::InsecureChannelCredentials()));
+	{
+		/* one call that is not counted, to connect */
+		grpc::ClientContext ctx;
+		stress::Req req;
+		stress::Rsp rsp;
+
+		ctx.set_wait_for_ready(true);
+		Status st = stub->Noop(&ctx, req, &rsp);
+		if (!st.ok()) {
+			fprintf(stderr, "client %d: cannot connect: %s\n",
+				(int) getpid(), st.error_message().c_str());
+			return 1;
+		}
+	}
+	proto_ready(fd);
+	if (proto_wait_go(fd) != 0)
+		return 1;
 	t_start = now_ns();
 	fill();
 	{
@@ -429,7 +439,6 @@ run_client_cpp(int result_fd)
 		result_summarize(&r, (uint64_t) completed, (uint64_t) errors,
 				 replies_got, t_start, t_end);
 	}
-	if (write(result_fd, &r, sizeof r) != (ssize_t) sizeof r)
-		bad = 1;
+	proto_result(fd, &r);
 	return bad;
 }

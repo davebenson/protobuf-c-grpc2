@@ -739,6 +739,22 @@ short run of every method (`stress/smoke.sh`).
   then runs every method for each combination. If libgrpc++ is in a directory
   that is not on the linker's path, give Autotools
   `LDFLAGS=-Wl,-rpath,<dir>`.
+* `-S` and `-C` also take a program in any language, as a path (or
+  `exec:` and a path), for instance `-S exec:stress/rust/target/release/stress-rust`.
+  The driver starts it with `server` or `client` and the options (`--port`,
+  `--method`, `--pending`, `--requests`, `--duration-ms`, `--echo-count`,
+  `--book`) and talks to it in lines on its standard input and output (the
+  protocol is described in `stress/common.h`): a server says `ready` once it
+  listens; a client connects (with one call that is not counted), says
+  `ready`, and waits for `go`; the driver sends `go` to all of the clients
+  at once when every one is ready, so the time reported leaves out all of
+  the setup, and a client ends with one `result ...` line. The implementations
+  written in C and C++ use the same protocol. `stress/rust` is a tonic
+  implementation: CMake builds it with cargo (`-DWITH_RUST=OFF` to skip) and
+  `smoke.sh` runs it against the others; with Autotools, run `cargo build
+  --release` in `stress/rust` (with `PROTOC` set) and `smoke.sh` will find the
+  binary, or set `STRESS_RUST`. An interpreter works the same way if the
+  script has a `#!` line.
 * `-g` the C server's flood protection (`glitch_ratelim_burst` and
   `glitch_ratelim_rate` of the server options). The default bucket is too small
   for a gRPC C++ client at full speed: it sends a WINDOW_UPDATE for every

@@ -29,6 +29,8 @@ EXTRA_DIST = CMakeLists.txt \
 	examples/libuv-client.c examples/smoke-test.sh examples/background-rpc.c \
 	stress/stress.proto stress/driver.cc stress/common.c stress/common.h \
 	stress/impl-c.c stress/impl-cpp.cc stress/smoke.sh \
+	stress/rust/Cargo.toml stress/rust/Cargo.lock stress/rust/build.rs \
+	stress/rust/src/main.rs stress/rust/.gitignore \
 	stress/addresses.tsv
 
 # ---- core: no event loop or TLS dependencies ----

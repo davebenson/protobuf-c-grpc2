@@ -2,7 +2,9 @@
 # Run each given stress binary (default: the ones built in ./stress) for every
 # method with a few clients, and fail if any run does. If the binaries have
 # the gRPC C++ implementation, also run the C server against C++ clients and
-# the other way around (and, once, C++ against C++).
+# the other way around (and, once, C++ against C++); likewise for the Rust
+# implementation (stress/rust) if it has been built: $STRESS_RUST, or
+# rust/target/release/stress-rust next to this script.
 # usage: smoke.sh [stress-binary ...]
 if [ $# -eq 0 ]; then
 	for b in ./stress/stress-uv ./stress/stress-poll \
@@ -13,7 +15,10 @@ if [ $# -eq 0 ]; then
 fi
 [ $# -gt 0 ] || { echo "smoke.sh: no stress binaries" >&2; exit 77; }
 port=${STRESS_PORT:-50161}
-book=$(dirname "$0")/addresses.tsv
+here=$(dirname "$0")
+book=$here/addresses.tsv
+rust=${STRESS_RUST:-$here/rust/target/release/stress-rust}
+[ -x "$rust" ] || rust=
 status=0
 first=yes
 for bin in "$@"; do
@@ -24,13 +29,26 @@ for bin in "$@"; do
 		combos="$combos cpp:c c:cpp"
 		[ $first = yes ] && combos="$combos cpp:cpp"
 		port=$((port + 1))
+		have_cpp=yes
+	else
+		have_cpp=no
+	fi
+	if [ -n "$rust" ]; then
+		combos="$combos c:rust rust:c"
+		if [ $first = yes ]; then
+			combos="$combos rust:rust"
+			[ $have_cpp = yes ] && combos="$combos cpp:rust rust:cpp"
+		fi
 	fi
 	first=no
 	for combo in $combos; do
+		s=${combo%:*}
+		c=${combo#*:}
+		[ "$s" = rust ] && s=exec:$rust
+		[ "$c" = rust ] && c=exec:$rust
 		for method in noop spin delay echo lookup mixed; do
 			"$bin" -n 3 -p 8 -r 300 -d 1 -m "$method" -f "$book" \
-				-S "${combo%:*}" -C "${combo#*:}" -P "$port" -t 60 \
-				|| status=1
+				-S "$s" -C "$c" -P "$port" -t 60 || status=1
 			port=$((port + 1))	# no clash with sockets left in TIME_WAIT
 		done
 	done

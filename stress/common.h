@@ -18,9 +18,11 @@ typedef enum { M_NOOP, M_SPIN, M_DELAY, M_ECHO, M_LOOKUP, M_MIXED } Method;
 #define N_METHODS 6
 extern const char *const method_names[N_METHODS];
 
-/* Which implementation plays the server, or a client. */
-typedef enum { IMPL_C, IMPL_CPP } Impl;
-extern const char *const impl_names[2];
+/* Which implementation plays the server, or a client: the ones linked into
+ * this program, or any other program (any language) that speaks the line
+ * protocol below, which the driver starts with exec. */
+typedef enum { IMPL_C, IMPL_CPP, IMPL_EXEC } Impl;
+extern const char *const impl_names[2];	/* "c", "cpp" */
 
 typedef struct {
 	int n_clients;
@@ -33,6 +35,7 @@ typedef struct {
 	int timeout_s;
 	const char *book_path;
 	Impl server_impl, client_impl;
+	const char *server_prog, *client_prog;	/* for IMPL_EXEC */
 	unsigned long glitch_limit;	/* C server: flood protection bucket; 0 = default */
 } StressConfig;
 
@@ -82,18 +85,51 @@ void latency_record(int64_t sent_ns);
 void result_summarize(Result *r, uint64_t completed, uint64_t errors,
 		      uint64_t replies, int64_t t_start, int64_t t_end);
 
+/* ---- the line protocol between the driver and a server or client ----
+ *
+ * The driver starts every server and client as a process whose standard
+ * input and output (for the ones linked in: the descriptor they are given)
+ * are one connection to the driver, and talks to it in lines:
+ *
+ *   server:  after it listens, it writes "ready\n"; it then serves until
+ *            the driver kills it. If it cannot listen it exits with a status
+ *            other than 0 (and says why on standard error).
+ *   client:  after it has set itself up and connected (the first call of a
+ *            gRPC channel is slow, so it makes one throw-away call), it
+ *            writes "ready\n" and waits for a line "go\n". Only then does it
+ *            start its calls and its clock, so that the setup of any client
+ *            is out of every client's time. At the end it writes one line
+ *              result completed=N errors=N replies=N elapsed_s=F mean_us=F
+ *                     min_us=N p50_us=N p99_us=N max_us=N
+ *            (a single line, fields in this order) and exits with 0, or
+ *            with another status if anything failed.
+ *
+ * A program that is not linked in is started as
+ *   PROG server --port P [--book FILE]
+ *   PROG client --port P --method M --pending N --requests N --duration-ms D
+ *               --echo-count C [--book FILE]
+ * (see driver.cc). Its standard error is the driver's.
+ */
+void proto_ready(int fd);			/* write "ready\n" */
+int proto_wait_go(int fd);			/* 0 after "go\n"; -1 */
+void proto_result(int fd, const Result *r);	/* write the result line */
+/* The driver's side: read a line (without its newline), 0, or -1 at end of
+ * file or error; parse a result line. */
+int proto_read_line(int fd, char *buf, size_t size);
+int proto_parse_result(const char *line, Result *r);
+
 /* ---- the implementations ---- */
 
-/* Report 'R' (listening) or 'F' (failed) on `ready_fd`, then serve until
- * killed; never return. */
-void run_server_c(int ready_fd);
-/* Run a client to the end, write a Result to `result_fd`, return the exit
- * status. */
-int run_client_c(int result_fd);
+/* Serve on cfg.port; write "ready\n" to `out_fd` once listening; never
+ * return (the driver kills the process). */
+void run_server_c(int out_fd);
+/* Run a client; `fd` is its connection to the driver (see above). Returns
+ * the exit status. */
+int run_client_c(int fd);
 
 #ifdef STRESS_HAVE_CPP
-void run_server_cpp(int ready_fd);
-int run_client_cpp(int result_fd);
+void run_server_cpp(int out_fd);
+int run_client_cpp(int fd);
 #endif
 
 #ifdef __cplusplus

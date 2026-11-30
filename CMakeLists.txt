@@ -596,6 +596,29 @@ if(BUILD_TESTS AND BACKENDS AND CMAKE_CXX_COMPILER)
     endif()
   endif()
 
+  # The Rust implementation (stress/rust), if cargo is there: built with
+  # the protoc found above, into the build directory.
+  option(WITH_RUST "Build the Rust implementation of the stress test" ON)
+  set(STRESS_RUST_BIN "")
+  if(WITH_RUST)
+    find_program(CARGO cargo)
+  endif()
+  if(WITH_RUST AND CARGO)
+    set(STRESS_RUST_BIN ${CMAKE_CURRENT_BINARY_DIR}/stress-rust/release/stress-rust)
+    file(GLOB STRESS_RUST_SRC stress/rust/src/*.rs)
+    add_custom_command(
+      OUTPUT ${STRESS_RUST_BIN}
+      COMMAND ${CMAKE_COMMAND} -E env --unset=MAKEFLAGS PROTOC=${PROTOC}
+              CARGO_TARGET_DIR=${CMAKE_CURRENT_BINARY_DIR}/stress-rust
+              ${CARGO} build --release
+              --manifest-path ${CMAKE_CURRENT_SOURCE_DIR}/stress/rust/Cargo.toml
+      DEPENDS stress/rust/Cargo.toml stress/rust/build.rs ${STRESS_RUST_SRC}
+              stress/stress.proto
+      COMMENT "Building the Rust stress implementation (cargo)")
+    add_custom_target(stress-rust ALL DEPENDS ${STRESS_RUST_BIN})
+    message(STATUS "stress: with the Rust implementation")
+  endif()
+
   set(STRESS_BINARIES "")
   foreach(backend ${BACKENDS})
     string(REGEX REPLACE "-embed$" "" lib ${backend})
@@ -614,7 +637,11 @@ if(BUILD_TESTS AND BACKENDS AND CMAKE_CXX_COMPILER)
   endforeach()
   add_test(NAME stress-smoke
     COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/stress/smoke.sh ${STRESS_BINARIES})
-  set_tests_properties(stress-smoke PROPERTIES TIMEOUT 300)
+  set_tests_properties(stress-smoke PROPERTIES TIMEOUT 600)
+  if(STRESS_RUST_BIN)
+    set_tests_properties(stress-smoke PROPERTIES
+      ENVIRONMENT STRESS_RUST=${STRESS_RUST_BIN})
+  endif()
 endif()
 
 if(BUILD_EXAMPLES AND LIBUV_FOUND)

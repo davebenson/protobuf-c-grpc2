@@ -149,17 +149,16 @@ stress_echo(Stress__Stress_Service *s, const Stress__Req *first,
 	return &es->base;
 }
 
-/* Runs in the server process. Reports 'R' (listening) or 'F' (failed) on
- * `ready_fd`, then serves until it is killed. */
+/* Runs in the server process: says "ready" on `out_fd` once it listens, then
+ * serves until it is killed. */
 void
-run_server_c(int ready_fd)
+run_server_c(int out_fd)
 {
 	Stress__Stress_Service service = STRESS__STRESS__INIT(stress_);
 	ProtobufCService *services[] = { &service.base };
 	ProtobufCGrpc2ServerOptions opts = PROTOBUF_C_GRPC2_SERVER_OPTIONS_INIT;
 	ProtobufCGrpc2Server *server;
 	TestLoop *loop = test_loop_new();
-	char status;
 
 	test_assert(loop != NULL);
 	server_io = test_loop_new_io(loop);
@@ -173,15 +172,9 @@ run_server_c(int ready_fd)
 	if (server == NULL ||
 	    protobuf_c_grpc2_server_listen(server, "127.0.0.1", cfg.port) != 0) {
 		fprintf(stderr, "stress: cannot listen on port %u\n", cfg.port);
-		status = 'F';
-		if (write(ready_fd, &status, 1) < 0)
-			;
 		_exit(1);
 	}
-	status = 'R';
-	if (write(ready_fd, &status, 1) < 0)
-		_exit(1);
-	close(ready_fd);
+	proto_ready(out_fd);
 	test_loop_run(loop);	/* until killed */
 	_exit(0);
 }
@@ -197,6 +190,8 @@ static long issued, completed, pending, errors;
 static uint64_t replies_expected, replies_got, wrong_replies;
 static int filling;
 static int64_t t_start, t_end;
+static int driver_fd;		/* the connection to the driver */
+static int warming;		/* the throw-away call that connects is out */
 
 
 /* A response (or, with NULL, the end of a stream or a failure; the failure
@@ -318,6 +313,22 @@ on_call_done(const ProtobufCMethodDescriptor *method, int status,
 	     const char *message, void *user_data)
 {
 	(void) user_data;
+	if (warming) {
+		/* The connection is up. Say so, and wait for the others: the
+		 * loop has nothing else to do meanwhile. */
+		warming = 0;
+		if (status != PROTOBUF_C_GRPC2_OK) {
+			fprintf(stderr, "client %d: cannot connect: %s\n",
+				(int) getpid(), protobuf_c_grpc2_status_name(status));
+			_exit(1);
+		}
+		proto_ready(driver_fd);
+		if (proto_wait_go(driver_fd) != 0)
+			_exit(1);
+		t_start = now_ns();
+		fill();
+		return;
+	}
 	pending--;
 	completed++;
 	if (status != PROTOBUF_C_GRPC2_OK) {
@@ -336,9 +347,15 @@ on_call_done(const ProtobufCMethodDescriptor *method, int status,
 }
 
 
+static void
+on_warm(const Stress__Rsp *rsp, void *closure_data)
+{
+	(void) rsp; (void) closure_data;
+}
+
 /* Runs in a client process; returns its exit status. */
 int
-run_client_c(int result_fd)
+run_client_c(int fd)
 {
 	TestLoop *loop = test_loop_new();
 	ProtobufCGrpc2ClientOptions opts = PROTOBUF_C_GRPC2_CLIENT_OPTIONS_INIT;
@@ -364,8 +381,15 @@ run_client_c(int result_fd)
 						  &stress__stress__descriptor);
 	test_assert(svc != NULL);
 
-	t_start = now_ns();
-	fill();
+	/* one call that is not counted, to connect; its end (on_call_done)
+	 * reports ready, waits for "go" and starts the real calls */
+	driver_fd = fd;
+	warming = 1;
+	{
+		Stress__Req req = STRESS__REQ__INIT;
+
+		stress__stress__noop(svc, &req, on_warm, NULL);
+	}
 	test_loop_run(loop);
 
 	bad = errors != 0 || wrong_replies != 0 || replies_got != replies_expected;
@@ -382,7 +406,6 @@ run_client_c(int result_fd)
 	}
 	result_summarize(&r, (uint64_t) completed, (uint64_t) errors,
 			 replies_got, t_start, t_end);
-	if (write(result_fd, &r, sizeof r) != (ssize_t) sizeof r)
-		bad = 1;
+	proto_result(fd, &r);
 	return bad;
 }
