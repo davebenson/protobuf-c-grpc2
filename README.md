@@ -725,7 +725,16 @@ short run of every method (`stress/smoke.sh`).
 * `-m` picks the method: `noop` (answers at once), `spin` (the server
   busy-waits `-d` milliseconds), `delay` (the server answers after `-d`
   milliseconds from a timer), `echo` (a bidirectional stream of `-c`
-  messages, each answered), or `mixed` (all of them in turn).
+  messages, each answered), `lookup` (a small address book: the request is a
+  first and last name, the response is a stream of that person's address
+  records; see below), or `mixed` (all of them in turn).
+* `-f` the address book for `lookup` and `mixed`: `stress/addresses.tsv` is
+  100 invented records, tab separated (first name, last name, street, city,
+  state, zip, phone). The server answers from it, and each client checks every
+  record it receives against the file and the number of records per call. Some
+  queries give a person with two addresses, some only a last name (so several
+  people), and every seventh asks for somebody who is not in the book (an empty
+  stream).
 
 ## Examples
 

@@ -3,19 +3,26 @@
  * requests in flight until it has had a given number of them answered.
  *
  *   usage: stress [-n clients] [-m method] [-p pending] [-r requests]
- *                 [-d duration_ms] [-c echo_messages] [-P port] [-t seconds]
+ *                 [-d duration_ms] [-c echo_messages] [-f addresses.tsv]
+ *                 [-P port] [-t seconds]
  *
  *   -n  number of client processes                       (default 1)
- *   -m  noop | spin | delay | echo | mixed               (default noop)
+ *   -m  noop | spin | delay | echo | lookup | mixed      (default noop)
  *         noop   the server answers at once
  *         spin   the server busy-waits for -d milliseconds, then answers
  *         delay  the server answers after -d milliseconds, from a timer
  *         echo   bidirectional stream: -c request messages, each answered
+ *         lookup address book: the request is a name, the response is a
+ *                stream of that person's address records, read from the
+ *                -f file (the client checks every record and the count)
  *         mixed  rotate through all of the above
  *   -p  requests each client keeps in flight             (default 10)
  *   -r  responses each client waits for before it stops  (default 1000)
  *   -d  duration for spin and delay, in milliseconds     (default 1)
  *   -c  messages per echo call                           (default 4)
+ *   -f  address book, tab separated: first_name last_name street city
+ *       state zip phone; '#' starts a comment line  (default addresses.tsv
+ *       next to this program's sources; needed by lookup and mixed)
  *   -P  server port                                      (default 50099)
  *   -t  give up (and kill everything) after this long    (default 120 s)
  *
@@ -30,6 +37,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/time.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -38,9 +46,10 @@
 #include "loop-backend.h"
 #include "stress.pb-c.h"
 
-typedef enum { M_NOOP, M_SPIN, M_DELAY, M_ECHO, M_MIXED } Method;
-static const char *const method_names[] = {
-	"noop", "spin", "delay", "echo", "mixed"
+typedef enum { M_NOOP, M_SPIN, M_DELAY, M_ECHO, M_LOOKUP, M_MIXED } Method;
+#define N_METHODS 6
+static const char *const method_names[N_METHODS] = {
+	"noop", "spin", "delay", "echo", "lookup", "mixed"
 };
 
 static struct {
@@ -52,7 +61,8 @@ static struct {
 	int echo_count;
 	unsigned port;
 	int timeout_s;
-} cfg = { 1, M_NOOP, 10, 1000, 1, 4, 50099, 120 };
+	const char *book_path;
+} cfg = { 1, M_NOOP, 10, 1000, 1, 4, 50099, 120, NULL };
 
 static int64_t
 now_ns(void)
@@ -68,6 +78,106 @@ now_us_gtod(void)
 	struct timeval tv;
 	gettimeofday(&tv, NULL);
 	return (int64_t) tv.tv_sec * 1000000 + tv.tv_usec;
+}
+
+/* ------------------------------------------------------------------ */
+/* the address book, loaded by the parent before it forks */
+
+typedef struct {
+	char *first, *last, *street, *city, *state, *zip, *phone;
+} Row;
+
+static Row *book;
+static size_t n_book;
+
+static int
+load_book(const char *path)
+{
+	FILE *f = fopen(path, "r");
+	char line[1024];
+	size_t cap = 0;
+
+	if (f == NULL) {
+		fprintf(stderr, "stress: cannot read %s\n", path);
+		return -1;
+	}
+	while (fgets(line, sizeof line, f) != NULL) {
+		char *fields[7], *p = line;
+		int i;
+
+		line[strcspn(line, "\r\n")] = '\0';
+		if (line[0] == '\0' || line[0] == '#')
+			continue;
+		for (i = 0; i < 7; i++) {
+			fields[i] = p;
+			p = strchr(p, '\t');
+			if (p == NULL)
+				break;
+			*p++ = '\0';
+		}
+		if (i != 6) {
+			fprintf(stderr, "stress: %s: bad line: %s\n", path, line);
+			fclose(f);
+			return -1;
+		}
+		if (n_book == cap) {
+			cap = cap ? cap * 2 : 128;
+			book = realloc(book, cap * sizeof(*book));
+			test_assert(book != NULL);
+		}
+		book[n_book].first = strdup(fields[0]);
+		book[n_book].last = strdup(fields[1]);
+		book[n_book].street = strdup(fields[2]);
+		book[n_book].city = strdup(fields[3]);
+		book[n_book].state = strdup(fields[4]);
+		book[n_book].zip = strdup(fields[5]);
+		book[n_book].phone = strdup(fields[6]);
+		n_book++;
+	}
+	fclose(f);
+	if (n_book == 0) {
+		fprintf(stderr, "stress: %s: no records\n", path);
+		return -1;
+	}
+	return 0;
+}
+
+/* An empty query field matches anything; names are compared ignoring case. */
+static int
+row_matches(const Row *r, const char *first, const char *last)
+{
+	return (first[0] == '\0' || strcasecmp(first, r->first) == 0) &&
+	       (last[0] == '\0' || strcasecmp(last, r->last) == 0);
+}
+
+static size_t
+count_matches(const char *first, const char *last)
+{
+	size_t i, n = 0;
+
+	for (i = 0; i < n_book; i++)
+		n += row_matches(&book[i], first, last);
+	return n;
+}
+
+/* The query of call `id`, which the client and nothing else knows: a person
+ * (both names) from the book, or only the last name (so every person who has
+ * it), or, for every 7th call, somebody who is not there. */
+static void
+query_for(int64_t id, const char **first, const char **last)
+{
+	const Row *r = &book[(size_t) id % n_book];
+
+	if (id % 7 == 0) {
+		*first = "Zzyzx";
+		*last = "Nobody";
+	} else if (id % 3 == 0) {
+		*first = "";
+		*last = r->last;
+	} else {
+		*first = r->first;
+		*last = r->last;
+	}
 }
 
 /* ------------------------------------------------------------------ */
@@ -132,6 +242,33 @@ stress_delay(Stress__Stress_Service *s, const Stress__Req *req,
 	st->timer = server_io->timer_new(server_io, delay_fire, st);
 	test_assert(st->timer != NULL);
 	server_io->timer_start(server_io, st->timer, (uint64_t) req->duration_ms);
+}
+
+static void
+stress_lookup(Stress__Stress_Service *s, const Stress__Query *q,
+	      Stress__Address_Closure closure, void *d)
+{
+	size_t i;
+	(void) s;
+
+	for (i = 0; i < n_book; i++) {
+		const Row *r = &book[i];
+		Stress__Address a = STRESS__ADDRESS__INIT;
+
+		if (!row_matches(r, q->first_name, q->last_name))
+			continue;
+		a.id = q->id;
+		a.sent_ns = q->sent_ns;
+		a.first_name = r->first;
+		a.last_name = r->last;
+		a.street = r->street;
+		a.city = r->city;
+		a.state = r->state;
+		a.zip = r->zip;
+		a.phone = r->phone;
+		closure(&a, d);
+	}
+	closure(NULL, d);	/* the end of the stream */
 }
 
 typedef struct {
@@ -260,6 +397,41 @@ on_rsp(const Stress__Rsp *rsp, void *closure_data)
 	record_latency(rsp->sent_ns);
 }
 
+/* One record of the answer to call `id`: it must be one the book has, for a
+ * name that the query matches. */
+static void
+on_address(const Stress__Address *a, void *closure_data)
+{
+	int64_t id = (int64_t) (intptr_t) closure_data;
+	const char *first, *last;
+	size_t i;
+	int ok = 0;
+
+	if (a == NULL)
+		return;
+	replies_got++;
+	query_for(id, &first, &last);
+	if (a->id != id)
+		wrong_replies++;
+	else {
+		for (i = 0; i < n_book && !ok; i++) {
+			const Row *r = &book[i];
+
+			ok = row_matches(r, first, last) &&
+			     strcmp(a->first_name, r->first) == 0 &&
+			     strcmp(a->last_name, r->last) == 0 &&
+			     strcmp(a->street, r->street) == 0 &&
+			     strcmp(a->city, r->city) == 0 &&
+			     strcmp(a->state, r->state) == 0 &&
+			     strcmp(a->zip, r->zip) == 0 &&
+			     strcmp(a->phone, r->phone) == 0;
+		}
+		if (!ok)
+			wrong_replies++;
+	}
+	record_latency(a->sent_ns);
+}
+
 static void
 start_one(void)
 {
@@ -269,7 +441,7 @@ start_one(void)
 	void *tag = (void *) (intptr_t) id;
 
 	if (m == M_MIXED)
-		m = (Method) (id % 4);
+		m = (Method) (id % 5);
 	req.id = id;
 	req.duration_ms = cfg.duration_ms;
 	pending++;
@@ -286,6 +458,19 @@ start_one(void)
 		else
 			stress__stress__delay(svc, &req, on_rsp, tag);
 		break;
+	case M_LOOKUP: {
+		Stress__Query q = STRESS__QUERY__INIT;
+		const char *first, *last;
+
+		query_for(id, &first, &last);
+		q.id = id;
+		q.sent_ns = now_ns();
+		q.first_name = (char *) first;
+		q.last_name = (char *) last;
+		replies_expected += count_matches(first, last);
+		stress__stress__lookup(svc, &q, on_address, tag);
+		break;
+	}
 	default: {
 		Stress__Req__InputStream *in =
 			stress__stress__echo(svc, NULL, on_rsp, tag);
@@ -450,9 +635,9 @@ static void
 usage(const char *prog)
 {
 	fprintf(stderr,
-		"usage: %s [-n clients] [-m noop|spin|delay|echo|mixed] [-p pending]\n"
-		"          [-r requests] [-d duration_ms] [-c echo_messages]\n"
-		"          [-P port] [-t seconds]\n", prog);
+		"usage: %s [-n clients] [-m noop|spin|delay|echo|lookup|mixed]\n"
+		"          [-p pending] [-r requests] [-d duration_ms] [-c echo_messages]\n"
+		"          [-f addresses.tsv] [-P port] [-t seconds]\n", prog);
 	exit(2);
 }
 
@@ -481,18 +666,19 @@ main(int argc, char **argv)
 	double mean_sum = 0;
 	int n_results = 0;
 
-	while ((opt = getopt(argc, argv, "n:m:p:r:d:c:P:t:h")) != -1) {
+	while ((opt = getopt(argc, argv, "n:m:p:r:d:c:f:P:t:h")) != -1) {
 		switch (opt) {
 		case 'n': cfg.n_clients = (int) num_arg(argv[0], optarg, 1); break;
 		case 'p': cfg.pending = (int) num_arg(argv[0], optarg, 1); break;
 		case 'r': cfg.requests = num_arg(argv[0], optarg, 1); break;
 		case 'd': cfg.duration_ms = (int) num_arg(argv[0], optarg, 0); break;
 		case 'c': cfg.echo_count = (int) num_arg(argv[0], optarg, 0); break;
+		case 'f': cfg.book_path = optarg; break;
 		case 'P': cfg.port = (unsigned) num_arg(argv[0], optarg, 1); break;
 		case 't': cfg.timeout_s = (int) num_arg(argv[0], optarg, 1); break;
 		case 'm': {
 			int k, found = 0;
-			for (k = 0; k < 5; k++)
+			for (k = 0; k < N_METHODS; k++)
 				if (strcmp(optarg, method_names[k]) == 0) {
 					cfg.method = (Method) k;
 					found = 1;
@@ -506,6 +692,12 @@ main(int argc, char **argv)
 	}
 	if (optind != argc)
 		usage(argv[0]);
+	if (cfg.method == M_LOOKUP || cfg.method == M_MIXED) {
+		if (cfg.book_path == NULL)
+			cfg.book_path = "stress/addresses.tsv";
+		if (load_book(cfg.book_path) != 0)
+			return 2;
+	}
 
 	children = calloc((size_t) cfg.n_clients + 1, sizeof(*children));
 	test_assert(children != NULL);

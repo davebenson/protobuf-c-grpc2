@@ -26,7 +26,8 @@ EXTRA_DIST = CMakeLists.txt \
 	t/test-assert.h t/free-port.h t/tls-backend.h t/tls-backend-openssl.c t/tls-backend-gnutls.c t/tls-test-certs.h t/tls-interop.c \
 	examples/greeter.proto examples/libuv-server.c \
 	examples/libuv-client.c examples/smoke-test.sh examples/background-rpc.c \
-	stress/stress.proto stress/stress.c stress/smoke.sh
+	stress/stress.proto stress/stress.c stress/smoke.sh \
+	stress/addresses.tsv
 
 # ---- core: no event loop or TLS dependencies ----
 lib_LTLIBRARIES += libprotobuf-c-grpc2.la
