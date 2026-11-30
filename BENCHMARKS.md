@@ -61,6 +61,36 @@ Calls per second, the whole run (4 clients). Larger is better.
 Latencies are in microseconds. Every run answered all 1,000,000 calls with
 2,274,256 replies and no errors.
 
+## Memory
+
+Peak resident set size (MB) of each process, as the driver's `wait4()` reports
+it: the server, and one of the 4 clients (the mean of the four; the largest was
+never more than 1.5 MB above it). Smaller is better. The server is one
+process and each client is one process, so the whole run is the server plus
+four clients.
+
+| Server | Client | Server MB | Client MB (each) |
+|--------|--------|----------:|-----------------:|
+| C      | C      | 2.9       | 4.3              |
+| C      | C++    | 3.4       | 15.9             |
+| C++    | C      | 18.8      | 4.4              |
+| C++    | C++    | 24.3      | 13.7             |
+| C      | Rust   | 3.4       | 26.6             |
+| Rust   | C      | 8.4       | 4.4              |
+| Rust   | Rust   | 10.5      | 29.1             |
+| C      | Go     | 3.5       | 29.3             |
+| Go     | C      | 22.9      | 4.4              |
+| Go     | Go     | 26.3      | 28.9             |
+
+These come from a second pass over the ten combinations, made after the
+driver learned to report memory; its throughput and latency differ a little
+from the tables above (by up to about 10 percent, and Rust and Go by more
+in a few cells), which is the run-to-run variation, not a change in the code.
+The memory figures are the peak of the whole process, including the runtime
+(the Go and Rust runtimes, the gRPC C++ thread pool) and the code and
+libraries that are mapped in, not only what the calls use, and they were not
+repeated.
+
 ## How it was measured
 
 * Machine: Apple M1 Pro, 8 cores, macOS 14.4. Everything ran on it, over the
@@ -101,6 +131,9 @@ Latencies are in microseconds. Every run answered all 1,000,000 calls with
   batching, connection count), so their numbers are what a straightforward
   implementation of the service gives, not the best they can do. The C server
   is a single thread and does not use the other cores.
+* The C server needs 3 MB; the others 8 to 26 MB. The C client needs 4 MB; the
+  others 14 to 29 MB. Part of that is the runtime and the libraries rather
+  than per call state, and I have not separated them.
 * All of the implementations answered every call correctly (the clients check
   each reply and the reply count).
 

@@ -54,6 +54,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/resource.h>
 #include <sys/socket.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -63,6 +64,18 @@
 extern "C" const char *test_backend_name(void);	/* the loop backend, t/loop-backend-*.c */
 
 static pid_t *children;
+
+/* peak resident set size of a finished child, in MB (bytes on macOS,
+ * kilobytes elsewhere) */
+static double
+peak_rss_mb(const struct rusage *ru)
+{
+#ifdef __APPLE__
+	return (double) ru->ru_maxrss / (1024.0 * 1024.0);
+#else
+	return (double) ru->ru_maxrss / 1024.0;
+#endif
+}
 static int n_children;
 
 static void
@@ -226,6 +239,8 @@ main(int argc, char **argv)
 	int opt, i, status, failed = 0;
 	int server_fd, *client_fd;
 	pid_t server_pid;
+	struct rusage ru_server;
+	double server_rss = 0, client_rss_sum = 0, client_rss_max = 0;
 	char line[512];
 	Result total, r;
 	int64_t t0, t1;
@@ -366,13 +381,22 @@ main(int argc, char **argv)
 			if (children[i + 1] > 0)
 				kill(children[i + 1], SIGKILL);
 	for (i = 0; i < cfg.n_clients; i++) {
+		struct rusage ru;
+
 		if (children[i + 1] > 0 &&
-		    waitpid(children[i + 1], &status, 0) > 0 &&
-		    !(WIFEXITED(status) && WEXITSTATUS(status) == 0))
-			failed = 1;
+		    wait4(children[i + 1], &status, 0, &ru) > 0) {
+			double mb = peak_rss_mb(&ru);
+
+			client_rss_sum += mb;
+			if (mb > client_rss_max)
+				client_rss_max = mb;
+			if (!(WIFEXITED(status) && WEXITSTATUS(status) == 0))
+				failed = 1;
+		}
 	}
 	kill(server_pid, SIGTERM);
-	waitpid(server_pid, NULL, 0);
+	if (wait4(server_pid, NULL, 0, &ru_server) > 0)
+		server_rss = peak_rss_mb(&ru_server);
 	alarm(0);
 
 	if (n_results != cfg.n_clients)
@@ -391,6 +415,8 @@ main(int argc, char **argv)
 		printf("  latency (us): mean %.0f, stddev %.0f, median %.0f, "
 		       "worst p99 %u, max %u\n", pooled_mean, sqrt(pooled_var),
 		       p50_sum / n_results, worst_p99, worst_max);
+	printf("  peak memory (MB): server %.1f, clients %.1f each (max %.1f)\n",
+	       server_rss, client_rss_sum / cfg.n_clients, client_rss_max);
 	puts(failed ? "FAILED" : "ok");
 	return failed ? 1 : 0;
 }
