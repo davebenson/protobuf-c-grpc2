@@ -11,6 +11,7 @@ AC_CONFIG_MACRO_DIR([m4])
 AM_INIT_AUTOMAKE([foreign 1.11 -Wall -Wno-portability silent-rules subdir-objects])
 AM_SILENT_RULES([yes])
 AC_PROG_CC
+AC_PROG_CXX
 AC_USE_SYSTEM_EXTENSIONS
 LT_INIT
 
@@ -128,6 +129,20 @@ AS_IF([test "x$with_protoc" != x], [PROTOC="$with_protoc"], [AC_PATH_PROG([PROTO
 AS_IF([test "x$with_protoc_gen_c" != x], [PROTOC_GEN_C="$with_protoc_gen_c"], [AC_PATH_PROG([PROTOC_GEN_C], [protoc-gen-c])])
 AC_SUBST([PROTOC])
 AC_SUBST([PROTOC_GEN_C])
+# gRPC C++ is optional: with it, the stress test can run its server or its
+# clients on gRPC C++ (needs the protoc and grpc_cpp_plugin of the same
+# installation as libgrpc++ and libprotobuf).
+AC_ARG_WITH([grpcpp], AS_HELP_STRING([--without-grpcpp], [do not build the gRPC C++ side of the stress test]))
+have_grpcpp=no
+AS_IF([test "x$with_grpcpp" != xno],
+      [PKG_CHECK_MODULES([GRPCPP], [grpc++ protobuf], [have_grpcpp=yes], [have_grpcpp=no])
+       AS_IF([test "$have_grpcpp" = yes],
+             [grpcpp_prefix=`$PKG_CONFIG --variable=prefix grpc++`
+              AC_PATH_PROG([GRPCPP_PROTOC], [protoc], [], [$grpcpp_prefix/bin])
+              AC_PATH_PROG([GRPCPP_PLUGIN], [grpc_cpp_plugin], [], [$grpcpp_prefix/bin])
+              AS_IF([test -z "$GRPCPP_PROTOC" -o -z "$GRPCPP_PLUGIN"], [have_grpcpp=no])])])
+AM_CONDITIONAL([BUILD_STRESS_CPP],
+               [test "$have_grpcpp" = yes -a -n "$PROTOC" -a -n "$PROTOC_GEN_C"])
 AC_ARG_ENABLE([examples], AS_HELP_STRING([--disable-examples], [do not build the libuv examples]))
 AM_CONDITIONAL([BUILD_TESTS], [test -n "$PROTOC" -a -n "$PROTOC_GEN_C"])
 AM_CONDITIONAL([BUILD_ENDPOINTS_TEST],

@@ -543,20 +543,73 @@ if(BUILD_TESTS)
   endforeach()
 endif()
 
-# ---- stress: forks a server and N clients (see stress/stress.c) ----
+# ---- stress: forks a server and N clients (see stress/driver.cc) ----
+# The driver is C++; the protobuf-c-grpc2 implementation (impl-c.c) is linked
+# with each backend. If gRPC C++ is installed (pkg-config grpc++, perhaps with
+# PKG_CONFIG_PATH), its implementation (impl-cpp.cc) is built too, so the
+# stress test can run the C server against C++ clients and the other way
+# around (-S, -C).
+option(WITH_GRPCPP "Build the gRPC C++ implementation of the stress test" ON)
 if(BUILD_TESTS AND BACKENDS)
+  include(CheckLanguage)
+  check_language(CXX)
+endif()
+if(BUILD_TESTS AND BACKENDS AND CMAKE_CXX_COMPILER)
+  enable_language(CXX)
   file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/stress)
   grpc2_protoc(stress stress)
+
+  set(STRESS_CPP_LIB "")
+  if(WITH_GRPCPP)
+    pkg_check_modules(GRPCPP IMPORTED_TARGET grpc++ protobuf)
+  endif()
+  if(GRPCPP_FOUND)
+    # protoc and the plugin must be the ones of the installation that
+    # libprotobuf and libgrpc++ come from, not the protoc used for protobuf-c
+    pkg_get_variable(GRPCPP_PREFIX grpc++ prefix)
+    find_program(GRPCPP_PROTOC protoc HINTS ${GRPCPP_PREFIX}/bin NO_DEFAULT_PATH)
+    find_program(GRPCPP_PLUGIN grpc_cpp_plugin HINTS ${GRPCPP_PREFIX}/bin NO_DEFAULT_PATH)
+    if(NOT GRPCPP_PROTOC OR NOT GRPCPP_PLUGIN)
+      message(STATUS "grpc++ found, but not its protoc and grpc_cpp_plugin: no C++ stress")
+    else()
+      set(STRESS_CPP_GEN
+        ${CMAKE_CURRENT_BINARY_DIR}/stress/stress.pb.cc
+        ${CMAKE_CURRENT_BINARY_DIR}/stress/stress.grpc.pb.cc)
+      add_custom_command(
+        OUTPUT ${STRESS_CPP_GEN}
+               ${CMAKE_CURRENT_BINARY_DIR}/stress/stress.pb.h
+               ${CMAKE_CURRENT_BINARY_DIR}/stress/stress.grpc.pb.h
+        COMMAND ${GRPCPP_PROTOC} --plugin=protoc-gen-grpc=${GRPCPP_PLUGIN}
+                -I${CMAKE_CURRENT_SOURCE_DIR}/stress
+                --cpp_out=${CMAKE_CURRENT_BINARY_DIR}/stress
+                --grpc_out=${CMAKE_CURRENT_BINARY_DIR}/stress
+                ${CMAKE_CURRENT_SOURCE_DIR}/stress/stress.proto
+        DEPENDS stress/stress.proto)
+      add_library(stress-cpp STATIC stress/impl-cpp.cc ${STRESS_CPP_GEN})
+      target_include_directories(stress-cpp PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/stress ${CMAKE_CURRENT_BINARY_DIR}/stress)
+      target_link_libraries(stress-cpp PRIVATE PkgConfig::GRPCPP)
+      set_target_properties(stress-cpp PROPERTIES CXX_STANDARD 17
+        CXX_STANDARD_REQUIRED ON)
+      set(STRESS_CPP_LIB stress-cpp)
+      message(STATUS "stress: with the gRPC C++ implementation")
+    endif()
+  endif()
+
   set(STRESS_BINARIES "")
   foreach(backend ${BACKENDS})
     string(REGEX REPLACE "-embed$" "" lib ${backend})
-    add_executable(stress-${backend} stress/stress.c
-      t/loop-backend-${backend}.c
+    add_executable(stress-${backend} stress/driver.cc stress/common.c
+      stress/impl-c.c t/loop-backend-${backend}.c
       ${CMAKE_CURRENT_BINARY_DIR}/stress/stress.pb-c.c)
     target_include_directories(stress-${backend} PRIVATE
       ${CMAKE_CURRENT_SOURCE_DIR}/t
       ${CMAKE_CURRENT_BINARY_DIR}/stress)
     target_link_libraries(stress-${backend} protobuf-c-grpc2-${lib})
+    if(STRESS_CPP_LIB)
+      target_compile_definitions(stress-${backend} PRIVATE STRESS_HAVE_CPP=1)
+      target_link_libraries(stress-${backend} ${STRESS_CPP_LIB})
+    endif()
     list(APPEND STRESS_BINARIES $<TARGET_FILE:stress-${backend}>)
   endforeach()
   add_test(NAME stress-smoke

@@ -711,7 +711,7 @@ Stream implementations set `input_descriptor` to the request type. Errors are re
 
 ## Stress testing
 
-`stress/stress.c` forks a server and N clients on one machine. Each client
+`stress/driver.cc` forks a server and N clients on one machine. Each client
 keeps a fixed number of requests in flight and stops after a given number of
 them have been answered; the program prints throughput and latency and exits
 nonzero if any call failed or went missing. It is built once per I/O backend
@@ -728,6 +728,17 @@ short run of every method (`stress/smoke.sh`).
   messages, each answered), `lookup` (a small address book: the request is a
   first and last name, the response is a stream of that person's address
   records; see below), or `mixed` (all of them in turn).
+* `-S` and `-C` pick the implementation of the server and of the clients:
+  `c` (this library, the default) or `cpp` (gRPC C++). They are separate, so
+  `-S cpp -C c` runs this library's clients against a gRPC C++ server (and
+  `-S c -C cpp` the reverse), which checks the two against each other. The C++
+  side (`stress/impl-cpp.cc`, written with the callback API) is built if
+  pkg-config finds `grpc++` (perhaps with `PKG_CONFIG_PATH`; its `protoc` and
+  `grpc_cpp_plugin` must be those of the same installation as libgrpc++), and
+  can be turned off with `-DWITH_GRPCPP=OFF` / `--without-grpcpp`; `smoke.sh`
+  then runs every method for each combination. If libgrpc++ is in a directory
+  that is not on the linker's path, give Autotools
+  `LDFLAGS=-Wl,-rpath,<dir>`.
 * `-f` the address book for `lookup` and `mixed`: `stress/addresses.tsv` is
   100 invented records, tab separated (first name, last name, street, city,
   state, zip, phone). The server answers from it, and each client checks every
@@ -735,6 +746,12 @@ short run of every method (`stress/smoke.sh`).
   queries give a person with two addresses, some only a last name (so several
   people), and every seventh asks for somebody who is not in the book (an empty
   stream).
+
+The program is split so that the implementations are parallel:
+`common.h`/`common.c` (the options, the address book, the checks, the latency
+log), `impl-c.c` (this library's server and client, on the event loop backend
+the binary is linked with), `impl-cpp.cc` (gRPC C++) and `driver.cc` (options,
+forking, the report).
 
 ## Examples
 

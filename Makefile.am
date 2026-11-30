@@ -1,6 +1,7 @@
 ACLOCAL_AMFLAGS = -I m4
 
 check_PROGRAMS =
+check_LTLIBRARIES =
 TESTS =
 BUILT_SOURCES =
 CLEANFILES =
@@ -26,7 +27,8 @@ EXTRA_DIST = CMakeLists.txt \
 	t/test-assert.h t/free-port.h t/tls-backend.h t/tls-backend-openssl.c t/tls-backend-gnutls.c t/tls-test-certs.h t/tls-interop.c \
 	examples/greeter.proto examples/libuv-server.c \
 	examples/libuv-client.c examples/smoke-test.sh examples/background-rpc.c \
-	stress/stress.proto stress/stress.c stress/smoke.sh \
+	stress/stress.proto stress/driver.cc stress/common.c stress/common.h \
+	stress/impl-c.c stress/impl-cpp.cc stress/smoke.sh \
 	stress/addresses.tsv
 
 # ---- core: no event loop or TLS dependencies ----
@@ -545,14 +547,32 @@ endif
 stress/stress.pb-c.c stress/stress.pb-c.h: $(top_srcdir)/stress/stress.proto
 	$(AM_V_GEN)$(MKDIR_P) stress && $(PROTOC) --plugin=protoc-gen-c=$(PROTOC_GEN_C) -I$(top_srcdir)/stress --c_out=$(top_builddir)/stress $(top_srcdir)/stress/stress.proto
 CLEANFILES += stress/stress.pb-c.c stress/stress.pb-c.h
+# the gRPC C++ implementation, if gRPC C++ is there: a library the stress
+# programs of every backend link
+STRESS_CPP_CPPFLAGS =
+STRESS_CPP_LIBS =
+if BUILD_STRESS_CPP
+STRESS_CPP_CPPFLAGS += -DSTRESS_HAVE_CPP=1
+STRESS_CPP_LIBS += stress/libstress-cpp.la
+stress/stress.pb.cc stress/stress.pb.h stress/stress.grpc.pb.cc stress/stress.grpc.pb.h: $(top_srcdir)/stress/stress.proto
+	$(AM_V_GEN)$(MKDIR_P) stress && $(GRPCPP_PROTOC) --plugin=protoc-gen-grpc=$(GRPCPP_PLUGIN) -I$(top_srcdir)/stress --cpp_out=$(top_builddir)/stress --grpc_out=$(top_builddir)/stress $(top_srcdir)/stress/stress.proto
+CLEANFILES += stress/stress.pb.cc stress/stress.pb.h stress/stress.grpc.pb.cc stress/stress.grpc.pb.h
+BUILT_SOURCES += stress/stress.pb.cc stress/stress.pb.h stress/stress.grpc.pb.cc stress/stress.grpc.pb.h
+check_LTLIBRARIES += stress/libstress-cpp.la
+stress_libstress_cpp_la_SOURCES = stress/impl-cpp.cc stress/common.h
+nodist_stress_libstress_cpp_la_SOURCES = stress/stress.pb.cc stress/stress.grpc.pb.cc
+stress_libstress_cpp_la_CPPFLAGS = $(AM_CPPFLAGS) $(GRPCPP_CFLAGS) -I$(srcdir)/stress -I$(builddir)/stress
+stress_libstress_cpp_la_CXXFLAGS = $(AM_CXXFLAGS) $(CXXFLAGS) -std=c++17
+stress_libstress_cpp_la_LIBADD = $(GRPCPP_LIBS)
+endif
 if BUILD_UV_TESTS
 BUILT_SOURCES += stress/stress.pb-c.c stress/stress.pb-c.h
 check_PROGRAMS += stress/stress-uv
 TESTS += stress/smoke.sh
-stress_stress_uv_SOURCES = stress/stress.c t/loop-backend-uv.c
+stress_stress_uv_SOURCES = stress/driver.cc stress/common.c stress/impl-c.c t/loop-backend-uv.c
 nodist_stress_stress_uv_SOURCES = stress/stress.pb-c.c stress/stress.pb-c.h
-stress_stress_uv_CPPFLAGS = $(AM_CPPFLAGS) $(LIBUV_CFLAGS) -I$(srcdir)/t -I$(builddir)/stress
-stress_stress_uv_LDADD = libprotobuf-c-grpc2-uv.la libprotobuf-c-grpc2.la $(LIBUV_LIBS)
+stress_stress_uv_CPPFLAGS = $(AM_CPPFLAGS) $(STRESS_CPP_CPPFLAGS) $(LIBUV_CFLAGS) -I$(srcdir)/t -I$(builddir)/stress
+stress_stress_uv_LDADD = $(STRESS_CPP_LIBS) libprotobuf-c-grpc2-uv.la libprotobuf-c-grpc2.la $(LIBUV_LIBS)
 endif
 if BUILD_POLL_TESTS
 BUILT_SOURCES += stress/stress.pb-c.c stress/stress.pb-c.h
@@ -560,10 +580,10 @@ check_PROGRAMS += stress/stress-poll
 if !BUILD_UV_TESTS
 TESTS += stress/smoke.sh
 endif
-stress_stress_poll_SOURCES = stress/stress.c t/loop-backend-poll.c
+stress_stress_poll_SOURCES = stress/driver.cc stress/common.c stress/impl-c.c t/loop-backend-poll.c
 nodist_stress_stress_poll_SOURCES = stress/stress.pb-c.c stress/stress.pb-c.h
-stress_stress_poll_CPPFLAGS = $(AM_CPPFLAGS) -I$(srcdir)/t -I$(builddir)/stress
-stress_stress_poll_LDADD = libprotobuf-c-grpc2-poll.la libprotobuf-c-grpc2.la
+stress_stress_poll_CPPFLAGS = $(AM_CPPFLAGS) $(STRESS_CPP_CPPFLAGS) -I$(srcdir)/t -I$(builddir)/stress
+stress_stress_poll_LDADD = $(STRESS_CPP_LIBS) libprotobuf-c-grpc2-poll.la libprotobuf-c-grpc2.la
 endif
 
 if BUILD_DISPATCH_TESTS
@@ -574,14 +594,14 @@ if !BUILD_POLL_TESTS
 TESTS += stress/smoke.sh
 endif
 endif
-stress_stress_dispatch_SOURCES = stress/stress.c t/loop-backend-dispatch.c
+stress_stress_dispatch_SOURCES = stress/driver.cc stress/common.c stress/impl-c.c t/loop-backend-dispatch.c
 nodist_stress_stress_dispatch_SOURCES = stress/stress.pb-c.c stress/stress.pb-c.h
-stress_stress_dispatch_CPPFLAGS = $(AM_CPPFLAGS) $(PROTOBUF_C_RPC_CFLAGS) -I$(srcdir)/t -I$(builddir)/stress
-stress_stress_dispatch_LDADD = libprotobuf-c-grpc2-dispatch.la libprotobuf-c-grpc2.la $(PROTOBUF_C_RPC_LIBS) $(PROTOBUF_C_LIBS)
-stress_stress_dispatch_embed_SOURCES = stress/stress.c t/loop-backend-dispatch-embed.c
+stress_stress_dispatch_CPPFLAGS = $(AM_CPPFLAGS) $(STRESS_CPP_CPPFLAGS) $(PROTOBUF_C_RPC_CFLAGS) -I$(srcdir)/t -I$(builddir)/stress
+stress_stress_dispatch_LDADD = $(STRESS_CPP_LIBS) libprotobuf-c-grpc2-dispatch.la libprotobuf-c-grpc2.la $(PROTOBUF_C_RPC_LIBS) $(PROTOBUF_C_LIBS)
+stress_stress_dispatch_embed_SOURCES = stress/driver.cc stress/common.c stress/impl-c.c t/loop-backend-dispatch-embed.c
 nodist_stress_stress_dispatch_embed_SOURCES = stress/stress.pb-c.c stress/stress.pb-c.h
-stress_stress_dispatch_embed_CPPFLAGS = $(AM_CPPFLAGS) $(PROTOBUF_C_RPC_CFLAGS) -I$(srcdir)/t -I$(builddir)/stress
-stress_stress_dispatch_embed_LDADD = libprotobuf-c-grpc2-dispatch.la libprotobuf-c-grpc2.la $(PROTOBUF_C_RPC_LIBS) $(PROTOBUF_C_LIBS)
+stress_stress_dispatch_embed_CPPFLAGS = $(AM_CPPFLAGS) $(STRESS_CPP_CPPFLAGS) $(PROTOBUF_C_RPC_CFLAGS) -I$(srcdir)/t -I$(builddir)/stress
+stress_stress_dispatch_embed_LDADD = $(STRESS_CPP_LIBS) libprotobuf-c-grpc2-dispatch.la libprotobuf-c-grpc2.la $(PROTOBUF_C_RPC_LIBS) $(PROTOBUF_C_LIBS)
 endif
 
 if BUILD_GLIB_TESTS
@@ -594,10 +614,10 @@ TESTS += stress/smoke.sh
 endif
 endif
 endif
-stress_stress_glib_SOURCES = stress/stress.c t/loop-backend-glib.c
+stress_stress_glib_SOURCES = stress/driver.cc stress/common.c stress/impl-c.c t/loop-backend-glib.c
 nodist_stress_stress_glib_SOURCES = stress/stress.pb-c.c stress/stress.pb-c.h
-stress_stress_glib_CPPFLAGS = $(AM_CPPFLAGS) $(GLIB_CFLAGS) -I$(srcdir)/t -I$(builddir)/stress
-stress_stress_glib_LDADD = libprotobuf-c-grpc2-glib.la libprotobuf-c-grpc2.la $(GLIB_LIBS)
+stress_stress_glib_CPPFLAGS = $(AM_CPPFLAGS) $(STRESS_CPP_CPPFLAGS) $(GLIB_CFLAGS) -I$(srcdir)/t -I$(builddir)/stress
+stress_stress_glib_LDADD = $(STRESS_CPP_LIBS) libprotobuf-c-grpc2-glib.la libprotobuf-c-grpc2.la $(GLIB_LIBS)
 endif
 
 

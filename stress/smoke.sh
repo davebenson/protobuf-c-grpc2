@@ -1,6 +1,8 @@
 #!/bin/sh
 # Run each given stress binary (default: the ones built in ./stress) for every
-# method with a few clients, and fail if any run does.
+# method with a few clients, and fail if any run does. If the binaries have
+# the gRPC C++ implementation, also run the C server against C++ clients and
+# the other way around (and, once, C++ against C++).
 # usage: smoke.sh [stress-binary ...]
 if [ $# -eq 0 ]; then
 	for b in ./stress/stress-uv ./stress/stress-poll \
@@ -13,11 +15,24 @@ fi
 port=${STRESS_PORT:-50161}
 book=$(dirname "$0")/addresses.tsv
 status=0
+first=yes
 for bin in "$@"; do
-	for method in noop spin delay echo lookup mixed; do
-		"$bin" -n 3 -p 8 -r 300 -d 1 -m "$method" -f "$book" -P "$port" -t 60 \
-			|| status=1
-		port=$((port + 1))	# no clash with sockets left in TIME_WAIT
+	combos="c:c"
+	# exit status 2 means "built without gRPC C++"
+	"$bin" -S cpp -r 1 -P "$port" >/dev/null 2>&1
+	if [ $? -ne 2 ]; then
+		combos="$combos cpp:c c:cpp"
+		[ $first = yes ] && combos="$combos cpp:cpp"
+		port=$((port + 1))
+	fi
+	first=no
+	for combo in $combos; do
+		for method in noop spin delay echo lookup mixed; do
+			"$bin" -n 3 -p 8 -r 300 -d 1 -m "$method" -f "$book" \
+				-S "${combo%:*}" -C "${combo#*:}" -P "$port" -t 60 \
+				|| status=1
+			port=$((port + 1))	# no clash with sockets left in TIME_WAIT
+		done
 	done
 done
 exit $status
