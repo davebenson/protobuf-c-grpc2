@@ -46,6 +46,7 @@ typedef struct {
 	uint64_t completed, errors, replies;
 	double elapsed_s;
 	double mean_us;
+	double stddev_us;	/* of the latencies of this client (population) */
 	uint32_t min_us, p50_us, p99_us, max_us;
 } Result;
 
@@ -100,7 +101,7 @@ void result_summarize(Result *r, uint64_t completed, uint64_t errors,
  *            start its calls and its clock, so that the setup of any client
  *            is out of every client's time. At the end it writes one line
  *              result completed=N errors=N replies=N elapsed_s=F mean_us=F
- *                     min_us=N p50_us=N p99_us=N max_us=N
+ *                     stddev_us=F min_us=N p50_us=N p99_us=N max_us=N
  *            (a single line, fields in this order) and exits with 0, or
  *            with another status if anything failed.
  *

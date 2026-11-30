@@ -32,6 +32,8 @@ AM_CONDITIONAL([WITH_UV], [test "$have_uv" = yes])
 
 # Thread safe clients use pthread mutexes.
 AC_SEARCH_LIBS([pthread_mutex_init], [pthread])
+# the stress test takes a square root
+AC_SEARCH_LIBS([sqrt], [m])
 
 # The poll(2) adapter needs nothing but POSIX sockets.
 AC_ARG_WITH([poll], AS_HELP_STRING([--without-poll], [do not build the poll(2) adapter]))

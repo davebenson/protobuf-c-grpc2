@@ -608,7 +608,7 @@ if(BUILD_TESTS AND BACKENDS AND CMAKE_CXX_COMPILER)
     file(GLOB STRESS_RUST_SRC stress/rust/src/*.rs)
     add_custom_command(
       OUTPUT ${STRESS_RUST_BIN}
-      COMMAND ${CMAKE_COMMAND} -E env --unset=MAKEFLAGS PROTOC=${PROTOC}
+      COMMAND ${CMAKE_COMMAND} -E env --unset=MAKEFLAGS --unset=MFLAGS PROTOC=${PROTOC}
               CARGO_TARGET_DIR=${CMAKE_CURRENT_BINARY_DIR}/stress-rust
               ${CARGO} build --release
               --manifest-path ${CMAKE_CURRENT_SOURCE_DIR}/stress/rust/Cargo.toml
@@ -649,7 +649,7 @@ if(BUILD_TESTS AND BACKENDS AND CMAKE_CXX_COMPILER)
     target_include_directories(stress-${backend} PRIVATE
       ${CMAKE_CURRENT_SOURCE_DIR}/t
       ${CMAKE_CURRENT_BINARY_DIR}/stress)
-    target_link_libraries(stress-${backend} protobuf-c-grpc2-${lib})
+    target_link_libraries(stress-${backend} protobuf-c-grpc2-${lib} m)
     if(STRESS_CPP_LIB)
       target_compile_definitions(stress-${backend} PRIVATE STRESS_HAVE_CPP=1)
       target_link_libraries(stress-${backend} ${STRESS_CPP_LIB})

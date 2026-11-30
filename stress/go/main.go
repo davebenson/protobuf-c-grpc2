@@ -15,6 +15,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"os"
 	"sort"
@@ -336,7 +337,7 @@ func runClient(o *options) (int, error) {
 	}
 	lat := t.latencies
 	sort.Slice(lat, func(i, j int) bool { return lat[i] < lat[j] })
-	var mean float64
+	var mean, stddev float64
 	var min, p50, p99, max uint32
 	if n := len(lat); n > 0 {
 		var sum float64
@@ -347,10 +348,17 @@ func runClient(o *options) (int, error) {
 		if i99 > n-1 {
 			i99 = n - 1
 		}
-		mean, min, p50, p99, max = sum/float64(n), lat[0], lat[n/2], lat[i99], lat[n-1]
+		mean = sum / float64(n)
+		// the deviations from the mean, not sum(x^2) - mean^2: that loses digits
+		var sq float64
+		for _, x := range lat {
+			sq += (float64(x) - mean) * (float64(x) - mean)
+		}
+		stddev = math.Sqrt(sq / float64(n))
+		min, p50, p99, max = lat[0], lat[n/2], lat[i99], lat[n-1]
 	}
-	fmt.Printf("result completed=%d errors=%d replies=%d elapsed_s=%.6f mean_us=%.1f min_us=%d p50_us=%d p99_us=%d max_us=%d\n",
-		o.requests, t.errors, t.replies, float64(end-start)/1e9, mean, min, p50, p99, max)
+	fmt.Printf("result completed=%d errors=%d replies=%d elapsed_s=%.6f mean_us=%.1f stddev_us=%.1f min_us=%d p50_us=%d p99_us=%d max_us=%d\n",
+		o.requests, t.errors, t.replies, float64(end-start)/1e9, mean, stddev, min, p50, p99, max)
 	if bad {
 		return 1, nil
 	}

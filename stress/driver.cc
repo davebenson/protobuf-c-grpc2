@@ -48,6 +48,7 @@
 #include <errno.h>
 #include <getopt.h>
 #include <inttypes.h>
+#include <math.h>
 #include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -230,8 +231,9 @@ main(int argc, char **argv)
 	int64_t t0, t1;
 	double p50_sum = 0;
 	uint32_t worst_p99 = 0, worst_max = 0;
-	double mean_sum = 0;
 	int n_results = 0;
+	Result *results;
+	double pooled_mean = 0, pooled_var = 0, n_samples = 0;
 
 	while ((opt = getopt(argc, argv, "n:m:p:r:d:c:f:g:S:C:P:t:h")) != -1) {
 		switch (opt) {
@@ -320,6 +322,9 @@ main(int argc, char **argv)
 			failed = 1;
 
 	memset(&total, 0, sizeof total);
+	results = (Result *) calloc((size_t) cfg.n_clients, sizeof(*results));
+	if (results == NULL)
+		return 1;
 	for (i = 0; i < cfg.n_clients && !failed; i++) {
 		if (proto_read_line(client_fd[i], line, sizeof line) != 0 ||
 		    proto_parse_result(line, &r) != 0) {
@@ -327,11 +332,11 @@ main(int argc, char **argv)
 			failed = 1;
 			break;
 		}
+		results[n_results] = r;
 		total.completed += r.completed;
 		total.errors += r.errors;
 		total.replies += r.replies;
 		p50_sum += r.p50_us;
-		mean_sum += r.mean_us;
 		if (r.p99_us > worst_p99)
 			worst_p99 = r.p99_us;
 		if (r.max_us > worst_max)
@@ -339,6 +344,23 @@ main(int argc, char **argv)
 		n_results++;
 	}
 	t1 = now_ns();
+	/* the latencies of all clients as one set: the mean of the means, and
+	 * the variance within each client plus the spread of their means (each
+	 * client has as many samples as it has replies) */
+	for (i = 0; i < n_results; i++) {
+		n_samples += (double) results[i].replies;
+		pooled_mean += (double) results[i].replies * results[i].mean_us;
+	}
+	if (n_samples > 0) {
+		pooled_mean /= n_samples;
+		for (i = 0; i < n_results; i++) {
+			double d = results[i].mean_us - pooled_mean;
+
+			pooled_var += (double) results[i].replies *
+				      (results[i].stddev_us * results[i].stddev_us + d * d);
+		}
+		pooled_var /= n_samples;
+	}
 	if (failed)
 		for (i = 0; i < cfg.n_clients; i++)
 			if (children[i + 1] > 0)
@@ -366,9 +388,9 @@ main(int argc, char **argv)
 	       (double) total.completed / ((double) (t1 - t0) / 1e9),
 	       total.replies, total.errors);
 	if (n_results > 0)
-		printf("  latency (us): mean %.0f, median %.0f, worst p99 %u, "
-		       "max %u\n", mean_sum / n_results, p50_sum / n_results,
-		       worst_p99, worst_max);
+		printf("  latency (us): mean %.0f, stddev %.0f, median %.0f, "
+		       "worst p99 %u, max %u\n", pooled_mean, sqrt(pooled_var),
+		       p50_sum / n_results, worst_p99, worst_max);
 	puts(failed ? "FAILED" : "ok");
 	return failed ? 1 : 0;
 }

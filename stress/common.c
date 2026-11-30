@@ -2,6 +2,7 @@
 #include "t/test-assert.h"
 #include <errno.h>
 #include <inttypes.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -206,6 +207,15 @@ result_summarize(Result *r, uint64_t completed, uint64_t errors,
 	for (i = 0; i < n_lat; i++)
 		sum += lat_us[i];
 	r->mean_us = sum / (double) n_lat;
+	/* two passes: the deviations from the mean, not sum(x^2) - mean^2,
+	 * which loses digits (and the sum of squares overflows 64 bits) */
+	sum = 0;
+	for (i = 0; i < n_lat; i++) {
+		double d = (double) lat_us[i] - r->mean_us;
+
+		sum += d * d;
+	}
+	r->stddev_us = sqrt(sum / (double) n_lat);
 	r->min_us = lat_us[0];
 	r->p50_us = lat_us[n_lat / 2];
 	r->p99_us = lat_us[(n_lat * 99) / 100 < n_lat ? (n_lat * 99) / 100 : n_lat - 1];
@@ -271,9 +281,10 @@ proto_result(int fd, const Result *r)
 	char line[512];
 	int n = snprintf(line, sizeof line,
 		"result completed=%" PRIu64 " errors=%" PRIu64 " replies=%" PRIu64
-		" elapsed_s=%.6f mean_us=%.1f min_us=%u p50_us=%u p99_us=%u max_us=%u\n",
+		" elapsed_s=%.6f mean_us=%.1f stddev_us=%.1f min_us=%u p50_us=%u p99_us=%u"
+		" max_us=%u\n",
 		r->completed, r->errors, r->replies, r->elapsed_s, r->mean_us,
-		r->min_us, r->p50_us, r->p99_us, r->max_us);
+		r->stddev_us, r->min_us, r->p50_us, r->p99_us, r->max_us);
 
 	write_all(fd, line, (size_t) n);
 }
@@ -286,9 +297,10 @@ proto_parse_result(const char *line, Result *r)
 
 	memset(r, 0, sizeof *r);
 	if (sscanf(line, "result completed=%llu errors=%llu replies=%llu "
-		   "elapsed_s=%lf mean_us=%lf min_us=%u p50_us=%u p99_us=%u "
-		   "max_us=%u", &completed, &errors, &replies, &r->elapsed_s,
-		   &r->mean_us, &min_us, &p50_us, &p99_us, &max_us) != 9)
+		   "elapsed_s=%lf mean_us=%lf stddev_us=%lf min_us=%u p50_us=%u "
+		   "p99_us=%u max_us=%u", &completed, &errors, &replies,
+		   &r->elapsed_s, &r->mean_us, &r->stddev_us, &min_us, &p50_us,
+		   &p99_us, &max_us) != 10)
 		return -1;
 	r->completed = completed;
 	r->errors = errors;

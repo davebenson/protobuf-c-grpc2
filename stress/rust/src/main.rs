@@ -379,11 +379,15 @@ async fn run_client(o: Options) -> Result<i32, Box<dyn std::error::Error>> {
     }
     t.latencies.sort_unstable();
     let n = t.latencies.len();
-    let (mean, min, p50, p99, max) = if n == 0 {
-        (0.0, 0, 0, 0, 0)
+    let (mean, stddev, min, p50, p99, max) = if n == 0 {
+        (0.0, 0.0, 0, 0, 0, 0)
     } else {
+        let mean = t.latencies.iter().map(|&x| x as f64).sum::<f64>() / n as f64;
+        // the deviations from the mean, not sum(x^2) - mean^2: that loses digits
+        let var = t.latencies.iter().map(|&x| (x as f64 - mean).powi(2)).sum::<f64>() / n as f64;
         (
-            t.latencies.iter().map(|&x| x as f64).sum::<f64>() / n as f64,
+            mean,
+            var.sqrt(),
             t.latencies[0],
             t.latencies[n / 2],
             t.latencies[((n * 99) / 100).min(n - 1)],
@@ -391,8 +395,8 @@ async fn run_client(o: Options) -> Result<i32, Box<dyn std::error::Error>> {
         )
     };
     println!(
-        "result completed={} errors={} replies={} elapsed_s={:.6} mean_us={:.1} min_us={} p50_us={} p99_us={} max_us={}",
-        o.requests, t.errors, t.replies, (t_end - t_start) as f64 / 1e9, mean, min, p50, p99, max
+        "result completed={} errors={} replies={} elapsed_s={:.6} mean_us={:.1} stddev_us={:.1} min_us={} p50_us={} p99_us={} max_us={}",
+        o.requests, t.errors, t.replies, (t_end - t_start) as f64 / 1e9, mean, stddev, min, p50, p99, max
     );
     std::io::stdout().flush()?;
     Ok(if bad { 1 } else { 0 })
