@@ -15,6 +15,8 @@ supported.
   a protobuf-c release; it is on the `streaming-support` branch of
   <https://github.com/davebenson/protobuf-c>.
 * **nghttp2 version 2** (`libnghttp2v2`, pkg-config `libnghttp2v2`).
+* **protobuf-c-text-formats** (`libprotobuf-c-text-formats`), for base64
+  (basic authentication) and, in the OAuth library, JSON.
 * Optionally libuv, OpenSSL or GnuTLS, for the adapters below.
 
 The libraries build against *installed* copies of these, so this package can
@@ -25,7 +27,7 @@ distributions can split it into separate packages:
 
 | library                     | needs            | provides |
 |-----------------------------|------------------|----------|
-| `protobuf-c-grpc2`          | protobuf-c, nghttp2-v2 | the HTTP/2+gRPC engine, servers and clients, and the plugin interfaces (no event loop or TLS) |
+| `protobuf-c-grpc2`          | protobuf-c, nghttp2-v2, protobuf-c-text-formats | the HTTP/2+gRPC engine, servers and clients, and the plugin interfaces (no event loop or TLS) |
 | `protobuf-c-grpc2-uv`       | libuv            | a libuv I/O system |
 | `protobuf-c-grpc2-poll`     | POSIX            | a small poll(2) event loop and I/O system, for programs without an event loop of their own |
 | `protobuf-c-grpc2-password` | crypt_r(3) and/or libsodium | password checkers for basic authentication (bcrypt via crypt, argon2/scrypt via libsodium) |

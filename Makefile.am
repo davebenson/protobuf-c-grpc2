@@ -10,7 +10,7 @@ pkgconfig_DATA =
 grpc2include_HEADERS =
 
 AM_CPPFLAGS = -I$(top_srcdir) -I$(top_srcdir)/protobuf-c-grpc2 -I$(top_builddir) \
-	$(PROTOBUF_C_CFLAGS) $(NGHTTP2V2_CFLAGS)
+	$(PROTOBUF_C_CFLAGS) $(NGHTTP2V2_CFLAGS) $(TEXT_FORMATS_CFLAGS)
 AM_CFLAGS = -Wall -Wextra
 grpc2includedir = $(includedir)/protobuf-c-grpc2
 
@@ -44,7 +44,7 @@ libprotobuf_c_grpc2_la_SOURCES = \
 	protobuf-c-grpc2/protobuf-c-grpc2-client.c \
 	protobuf-c-grpc2/protobuf-c-grpc2-auth.c \
 	protobuf-c-grpc2/protobuf-c-grpc2-stats.c
-libprotobuf_c_grpc2_la_LIBADD = $(PROTOBUF_C_LIBS) $(NGHTTP2V2_LIBS)
+libprotobuf_c_grpc2_la_LIBADD = $(PROTOBUF_C_LIBS) $(NGHTTP2V2_LIBS) $(TEXT_FORMATS_LIBS)
 libprotobuf_c_grpc2_la_LDFLAGS = -version-info 0:0:0 -no-undefined
 grpc2include_HEADERS += \
 	protobuf-c-grpc2/protobuf-c-grpc2.h \

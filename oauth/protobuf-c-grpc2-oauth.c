@@ -19,6 +19,7 @@
 #include "token-response.pb-c.h"
 
 #include <protobuf-c-text-formats/protobuf-c-json.h>
+#include <protobuf-c-text-formats/protobuf-c-text-write-helpers.h>
 
 #ifdef HAVE_CURL
 #include <curl/curl.h>
@@ -125,28 +126,21 @@ buf_param(Buf *b, const char *name, const char *value)
 	buf_urlencoded(b, value);
 }
 
-static const char b64_alphabet[] =
-	"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-
+/* Base64 of a secret: in pieces of a multiple of 3 bytes, so that only the
+ * last one has padding; the pieces are wiped. */
 static void
 buf_base64(Buf *b, const unsigned char *in, size_t n)
 {
-	while (n > 0) {
-		char o[4];
-		unsigned v = (unsigned) in[0] << 16;
+	char t[PROTOBUF_C_TEXT_BASE64_SIZE(192)];
 
-		if (n > 1)
-			v |= (unsigned) in[1] << 8;
-		if (n > 2)
-			v |= in[2];
-		o[0] = b64_alphabet[v >> 18];
-		o[1] = b64_alphabet[(v >> 12) & 63];
-		o[2] = n > 1 ? b64_alphabet[(v >> 6) & 63] : '=';
-		o[3] = n > 2 ? b64_alphabet[v & 63] : '=';
-		buf_add(b, o, 4);
-		in += n < 3 ? n : 3;
-		n -= n < 3 ? n : 3;
+	while (n > 0) {
+		size_t take = n < 192 ? n : 192;
+
+		buf_add(b, t, protobuf_c_text_write_base64(t, in, take));
+		in += take;
+		n -= take;
 	}
+	memset(t, 0, sizeof t);
 }
 
 /* ------------------------------------------------------------------ */

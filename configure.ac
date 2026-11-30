@@ -22,6 +22,9 @@ PKG_INSTALLDIR
 # it can be released and packaged separately from protobuf-c itself.
 PKG_CHECK_MODULES([PROTOBUF_C], [libprotobuf-c])
 PKG_CHECK_MODULES([NGHTTP2V2], [libnghttp2v2])
+# the text and base64 helpers (basic authentication); the OAuth credentials
+# also read JSON with it
+PKG_CHECK_MODULES([TEXT_FORMATS], [libprotobuf-c-text-formats])
 
 # Optional adapter libraries; each can be packaged on its own.
 AC_ARG_WITH([uv], AS_HELP_STRING([--without-uv], [do not build the libuv adapter]))
@@ -76,8 +79,7 @@ OAUTH_LIBS=
 have_oauth=no
 AS_IF([test "x$with_oauth" != xno],
       [# the token answers are read with the JSON reader of protobuf-c-text-formats
-       PKG_CHECK_MODULES([TEXT_FORMATS], [libprotobuf-c-text-formats], [have_oauth=yes],
-                         [AC_MSG_WARN([protobuf-c-text-formats not found: not building the OAuth credentials])])
+       have_oauth=yes
        AS_IF([test "$have_oauth" = yes],
              [OAUTH_CPPFLAGS="$TEXT_FORMATS_CFLAGS"
               OAUTH_LIBS="$TEXT_FORMATS_LIBS"

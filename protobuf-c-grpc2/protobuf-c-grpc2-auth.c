@@ -9,6 +9,8 @@
 
 #include "protobuf-c-grpc2-internal.h"
 
+#include <protobuf-c-text-formats/protobuf-c-text-write-helpers.h>
+
 /* ---- client: a fixed bearer token ---- */
 
 typedef struct {
@@ -102,35 +104,9 @@ protobuf_c_grpc2_call_credentials_new_bearer(
 
 /* ---- client: basic authentication (RFC 7617) ---- */
 
+/* (the decoder of the server, below, uses the alphabet) */
 static const char b64_alphabet[] =
 	"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-
-/* Standard base64 with padding, written to `out` (4 * ceil(n / 3) bytes,
- * plus a NUL). */
-static void
-base64_encode(const unsigned char *in, size_t n, char *out)
-{
-	while (n >= 3) {
-		out[0] = b64_alphabet[in[0] >> 2];
-		out[1] = b64_alphabet[((in[0] & 3) << 4) | (in[1] >> 4)];
-		out[2] = b64_alphabet[((in[1] & 15) << 2) | (in[2] >> 6)];
-		out[3] = b64_alphabet[in[2] & 63];
-		in += 3; n -= 3; out += 4;
-	}
-	if (n > 0) {
-		out[0] = b64_alphabet[in[0] >> 2];
-		if (n == 1) {
-			out[1] = b64_alphabet[(in[0] & 3) << 4];
-			out[2] = '=';
-		} else {
-			out[1] = b64_alphabet[((in[0] & 3) << 4) | (in[1] >> 4)];
-			out[2] = b64_alphabet[(in[1] & 15) << 2];
-		}
-		out[3] = '=';
-		out += 4;
-	}
-	*out = 0;
-}
 
 ProtobufCGrpc2CallCredentials *
 protobuf_c_grpc2_call_credentials_new_basic(
@@ -151,7 +127,7 @@ protobuf_c_grpc2_call_credentials_new_basic(
 	np = strlen(o.password);
 	n = nu + 1 + np;
 	pair = malloc(n);
-	value = malloc(sizeof "Basic " + (n + 2) / 3 * 4);
+	value = malloc(sizeof "Basic " + PROTOBUF_C_TEXT_BASE64_SIZE(n));
 	if (pair == NULL || value == NULL) {
 		free(pair);
 		free(value);
@@ -161,7 +137,7 @@ protobuf_c_grpc2_call_credentials_new_basic(
 	pair[nu] = ':';
 	memcpy(pair + nu + 1, o.password, np);
 	strcpy(value, "Basic ");
-	base64_encode(pair, n, value + 6);
+	protobuf_c_text_write_base64(value + 6, pair, n);
 	c = fixed_credentials_new(value);
 	memset(pair, 0, n);			/* secrets */
 	memset(value, 0, strlen(value));

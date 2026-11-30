@@ -21,6 +21,9 @@ include(GNUInstallDirs)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(PROTOBUF_C REQUIRED IMPORTED_TARGET libprotobuf-c)
 pkg_check_modules(NGHTTP2V2 REQUIRED IMPORTED_TARGET libnghttp2v2)
+# the text and base64 helpers (basic authentication); the OAuth credentials
+# also read JSON with it
+pkg_check_modules(TEXT_FORMATS REQUIRED IMPORTED_TARGET libprotobuf-c-text-formats)
 
 option(BUILD_TESTS "Build the tests (need protoc and protoc-gen-c)" ON)
 option(BUILD_EXAMPLES "Build the libuv example server and client" ON)
@@ -65,15 +68,10 @@ if(WITH_PASSWORD AND UNIX)
 endif()
 if(WITH_OAUTH AND UNIX)
   # The token answers are read with the JSON reader of protobuf-c-text-formats.
-  pkg_check_modules(TEXT_FORMATS IMPORTED_TARGET libprotobuf-c-text-formats)
-  if(TEXT_FORMATS_FOUND)
-    set(OAUTH_FOUND TRUE)
-    pkg_check_modules(LIBCURL IMPORTED_TARGET libcurl)
-    if(NOT LIBCURL_FOUND)
-      message(STATUS "libcurl not found: protobuf-c-grpc2-oauth has no curl transport")
-    endif()
-  else()
-    message(STATUS "protobuf-c-text-formats not found: not building protobuf-c-grpc2-oauth")
+  set(OAUTH_FOUND TRUE)
+  pkg_check_modules(LIBCURL IMPORTED_TARGET libcurl)
+  if(NOT LIBCURL_FOUND)
+    message(STATUS "libcurl not found: protobuf-c-grpc2-oauth has no curl transport")
   endif()
 endif()
 if(WITH_DISPATCH AND UNIX)
@@ -145,7 +143,7 @@ target_include_directories(protobuf-c-grpc2 PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/protobuf-c-grpc2>
   $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 target_link_libraries(protobuf-c-grpc2 PUBLIC
-  PkgConfig::PROTOBUF_C PkgConfig::NGHTTP2V2 Threads::Threads)
+  PkgConfig::PROTOBUF_C PkgConfig::NGHTTP2V2 PkgConfig::TEXT_FORMATS Threads::Threads)
 target_compile_options(protobuf-c-grpc2 PRIVATE -Wall -Wextra)
 set_target_properties(protobuf-c-grpc2 PROPERTIES
   VERSION ${PROJECT_VERSION} SOVERSION 0)
