@@ -6,6 +6,6 @@ includedir=@includedir@
 Name: libprotobuf-c-grpc2-reflection
 Description: gRPC server reflection for protobuf-c-grpc2
 Version: @VERSION@
-Requires: libprotobuf-c-grpc2
+Requires: libprotobuf-c-grpc2 libprotobuf-c-grpc2-descriptors
 Libs: -L${libdir} -lprotobuf-c-grpc2-reflection
 Cflags: -I${includedir} -I${includedir}/protobuf-c-grpc2

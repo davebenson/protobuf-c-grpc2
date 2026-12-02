@@ -1,6 +1,6 @@
 /*
  * protobuf-c-grpc2: descriptor.proto messages from protobuf-c's runtime
- * descriptors. See protobuf-c-grpc2-reflection.h for the public API.
+ * descriptors. See protobuf-c-grpc2-descriptors.h for the public API.
  */
 
 #include <math.h>
@@ -8,7 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "protobuf-c-grpc2-reflection.h"
+#include "protobuf-c-grpc2-descriptors.h"
 
 /* ------------------------------------------------------------------ */
 /* An arena: everything of one result, or of the work of making it. */

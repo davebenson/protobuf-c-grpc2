@@ -160,12 +160,30 @@ install(FILES
 grpc2_pc(protobuf-c-grpc2)
 
 # ---- server reflection ----
-add_library(protobuf-c-grpc2-reflection
+# descriptor.proto messages: needs only protobuf-c
+add_library(protobuf-c-grpc2-descriptors
   protobuf-c-grpc2/protobuf-c-grpc2-descriptor.c
+  protobuf-c-grpc2/grpc2-descriptor.pb-c.c)
+target_include_directories(protobuf-c-grpc2-descriptors PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/protobuf-c-grpc2>
+  $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
+target_link_libraries(protobuf-c-grpc2-descriptors PUBLIC PkgConfig::PROTOBUF_C m)
+target_compile_options(protobuf-c-grpc2-descriptors PRIVATE -Wall -Wextra)
+set_target_properties(protobuf-c-grpc2-descriptors PROPERTIES
+  VERSION ${PROJECT_VERSION} SOVERSION 0)
+install(TARGETS protobuf-c-grpc2-descriptors
+  ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+  LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR})
+install(FILES protobuf-c-grpc2/protobuf-c-grpc2-descriptors.h
+  protobuf-c-grpc2/grpc2-descriptor.pb-c.h
+  DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/protobuf-c-grpc2)
+grpc2_pc(protobuf-c-grpc2-descriptors)
+
+add_library(protobuf-c-grpc2-reflection
   protobuf-c-grpc2/protobuf-c-grpc2-reflection.c
-  protobuf-c-grpc2/grpc2-descriptor.pb-c.c
   protobuf-c-grpc2/grpc2-reflection.pb-c.c)
-target_link_libraries(protobuf-c-grpc2-reflection PUBLIC protobuf-c-grpc2 m)
+target_link_libraries(protobuf-c-grpc2-reflection PUBLIC
+  protobuf-c-grpc2 protobuf-c-grpc2-descriptors)
 target_compile_options(protobuf-c-grpc2-reflection PRIVATE -Wall -Wextra)
 set_source_files_properties(protobuf-c-grpc2/grpc2-descriptor.pb-c.c
   protobuf-c-grpc2/grpc2-reflection.pb-c.c PROPERTIES
@@ -176,7 +194,6 @@ install(TARGETS protobuf-c-grpc2-reflection
   ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
   LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR})
 install(FILES protobuf-c-grpc2/protobuf-c-grpc2-reflection.h
-  protobuf-c-grpc2/grpc2-descriptor.pb-c.h
   DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/protobuf-c-grpc2)
 grpc2_pc(protobuf-c-grpc2-reflection)
 

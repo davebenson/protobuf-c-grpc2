@@ -392,8 +392,9 @@ that tools such as `grpcurl` can call a server without its `.proto` files:
     protobuf_c_grpc2_server_free(server);
     protobuf_c_grpc2_reflection_free(r);
 
-The same header builds `descriptor.proto` messages from protobuf-c's runtime
-descriptors (`protobuf_c_grpc2_file_descriptor_set_new()` and others). They are
+`libprotobuf-c-grpc2-descriptors` (`protobuf-c-grpc2-descriptors.h`), which
+needs only protobuf-c, builds `descriptor.proto` messages from protobuf-c's
+runtime descriptors (`protobuf_c_grpc2_file_descriptor_set_new()` and others). They are
 rebuilt from what the generated code keeps, so they match the `.proto` files on
 the wire and in JSON, but not in every detail:
 
