@@ -18,7 +18,10 @@ EXTRA_DIST = CMakeLists.txt \
 	libprotobuf-c-grpc2.pc.in libprotobuf-c-grpc2-uv.pc.in \
 	libprotobuf-c-grpc2-openssl.pc.in libprotobuf-c-grpc2-poll.pc.in libprotobuf-c-grpc2-uring.pc.in libprotobuf-c-grpc2-password.pc.in libprotobuf-c-grpc2-oauth.pc.in \
 	libprotobuf-c-grpc2-dispatch.pc.in libprotobuf-c-grpc2-gnutls.pc.in \
-	libprotobuf-c-grpc2-glib.pc.in \
+	libprotobuf-c-grpc2-glib.pc.in libprotobuf-c-grpc2-reflection.pc.in \
+	reflection/grpc2-descriptor.proto reflection/grpc2-reflection.proto \
+	t/reflection.c t/reflection/a1.proto t/reflection/a2.proto t/reflection/b1.proto \
+	t/reflection/b2.proto t/reflection/main.proto \
 	protobuf-c-grpc2/protobuf-c-grpc2-internal.h \
 	t/loopback.proto t/loopback.c t/endpoints.c t/client.c t/protocol.c \
 	t/bulk.c t/poll.c t/dispatch.c t/loop-backend.h t/loop-backend-uv.c t/loop-backend-poll.c t/uring.c t/loop-backend-uring.c t/password.c t/oauth.c t/oauth-curl.c oauth/token-response.proto \
@@ -52,6 +55,20 @@ grpc2include_HEADERS += \
 	protobuf-c-grpc2/protobuf-c-grpc2-auth.h \
 	protobuf-c-grpc2/protobuf-c-grpc2-stats.h
 pkgconfig_DATA += libprotobuf-c-grpc2.pc
+
+# ---- server reflection (its test is run by the CMake build only) ----
+lib_LTLIBRARIES += libprotobuf-c-grpc2-reflection.la
+libprotobuf_c_grpc2_reflection_la_SOURCES = \
+	protobuf-c-grpc2/protobuf-c-grpc2-descriptor.c \
+	protobuf-c-grpc2/protobuf-c-grpc2-reflection.c \
+	protobuf-c-grpc2/grpc2-descriptor.pb-c.c \
+	protobuf-c-grpc2/grpc2-reflection.pb-c.c \
+	protobuf-c-grpc2/grpc2-reflection.pb-c.h
+libprotobuf_c_grpc2_reflection_la_LIBADD = libprotobuf-c-grpc2.la $(PROTOBUF_C_LIBS) -lm
+libprotobuf_c_grpc2_reflection_la_LDFLAGS = -version-info 0:0:0 -no-undefined
+grpc2include_HEADERS += protobuf-c-grpc2/protobuf-c-grpc2-reflection.h \
+	protobuf-c-grpc2/grpc2-descriptor.pb-c.h
+pkgconfig_DATA += libprotobuf-c-grpc2-reflection.pc
 
 # ---- libuv adapter ----
 if WITH_UV

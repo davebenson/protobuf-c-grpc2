@@ -32,6 +32,10 @@ Makefile.in
 # the generated code of the OAuth token answer is checked in
 !oauth/token-response.pb-c.c
 !oauth/token-response.pb-c.h
+!protobuf-c-grpc2/grpc2-descriptor.pb-c.c
+!protobuf-c-grpc2/grpc2-descriptor.pb-c.h
+!protobuf-c-grpc2/grpc2-reflection.pb-c.c
+!protobuf-c-grpc2/grpc2-reflection.pb-c.h
 # test logs
 *.log
 *.trs

@@ -380,6 +380,36 @@ as a test) with the poll adapter, so it needs nothing but this library; any
 adapter whose I/O system has `post` works the same way. Give it a certificate
 and key to run the same thing over TLS.
 
+## Server reflection
+
+`libprotobuf-c-grpc2-reflection` serves `grpc.reflection.v1` (and `v1alpha`), so
+that tools such as `grpcurl` can call a server without its `.proto` files:
+
+    #include <protobuf-c-grpc2/protobuf-c-grpc2-reflection.h>
+
+    ProtobufCGrpc2Reflection *r = protobuf_c_grpc2_reflection_new(server);
+    /* ... */
+    protobuf_c_grpc2_server_free(server);
+    protobuf_c_grpc2_reflection_free(r);
+
+The same header builds `descriptor.proto` messages from protobuf-c's runtime
+descriptors (`protobuf_c_grpc2_file_descriptor_set_new()` and others). They are
+rebuilt from what the generated code keeps, so they match the `.proto` files on
+the wire and in JSON, but not in every detail:
+
+- file names and imports are made up: a file for each package and syntax, split
+  further only where imports would otherwise be circular;
+- oneofs are named `oneof_<first field>`;
+- syntax is deduced as proto2 or proto3 (never editions);
+- custom options, comments, reserved and extension ranges, extensions and
+  declaration order are lost.
+
+Code built with `optimize_for = CODE_SIZE` has no names and cannot be described.
+`reflection/` has the sources of the generated files; to remake them:
+
+    cd reflection && protoc -I. -I<protobuf-c prefix>/include \
+        --c_out=../protobuf-c-grpc2 grpc2-descriptor.proto grpc2-reflection.proto
+
 ## Authentication
 
 `protobuf-c-grpc2-auth.h` has two small plugin interfaces, one for each end,
