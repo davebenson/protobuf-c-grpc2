@@ -71,12 +71,12 @@ pkgconfig_DATA += libprotobuf-c-grpc2-descriptors.pc
 lib_LTLIBRARIES += libprotobuf-c-grpc2-reflection.la
 libprotobuf_c_grpc2_reflection_la_SOURCES = \
 	protobuf-c-grpc2/protobuf-c-grpc2-reflection.c \
-	protobuf-c-grpc2/grpc2-reflection.pb-c.c \
-	protobuf-c-grpc2/grpc2-reflection.pb-c.h
+	protobuf-c-grpc2/grpc2-reflection.pb-c.c
 libprotobuf_c_grpc2_reflection_la_LIBADD = libprotobuf-c-grpc2.la \
 	libprotobuf-c-grpc2-descriptors.la $(PROTOBUF_C_LIBS)
 libprotobuf_c_grpc2_reflection_la_LDFLAGS = -version-info 0:0:0 -no-undefined
-grpc2include_HEADERS += protobuf-c-grpc2/protobuf-c-grpc2-reflection.h
+grpc2include_HEADERS += protobuf-c-grpc2/protobuf-c-grpc2-reflection.h \
+	protobuf-c-grpc2/grpc2-reflection.pb-c.h
 pkgconfig_DATA += libprotobuf-c-grpc2-reflection.pc
 
 # ---- libuv adapter ----

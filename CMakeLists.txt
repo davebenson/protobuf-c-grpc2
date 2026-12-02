@@ -194,6 +194,7 @@ install(TARGETS protobuf-c-grpc2-reflection
   ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
   LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR})
 install(FILES protobuf-c-grpc2/protobuf-c-grpc2-reflection.h
+  protobuf-c-grpc2/grpc2-reflection.pb-c.h
   DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/protobuf-c-grpc2)
 grpc2_pc(protobuf-c-grpc2-reflection)
 
