@@ -4,8 +4,10 @@ protobuf-c-grpc2 against gRPC C++, tonic (Rust) and grpc-go, with the stress
 test (`stress/`): one million calls of the address book lookup, a server
 streaming call whose answer is on average 2.27 address records.
 
-"C" is this library (the poll(2) backend); "Other" is gRPC C++, Rust or Go.
+"C" is this library (the epoll backend); "Other" is gRPC C++, Rust or Go.
 "Client C / Server Other" is the C client against the other server, and so on.
+Each combination was run three times, and every number for it is from the run
+with the median throughput.
 
 ## Summary
 
@@ -16,21 +18,21 @@ replies. Smaller is better.
 
 |                              | C++  | Rust | Go   |
 |------------------------------|-----:|-----:|-----:|
-| Client C / Server C          | 400  | 400  | 400  |
-| Client C / Server Other      | 1346 | 688  | 812  |
-| Client Other / Server C      | 1279 | 1214 | 846  |
-| Client Other / Server Other  | 2134 | 870  | 1148 |
+| Client C / Server C          | 924  | 924  | 924  |
+| Client C / Server Other      | 1549 | 1822 | 1931 |
+| Client Other / Server C      | 3252 | 1992 | 2652 |
+| Client Other / Server Other  | 5118 | 3079 | 4017 |
 
 **Mean ± standard deviation**
 
 |                              | C++         | Rust        | Go          |
 |------------------------------|------------:|------------:|------------:|
-| Client C / Server C          | 404 ± 34    | 404 ± 34    | 404 ± 34    |
-| Client C / Server Other      | 1829 ± 1977 | 822 ± 1029  | 891 ± 438   |
-| Client Other / Server C      | 1303 ± 607  | 1296 ± 865  | 887 ± 310   |
-| Client Other / Server Other  | 2812 ± 2339 | 1401 ± 4151 | 1308 ± 761  |
+| Client C / Server C          | 928 ± 119   | 928 ± 119   | 928 ± 119   |
+| Client C / Server Other      | 2704 ± 3218 | 1912 ± 768  | 2191 ± 1164 |
+| Client Other / Server C      | 3468 ± 1523 | 2108 ± 915  | 2887 ± 1341 |
+| Client Other / Server Other  | 5651 ± 2757 | 3251 ± 1423 | 4437 ± 2297 |
 
-(The C / C row is one run; it is the same in every column.)
+(The C / C row is the same in every column.)
 
 ## Throughput
 
@@ -38,25 +40,25 @@ Calls per second, the whole run (4 clients). Larger is better.
 
 |                              | C++    | Rust    | Go      |
 |------------------------------|-------:|--------:|--------:|
-| Client C / Server C          | 315000 | 315000  | 315000  |
-| Client C / Server Other      | 57100  | 146500  | 140900  |
-| Client Other / Server C      | 89400  | 88800   | 140000  |
-| Client Other / Server Other  | 36400  | 79400   | 96200   |
+| Client C / Server C          | 136200 | 136200  | 136200  |
+| Client C / Server Other      | 40900  | 63600   | 57900   |
+| Client Other / Server C      | 33100  | 48700   | 43500   |
+| Client Other / Server Other  | 19400  | 32900   | 28500   |
 
 ## Details
 
 | Server | Client | Time | Calls/s | Mean ± stddev | Median | p99 | Max | Errors |
 |--------|--------|-----:|--------:|--------------:|-------:|----:|----:|-------:|
-| C      | C      | 3.17 s  | 314990 | 404 ± 34     | 400  | 515   | 1292   | 0 |
-| C      | C++    | 11.18 s | 89423  | 1303 ± 607   | 1279 | 2542  | 45371  | 0 |
-| C++    | C      | 17.51 s | 57099  | 1829 ± 1977  | 1346 | 7938  | 90042  | 0 |
-| C++    | C++    | 27.50 s | 36366  | 2812 ± 2339  | 2134 | 10272 | 135798 | 0 |
-| C      | Rust   | 11.26 s | 88811  | 1296 ± 865   | 1214 | 3467  | 64706  | 0 |
-| Rust   | C      | 6.82 s  | 146548 | 822 ± 1029   | 688  | 3460  | 56362  | 0 |
-| Rust   | Rust   | 12.59 s | 79432  | 1401 ± 4151  | 870  | 12327 | 250745 | 0 |
-| C      | Go     | 7.14 s  | 139970 | 887 ± 310    | 846  | 1888  | 5579   | 0 |
-| Go     | C      | 7.10 s  | 140893 | 891 ± 438    | 812  | 2039  | 11123  | 0 |
-| Go     | Go     | 10.40 s | 96190  | 1308 ± 761   | 1148 | 3884  | 10822  | 0 |
+| C      | C      | 7.34 s  | 136200 | 928 ± 119    | 924  | 1043  | 10724 | 0 |
+| C      | C++    | 30.22 s | 33095  | 3468 ± 1523  | 3252 | 8258  | 21172 | 0 |
+| C++    | C      | 24.47 s | 40867  | 2704 ± 3218  | 1549 | 15820 | 49712 | 0 |
+| C++    | C++    | 51.57 s | 19392  | 5651 ± 2757  | 5118 | 14222 | 26645 | 0 |
+| C      | Rust   | 20.54 s | 48675  | 2108 ± 915   | 1992 | 4843  | 13682 | 0 |
+| Rust   | C      | 15.73 s | 63590  | 1912 ± 768   | 1822 | 4191  | 10258 | 0 |
+| Rust   | Rust   | 30.37 s | 32932  | 3251 ± 1423  | 3079 | 7509  | 16626 | 0 |
+| C      | Go     | 22.98 s | 43524  | 2887 ± 1341  | 2652 | 7835  | 22665 | 0 |
+| Go     | C      | 17.26 s | 57938  | 2191 ± 1164  | 1931 | 5901  | 15847 | 0 |
+| Go     | Go     | 35.13 s | 28468  | 4437 ± 2297  | 4017 | 11962 | 39735 | 0 |
 
 Latencies are in microseconds. Every run answered all 1,000,000 calls with
 2,274,256 replies and no errors.
@@ -64,43 +66,36 @@ Latencies are in microseconds. Every run answered all 1,000,000 calls with
 ## Memory
 
 Peak resident set size (MB) of each process, as the driver's `wait4()` reports
-it: the server, and one of the 4 clients (the mean of the four; the largest was
-never more than 1.5 MB above it). Smaller is better. The server is one
-process and each client is one process, so the whole run is the server plus
-four clients.
+it: the server, and one of the 4 clients (the mean of the four). Smaller is
+better. The server is one process and each client is one process, so the
+whole run is the server plus four clients.
 
 | Server | Client | Server MB | Client MB (each) |
 |--------|--------|----------:|-----------------:|
-| C      | C      | 2.9       | 4.3              |
-| C      | C++    | 3.4       | 15.9             |
-| C++    | C      | 18.8      | 4.4              |
-| C++    | C++    | 24.3      | 13.7             |
-| C      | Rust   | 3.4       | 26.6             |
-| Rust   | C      | 8.9       | 4.3              |
-| Rust   | Rust   | 10.5      | 26.7             |
-| C      | Go     | 3.5       | 29.3             |
-| Go     | C      | 22.9      | 4.4              |
-| Go     | Go     | 26.3      | 28.9             |
+| C      | C      | 4.1       | 8.4              |
+| C      | C++    | 4.2       | 26.3             |
+| C++    | C      | 33.2      | 8.4              |
+| C++    | C++    | 50.2      | 23.8             |
+| C      | Rust   | 4.0       | 20.2             |
+| Rust   | C      | 6.9       | 8.2              |
+| Rust   | Rust   | 7.3       | 20.2             |
+| C      | Go     | 4.1       | 28.2             |
+| Go     | C      | 22.9      | 8.4              |
+| Go     | Go     | 23.2      | 29.1             |
 
-These come from a second pass over the ten combinations, made after the
-driver learned to report memory; its throughput and latency differ a little
-from the tables above (by up to about 10 percent, and Rust and Go by more
-in a few cells), which is the run-to-run variation, not a change in the code.
-The memory figures are the peak of the whole process, including the runtime
-(the Go and Rust runtimes, the gRPC C++ thread pool) and the code and
-libraries that are mapped in, not only what the calls use, and they were not
-repeated.
-
-The two rows with the Rust server were measured again, later, after a fix to
-the stress test: its Rust server had not set `TCP_NODELAY`. Each of the two is
-the median of three runs by throughput, throughput, latency and memory alike,
-on a machine that was doing other things.
+This is the peak of the whole process, including the runtime (the Go and Rust
+runtimes, the gRPC C++ thread pool) and the code and libraries that are mapped
+in, not only what the calls use. The C++ server's peak varied from run to run
+(31 to 45 MB with the C client). [COMPARISONS.md](COMPARISONS.md) measures
+memory more closely.
 
 ## How it was measured
 
-* Machine: Apple M1 Pro, 8 cores, macOS 14.4. Everything ran on it, over the
-  loopback interface: the server, and 4 client processes.
-* `stress-poll -n 4 -p 32 -r 250000 -m lookup -g 100000000 -S <server> -C <client>`:
+* Machine: Intel Core i3-10110U (2 physical cores, 4 hardware threads), 16 GB,
+  Linux 6.12.94, `powersave` governor, in a Debian 13 Docker container.
+  Everything ran on it, over the loopback interface: the server, and 4 client
+  processes, none of them pinned to a CPU, so they compete for the cores.
+* `stress-epoll -n 4 -p 32 -r 250000 -m lookup -g 100000000 -S <server> -C <client>`:
   4 clients, each keeping 32 calls in flight until it has had 250,000 answered.
   The data is `stress/addresses.tsv` (100 records); a lookup finds a person
   (both names), or everybody with a last name, or nobody (every 7th call).
@@ -116,39 +111,39 @@ on a machine that was doing other things.
   deviation above are those of all 2.27 million latencies of the run. The
   median, p99 and max are the average of the clients' medians, and the worst
   p99 and maximum of any client.
-* The standard deviation is within one run. Each combination was run once
-  here; in the configurations that I repeated, the throughput changed by up to
-  about 10 percent from run to run, so smaller differences mean nothing.
+* The standard deviation is within one run. Throughput of the three runs of a
+  combination agreed within 1 percent, except for the C++ server with the C
+  client (6 percent, and its median latency ranged from 1424 to 2413).
 * The C server was started with `-g 100000000`, a very large flood protection
   bucket: gRPC C++ clients (and others) make the default one run dry at this
   speed, see `glitch_ratelim_burst` in the server options.
-* Versions: gRPC C++ 1.62.2 (callback API), tonic 0.14.9 on tokio 1.x (rustc
+* Versions: gRPC C++ 1.51.1 (callback API), tonic 0.14.9 on tokio 1.x (rustc
   1.98), grpc-go 1.85.0 (Go 1.27.1), protobuf-c-grpc2 and nghttp2-v2 as in this
   tree. Release builds.
 
 ## What to read from it
 
-* The C client and server together are the fastest, by a factor of two or
-  more in throughput, for this call. These runs do not say why; the other
-  implementations spend more time per message, and I have not profiled any of
-  them.
+* The C client and server together have more than twice the throughput of any
+  other pair here, for this call. These runs do not say why; I have not
+  profiled any of them. CPU time per call is in
+  [COMPARISONS.md](COMPARISONS.md).
 * None of the other implementations was tuned (thread counts, window sizes,
   batching, connection count), so their numbers are what a straightforward
   implementation of the service gives, not the best they can do. The C server
   is a single thread and does not use the other cores.
-* The C server needs 3 MB; the others 8 to 26 MB. The C client needs 4 MB; the
-  others 14 to 29 MB. Part of that is the runtime and the libraries rather
+* The C server needs 4 MB; the others 7 to 50 MB. The C client needs 8 MB; the
+  others 20 to 29 MB. Part of that is the runtime and the libraries rather
   than per call state, and I have not separated them.
 * All of the implementations answered every call correctly (the clients check
   each reply and the reply count).
 
 ## Reproducing
 
-    # build (CMake builds the C++, Rust and Go implementations if it finds
-    # grpc++, cargo and go)
-    cmake -DCMAKE_BUILD_TYPE=Release <source dir> && make
+`stress/bench.sh` does these runs in the Docker image of the comparisons:
 
-    ./stress-poll -n 4 -p 32 -r 250000 -m lookup -f stress/addresses.tsv \
-        -g 100000000 -S c -C exec:stress-rust/release/stress-rust
+    stress/compare/run-docker.sh --check    # builds the image
+    docker run --rm --network host --ulimit nofile=8192:8192 grpc2-compare stress/bench.sh
 
-`-S` and `-C` take `c`, `cpp`, or a program (see [stress/README.md](stress/README.md)).
+With `--host NAME`, `run-docker.sh` builds the image on another machine over
+ssh; run the second command there. The driver is described in
+[stress/README.md](stress/README.md).

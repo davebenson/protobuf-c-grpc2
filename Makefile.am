@@ -15,7 +15,17 @@ AM_CFLAGS = -Wall -Wextra
 grpc2includedir = $(includedir)/protobuf-c-grpc2
 
 EXTRA_DIST = CMakeLists.txt \
-	AUTH.md BENCHMARKS.md METRICS.md THREADS.md TRANSPORTS.md stress/README.md \
+	AUTH.md BENCHMARKS.md COMPARISONS.md \
+	stress/compare/README.md stress/compare/compare.py stress/compare/load.c stress/compare/stress-main.c \
+	stress/compare/min-c/server.c stress/compare/min-c/client.c stress/compare/min-cpp/server.cc stress/compare/min-cpp/client.cc \
+	stress/go/min-server/main.go stress/go/min-client/main.go stress/rust/src/bin/min-server.rs stress/rust/src/bin/min-client.rs \
+	stress/compare/Dockerfile stress/compare/run-docker.sh \
+	stress/python/stress.py stress/python/min_server.py stress/python/min_client.py stress/python/requirements.txt \
+	stress/node/stress.js stress/node/min-server.js stress/node/min-client.js stress/node/package.json \
+	stress/java/pom.xml stress/java/src/main/java/impl/StressMain.java stress/java/src/main/java/impl/MinServer.java stress/java/src/main/java/impl/MinClient.java \
+	stress/dotnet/Stress/Stress.csproj stress/dotnet/Stress/Program.cs stress/dotnet/MinServer/MinServer.csproj stress/dotnet/MinServer/Program.cs \
+	stress/dotnet/MinClient/MinClient.csproj stress/dotnet/MinClient/Program.cs \
+	METRICS.md THREADS.md TRANSPORTS.md stress/README.md \
 	libprotobuf-c-grpc2.pc.in libprotobuf-c-grpc2-uv.pc.in \
 	libprotobuf-c-grpc2-openssl.pc.in libprotobuf-c-grpc2-poll.pc.in libprotobuf-c-grpc2-uring.pc.in libprotobuf-c-grpc2-epoll.pc.in libprotobuf-c-grpc2-password.pc.in libprotobuf-c-grpc2-oauth.pc.in \
 	libprotobuf-c-grpc2-dispatch.pc.in libprotobuf-c-grpc2-gnutls.pc.in \
@@ -37,7 +47,7 @@ EXTRA_DIST = CMakeLists.txt \
 	stress/rust/src/main.rs stress/rust/.gitignore \
 	stress/go/main.go stress/go/go.mod stress/go/go.sum stress/go/build.sh \
 	stress/go/.gitignore \
-	stress/addresses.tsv
+	stress/addresses.tsv stress/bench.sh
 
 # ---- descriptor.proto messages: needs only protobuf-c ----
 # (before the core, which links it, so that it is installed first)

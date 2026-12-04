@@ -44,3 +44,9 @@ Makefile.in
 /m4/lt*.m4
 *.swp
 *~
+/build-compare/
+__pycache__/
+/stress/java/target/
+/stress/dotnet/*/bin/
+/stress/dotnet/*/obj/
+/stress/node/node_modules/
