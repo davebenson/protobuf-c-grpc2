@@ -137,13 +137,16 @@ add_library(protobuf-c-grpc2
   protobuf-c-grpc2/protobuf-c-grpc2-server.c
   protobuf-c-grpc2/protobuf-c-grpc2-client.c
   protobuf-c-grpc2/protobuf-c-grpc2-auth.c
-  protobuf-c-grpc2/protobuf-c-grpc2-stats.c)
+  protobuf-c-grpc2/protobuf-c-grpc2-stats.c
+  protobuf-c-grpc2/protobuf-c-grpc2-reflection.c
+  protobuf-c-grpc2/grpc2-reflection.pb-c.c)
 target_include_directories(protobuf-c-grpc2 PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/protobuf-c-grpc2>
   $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 target_link_libraries(protobuf-c-grpc2 PUBLIC
   PkgConfig::PROTOBUF_C PkgConfig::NGHTTP2V2 PkgConfig::TEXT_FORMATS Threads::Threads)
+target_link_libraries(protobuf-c-grpc2 PRIVATE protobuf-c-grpc2-descriptors)
 target_compile_options(protobuf-c-grpc2 PRIVATE -Wall -Wextra)
 set_target_properties(protobuf-c-grpc2 PROPERTIES
   VERSION ${PROJECT_VERSION} SOVERSION 0)
@@ -156,10 +159,11 @@ install(FILES
   protobuf-c-grpc2/protobuf-c-grpc2-io.h
   protobuf-c-grpc2/protobuf-c-grpc2-auth.h
   protobuf-c-grpc2/protobuf-c-grpc2-stats.h
+  protobuf-c-grpc2/grpc2-reflection.pb-c.h
   DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/protobuf-c-grpc2)
 grpc2_pc(protobuf-c-grpc2)
 
-# ---- server reflection ----
+# ---- descriptor.proto messages (the core uses them for reflection) ----
 # descriptor.proto messages: needs only protobuf-c
 add_library(protobuf-c-grpc2-descriptors
   protobuf-c-grpc2/protobuf-c-grpc2-descriptor.c
@@ -179,24 +183,9 @@ install(FILES protobuf-c-grpc2/protobuf-c-grpc2-descriptors.h
   DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/protobuf-c-grpc2)
 grpc2_pc(protobuf-c-grpc2-descriptors)
 
-add_library(protobuf-c-grpc2-reflection
-  protobuf-c-grpc2/protobuf-c-grpc2-reflection.c
-  protobuf-c-grpc2/grpc2-reflection.pb-c.c)
-target_link_libraries(protobuf-c-grpc2-reflection PUBLIC
-  protobuf-c-grpc2 protobuf-c-grpc2-descriptors)
-target_compile_options(protobuf-c-grpc2-reflection PRIVATE -Wall -Wextra)
 set_source_files_properties(protobuf-c-grpc2/grpc2-descriptor.pb-c.c
   protobuf-c-grpc2/grpc2-reflection.pb-c.c PROPERTIES
   COMPILE_OPTIONS "-Wno-unused-parameter;-Wno-missing-field-initializers")
-set_target_properties(protobuf-c-grpc2-reflection PROPERTIES
-  VERSION ${PROJECT_VERSION} SOVERSION 0)
-install(TARGETS protobuf-c-grpc2-reflection
-  ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
-  LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR})
-install(FILES protobuf-c-grpc2/protobuf-c-grpc2-reflection.h
-  protobuf-c-grpc2/grpc2-reflection.pb-c.h
-  DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/protobuf-c-grpc2)
-grpc2_pc(protobuf-c-grpc2-reflection)
 
 # ---- adapters ----
 if(LIBUV_FOUND)
@@ -408,7 +397,8 @@ if(BUILD_TESTS)
   add_executable(test-reflection t/reflection.c ${RGEN})
   target_include_directories(test-reflection PRIVATE ${RB}
     ${CMAKE_CURRENT_SOURCE_DIR}/t)
-  target_link_libraries(test-reflection protobuf-c-grpc2-reflection)
+  target_link_libraries(test-reflection protobuf-c-grpc2
+    protobuf-c-grpc2-descriptors)
   add_test(NAME reflection
     COMMAND test-reflection ${RB}/protoc.desc ${RB}/ours.desc)
   # protoc refuses a set with circular imports, unresolved names and the like

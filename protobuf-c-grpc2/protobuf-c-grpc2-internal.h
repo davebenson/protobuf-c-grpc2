@@ -102,7 +102,14 @@ struct ProtobufCGrpc2Server {
 	ProtobufCGrpc2ServerAuth *auth;
 	char **auth_names;
 	size_t n_auth_names;
+
+	/* the reflection service, if the options asked for it */
+	struct ProtobufCGrpc2Reflection *reflection;
 };
+
+/* reflection.c: register the reflection services with the server (-1 on
+ * failure), and free what that made. */
+int protobuf_c_grpc2__server_add_reflection(ProtobufCGrpc2Server *server);
 
 /* server.c */
 void protobuf_c_grpc2__server_free_registry(ProtobufCGrpc2Server *server);

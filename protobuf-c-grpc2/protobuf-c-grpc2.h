@@ -337,6 +337,22 @@ struct ProtobufCGrpc2ServerOptions {
 	 *  ProtobufCGrpc2ConnOptions. 0 means the library's default. */
 	uint64_t glitch_ratelim_burst;
 	uint64_t glitch_ratelim_rate;
+	/**
+	 * Serve gRPC server reflection, as grpc.reflection.v1 and
+	 * grpc.reflection.v1alpha, so that tools such as grpcurl can call the
+	 * server without its .proto files. It describes the services that are
+	 * registered with the server when a reflection call makes its first
+	 * request (including the reflection services). `auth` applies to it
+	 * as to any service. protobuf_c_grpc2_server_new() fails if
+	 * `services` has one of the name of the v1 service; one of the name
+	 * of the v1alpha service is served instead of the library's.
+	 *
+	 * The descriptors are rebuilt from the generated code, so they are
+	 * not those of the .proto files in every detail: see
+	 * protobuf-c-grpc2-descriptors.h. grpc2-reflection.pb-c.h has the
+	 * messages, for clients of the service.
+	 */
+	bool reflection;
 };
 
 #define PROTOBUF_C_GRPC2_SERVER_OPTIONS_INIT \

@@ -285,6 +285,7 @@ void
 protobuf_c_grpc2__server_free_registry(ProtobufCGrpc2Server *server)
 {
 	free(server->services);
+	free(server->reflection);
 	if (server->stats != NULL && server->stats->base.destroy != NULL)
 		server->stats->base.destroy(&server->stats->base);
 }
@@ -322,6 +323,12 @@ protobuf_c_grpc2_server_new(const ProtobufCGrpc2ServerOptions *options)
 			free(server);
 			return NULL;
 		}
+	}
+	if (o.reflection &&
+	    protobuf_c_grpc2__server_add_reflection(server) != 0) {
+		protobuf_c_grpc2__server_free_registry(server);
+		free(server);
+		return NULL;
 	}
 	if (o.auth != NULL) {
 		if (server_setup_auth(server, o.auth) != 0) {

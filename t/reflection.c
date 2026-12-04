@@ -8,8 +8,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "protobuf-c-grpc2-reflection.h"
 #include "grpc2-reflection.pb-c.h"
+#include "protobuf-c-grpc2.h"
+#include "protobuf-c-grpc2-descriptors.h"
 #include "main.pb-c.h"
 #include "test-assert.h"
 
@@ -410,8 +411,8 @@ static void
 test_service(const ProtobufCServiceDescriptor *descriptor, const char *name)
 {
 	static Rc__Deep__Thing_Service thing;	/* never called */
-	ProtobufCGrpc2Server *server = protobuf_c_grpc2_server_new(NULL);
-	ProtobufCGrpc2Reflection *reflection;
+	ProtobufCGrpc2ServerOptions so = PROTOBUF_C_GRPC2_SERVER_OPTIONS_INIT;
+	ProtobufCGrpc2Server *server;
 	ProtobufCGrpc2Conn *sc, *cc;
 	ProtobufCServiceDescriptor d = *descriptor;
 	ProtobufCService *client;
@@ -421,10 +422,11 @@ test_service(const ProtobufCServiceDescriptor *descriptor, const char *name)
 	int found = 0;
 
 	rc__deep__thing__init(&thing, NULL);
+	so.reflection = true;
+	server = protobuf_c_grpc2_server_new(&so);
+	test_assert(server != NULL);
+	/* added after the reflection services, and still described */
 	test_assert(protobuf_c_grpc2_server_add_service(server, &thing.base) == 0);
-	reflection = protobuf_c_grpc2_reflection_new(server);
-	test_assert(reflection != NULL);
-	test_assert(protobuf_c_grpc2_reflection_new(server) == NULL);
 	sc = protobuf_c_grpc2_conn_server_new(server, NULL);
 	cc = protobuf_c_grpc2_conn_client_new(NULL);
 	d.name = name;
@@ -486,8 +488,22 @@ test_service(const ProtobufCServiceDescriptor *descriptor, const char *name)
 	protobuf_c_grpc2_conn_free(cc);
 	protobuf_c_grpc2_conn_free(sc);
 	protobuf_c_grpc2_server_free(server);
-	protobuf_c_grpc2_reflection_free(reflection);
 	printf("reflection service ok (%s)\n", name);
+}
+
+/* The application's own service under the v1 name: server_new() fails. */
+static void
+test_name_taken(void)
+{
+	ProtobufCGrpc2ServerOptions so = PROTOBUF_C_GRPC2_SERVER_OPTIONS_INIT;
+	ProtobufCService mine = { 0 };
+	ProtobufCService *services[] = { &mine };
+
+	mine.descriptor = &pbc_grpc2__reflection__server_reflection__descriptor;
+	so.services = services;
+	so.n_services = 1;
+	so.reflection = true;
+	test_assert(protobuf_c_grpc2_server_new(&so) == NULL);
 }
 
 int
@@ -495,6 +511,7 @@ main(int argc, char **argv)
 {
 	test_assert(argc == 3);
 	test_builder(argv[1], argv[2]);
+	test_name_taken();
 	test_service(&pbc_grpc2__reflection__server_reflection__descriptor,
 		     "grpc.reflection.v1.ServerReflection");
 	test_service(&pbc_grpc2__reflection__server_reflection__descriptor,

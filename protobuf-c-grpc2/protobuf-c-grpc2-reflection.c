@@ -1,17 +1,19 @@
 /*
- * protobuf-c-grpc2: the gRPC server reflection service. See
- * protobuf-c-grpc2-reflection.h for the public API.
+ * protobuf-c-grpc2: the gRPC server reflection service, which the `reflection`
+ * member of ProtobufCGrpc2ServerOptions asks for.
  */
 
 #include <stdlib.h>
 #include <string.h>
 
 #include "protobuf-c-grpc2-internal.h"
-#include "protobuf-c-grpc2-reflection.h"
+#include "protobuf-c-grpc2-descriptors.h"
 #include "grpc2-reflection.pb-c.h"
 
 typedef PbcGrpc2__Reflection__ServerReflectionRequest Request;
 typedef PbcGrpc2__Reflection__ServerReflectionResponse Response;
+
+typedef struct ProtobufCGrpc2Reflection ProtobufCGrpc2Reflection;
 
 struct ProtobufCGrpc2Reflection {
 	ProtobufCGrpc2Server *server;
@@ -451,13 +453,13 @@ no_destroy(ProtobufCService *service)
 	(void) service;
 }
 
-ProtobufCGrpc2Reflection *
-protobuf_c_grpc2_reflection_new(ProtobufCGrpc2Server *server)
+int
+protobuf_c_grpc2__server_add_reflection(ProtobufCGrpc2Server *server)
 {
 	ProtobufCGrpc2Reflection *r = calloc(1, sizeof *r);
 
 	if (r == NULL)
-		return NULL;
+		return -1;
 	r->server = server;
 	r->v1.descriptor =
 		&pbc_grpc2__reflection__server_reflection__descriptor;
@@ -473,15 +475,10 @@ protobuf_c_grpc2_reflection_new(ProtobufCGrpc2Server *server)
 	r->v1alpha.destroy = no_destroy;
 	if (protobuf_c_grpc2_server_add_service(server, &r->v1) != 0) {
 		free(r);
-		return NULL;
+		return -1;
 	}
 	/* (if the application serves its own v1alpha, leave it be) */
 	protobuf_c_grpc2_server_add_service(server, &r->v1alpha);
-	return r;
-}
-
-void
-protobuf_c_grpc2_reflection_free(ProtobufCGrpc2Reflection *reflection)
-{
-	free(reflection);
+	server->reflection = r;
+	return 0;
 }

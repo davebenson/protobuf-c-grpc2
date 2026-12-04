@@ -22,12 +22,13 @@ supported.
 The libraries build against *installed* copies of these, so this package can
 be released and packaged separately from protobuf-c itself.
 
-It builds up to ten libraries, each with its own pkg-config file and headers, so
+It builds up to eleven libraries, each with its own pkg-config file and headers, so
 distributions can split it into separate packages:
 
 | library                     | needs            | provides |
 |-----------------------------|------------------|----------|
 | `protobuf-c-grpc2`          | protobuf-c, nghttp2-v2, protobuf-c-text-formats | the HTTP/2+gRPC engine, servers and clients, and the plugin interfaces (no event loop or TLS) |
+| `protobuf-c-grpc2-descriptors` | protobuf-c   | `descriptor.proto` messages from protobuf-c's runtime descriptors (the core uses it for reflection) |
 | `protobuf-c-grpc2-uv`       | libuv            | a libuv I/O system |
 | `protobuf-c-grpc2-poll`     | POSIX            | a small poll(2) event loop and I/O system, for programs without an event loop of their own |
 | `protobuf-c-grpc2-password` | crypt_r(3) and/or libsodium | password checkers for basic authentication (bcrypt via crypt, argon2/scrypt via libsodium) |
@@ -148,20 +149,15 @@ also shows how to run gRPC in a background thread.
 
 ## Server reflection
 
-`libprotobuf-c-grpc2-reflection` serves `grpc.reflection.v1` (and `v1alpha`), so
-that tools such as `grpcurl` can call a server without its `.proto` files:
+So that tools such as `grpcurl` can call a server without its `.proto` files:
 
-    #include <protobuf-c-grpc2/protobuf-c-grpc2-reflection.h>
+    o.reflection = true;       /* of ProtobufCGrpc2ServerOptions */
 
-    ProtobufCGrpc2Reflection *r = protobuf_c_grpc2_reflection_new(server);
-    /* ... */
-    protobuf_c_grpc2_server_free(server);
-    protobuf_c_grpc2_reflection_free(r);
-
-The descriptors are rebuilt from the generated code, so they match the `.proto`
-files on the wire but not in every detail (file names and oneof names are made
-up, and custom options and comments are lost); `protobuf-c-grpc2-descriptors.h`
-has the particulars.
+This serves `grpc.reflection.v1` (and `v1alpha`). The descriptors are rebuilt
+from the generated code, so they match the `.proto` files on the wire but not in
+every detail (file names and oneof names are made up, and custom options and
+comments are lost); `protobuf-c-grpc2-descriptors.h`, a library of its own, has
+the particulars.
 
 ## Authentication
 

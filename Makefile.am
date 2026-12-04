@@ -19,7 +19,7 @@ EXTRA_DIST = CMakeLists.txt \
 	libprotobuf-c-grpc2.pc.in libprotobuf-c-grpc2-uv.pc.in \
 	libprotobuf-c-grpc2-openssl.pc.in libprotobuf-c-grpc2-poll.pc.in libprotobuf-c-grpc2-uring.pc.in libprotobuf-c-grpc2-password.pc.in libprotobuf-c-grpc2-oauth.pc.in \
 	libprotobuf-c-grpc2-dispatch.pc.in libprotobuf-c-grpc2-gnutls.pc.in \
-	libprotobuf-c-grpc2-glib.pc.in libprotobuf-c-grpc2-reflection.pc.in libprotobuf-c-grpc2-descriptors.pc.in \
+	libprotobuf-c-grpc2-glib.pc.in libprotobuf-c-grpc2-descriptors.pc.in \
 	reflection/grpc2-descriptor.proto reflection/grpc2-reflection.proto \
 	t/reflection.c t/reflection/a1.proto t/reflection/a2.proto t/reflection/b1.proto \
 	t/reflection/b2.proto t/reflection/main.proto \
@@ -39,25 +39,8 @@ EXTRA_DIST = CMakeLists.txt \
 	stress/go/.gitignore \
 	stress/addresses.tsv
 
-# ---- core: no event loop or TLS dependencies ----
-lib_LTLIBRARIES += libprotobuf-c-grpc2.la
-libprotobuf_c_grpc2_la_SOURCES = \
-	protobuf-c-grpc2/protobuf-c-grpc2.c \
-	protobuf-c-grpc2/protobuf-c-grpc2-pump.c \
-	protobuf-c-grpc2/protobuf-c-grpc2-server.c \
-	protobuf-c-grpc2/protobuf-c-grpc2-client.c \
-	protobuf-c-grpc2/protobuf-c-grpc2-auth.c \
-	protobuf-c-grpc2/protobuf-c-grpc2-stats.c
-libprotobuf_c_grpc2_la_LIBADD = $(PROTOBUF_C_LIBS) $(NGHTTP2V2_LIBS) $(TEXT_FORMATS_LIBS)
-libprotobuf_c_grpc2_la_LDFLAGS = -version-info 0:0:0 -no-undefined
-grpc2include_HEADERS += \
-	protobuf-c-grpc2/protobuf-c-grpc2.h \
-	protobuf-c-grpc2/protobuf-c-grpc2-io.h \
-	protobuf-c-grpc2/protobuf-c-grpc2-auth.h \
-	protobuf-c-grpc2/protobuf-c-grpc2-stats.h
-pkgconfig_DATA += libprotobuf-c-grpc2.pc
-
 # ---- descriptor.proto messages: needs only protobuf-c ----
+# (before the core, which links it, so that it is installed first)
 lib_LTLIBRARIES += libprotobuf-c-grpc2-descriptors.la
 libprotobuf_c_grpc2_descriptors_la_SOURCES = \
 	protobuf-c-grpc2/protobuf-c-grpc2-descriptor.c \
@@ -68,17 +51,26 @@ grpc2include_HEADERS += protobuf-c-grpc2/protobuf-c-grpc2-descriptors.h \
 	protobuf-c-grpc2/grpc2-descriptor.pb-c.h
 pkgconfig_DATA += libprotobuf-c-grpc2-descriptors.pc
 
-# ---- server reflection (its test is run by the CMake build only) ----
-lib_LTLIBRARIES += libprotobuf-c-grpc2-reflection.la
-libprotobuf_c_grpc2_reflection_la_SOURCES = \
+# ---- core: no event loop or TLS dependencies ----
+lib_LTLIBRARIES += libprotobuf-c-grpc2.la
+libprotobuf_c_grpc2_la_SOURCES = \
+	protobuf-c-grpc2/protobuf-c-grpc2.c \
+	protobuf-c-grpc2/protobuf-c-grpc2-pump.c \
+	protobuf-c-grpc2/protobuf-c-grpc2-server.c \
+	protobuf-c-grpc2/protobuf-c-grpc2-client.c \
+	protobuf-c-grpc2/protobuf-c-grpc2-auth.c \
+	protobuf-c-grpc2/protobuf-c-grpc2-stats.c \
 	protobuf-c-grpc2/protobuf-c-grpc2-reflection.c \
 	protobuf-c-grpc2/grpc2-reflection.pb-c.c
-libprotobuf_c_grpc2_reflection_la_LIBADD = libprotobuf-c-grpc2.la \
-	libprotobuf-c-grpc2-descriptors.la $(PROTOBUF_C_LIBS)
-libprotobuf_c_grpc2_reflection_la_LDFLAGS = -version-info 0:0:0 -no-undefined
-grpc2include_HEADERS += protobuf-c-grpc2/protobuf-c-grpc2-reflection.h \
+libprotobuf_c_grpc2_la_LIBADD = libprotobuf-c-grpc2-descriptors.la $(PROTOBUF_C_LIBS) $(NGHTTP2V2_LIBS) $(TEXT_FORMATS_LIBS)
+libprotobuf_c_grpc2_la_LDFLAGS = -version-info 0:0:0 -no-undefined
+grpc2include_HEADERS += \
+	protobuf-c-grpc2/protobuf-c-grpc2.h \
+	protobuf-c-grpc2/protobuf-c-grpc2-io.h \
+	protobuf-c-grpc2/protobuf-c-grpc2-auth.h \
+	protobuf-c-grpc2/protobuf-c-grpc2-stats.h \
 	protobuf-c-grpc2/grpc2-reflection.pb-c.h
-pkgconfig_DATA += libprotobuf-c-grpc2-reflection.pc
+pkgconfig_DATA += libprotobuf-c-grpc2.pc
 
 # ---- libuv adapter ----
 if WITH_UV
