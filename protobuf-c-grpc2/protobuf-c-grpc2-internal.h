@@ -53,7 +53,22 @@ struct ConnPump {
 	void (*on_closing)(ConnPump *pump, void *arg);
 	void (*on_closed)(void *arg, bool established);
 	void *arg;
+	/* An owner of many connections gives them a list of those that need
+	 * flushing (NULL: it flushes without asking). `dirty_pprev` is NULL
+	 * while the pump is not on it. */
+	ConnPump **dirty_list;
+	ConnPump *dirty_next, **dirty_pprev;
 };
+
+/* Put the pump on its owner's list of pumps to flush, if it has one. */
+void protobuf_c_grpc2__pump_mark(ConnPump *pump);
+/* Take it off. */
+void protobuf_c_grpc2__pump_unmark(ConnPump *pump);
+
+/* protobuf-c-grpc2.c: `wake` is called when something is queued for the
+ * peer from outside conn_read() and conn_handle_expiry(), or maybe is. */
+void protobuf_c_grpc2__conn_set_wake(ProtobufCGrpc2Conn *conn,
+				     void (*wake)(void *), void *data);
 
 /* Takes over `stream`, `conn` and `tls` (which may be NULL) and starts
  * reading. On failure returns NULL, having closed `stream` but not freed
@@ -90,6 +105,7 @@ struct ProtobufCGrpc2Server {
 	ProtobufCGrpc2SecureTransportSystem *sts;
 	ProtobufCGrpc2ConnOptions conn_options;
 	ConnPump *conns;
+	ConnPump *dirty;		/* those of them to flush */
 	size_t n_conns;
 	void **listeners;
 	size_t n_listeners;

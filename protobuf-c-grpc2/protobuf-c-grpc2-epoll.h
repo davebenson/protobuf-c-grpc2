@@ -4,8 +4,7 @@
  *
  * The same kind of loop as the poll(2) adapter (protobuf-c-grpc2-poll.h), for
  * programs that have many connections: the loop's own work does not grow with
- * their number. (The core still looks at every connection of a server on each
- * iteration of whatever loop it is on.)
+ * their number.
  *
  * The loop is single-threaded, except that the I/O system's `post` function
  * (used by thread safe clients) may be called from other threads; it wakes the

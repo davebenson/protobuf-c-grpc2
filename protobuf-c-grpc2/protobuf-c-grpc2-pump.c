@@ -11,10 +11,34 @@
 
 #define IO_CHUNK 16384
 
+void
+protobuf_c_grpc2__pump_mark(ConnPump *p)
+{
+	if (p->dirty_list == NULL || p->dirty_pprev != NULL)
+		return;
+	p->dirty_next = *p->dirty_list;
+	if (p->dirty_next != NULL)
+		p->dirty_next->dirty_pprev = &p->dirty_next;
+	p->dirty_pprev = p->dirty_list;
+	*p->dirty_list = p;
+}
+
+void
+protobuf_c_grpc2__pump_unmark(ConnPump *p)
+{
+	if (p->dirty_pprev == NULL)
+		return;
+	*p->dirty_pprev = p->dirty_next;
+	if (p->dirty_next != NULL)
+		p->dirty_next->dirty_pprev = p->dirty_pprev;
+	p->dirty_pprev = NULL;
+}
+
 static void
 pump_timer_cb(void *data)
 {
 	ConnPump *p = data;
+	protobuf_c_grpc2__pump_mark(p);
 	if (!p->closing && protobuf_c_grpc2_conn_handle_expiry(p->conn) < 0)
 		protobuf_c_grpc2__pump_close(p);
 }
@@ -63,6 +87,8 @@ pump_received(void *data, const uint8_t *bytes, size_t len)
 
 	if (p->closing)
 		return;
+	/* data may have answers to send: ours, or the TLS handshake's */
+	protobuf_c_grpc2__pump_mark(p);
 	if (p->tls == NULL) {
 		if (pump_conn_read(p, bytes, len) < 0)
 			protobuf_c_grpc2__pump_close(p);
@@ -158,6 +184,9 @@ pump_closed(void *data)
 		p->tls->vtable->destroy(p->tls);
 	if (p->on_closing != NULL)
 		p->on_closing(p, arg);
+	/* off the list for good: freeing the connection may still wake it */
+	protobuf_c_grpc2__pump_unmark(p);
+	p->dirty_list = NULL;
 	protobuf_c_grpc2_conn_free(p->conn);	/* completes unfinished calls */
 	free(p);
 	if (on_closed != NULL)

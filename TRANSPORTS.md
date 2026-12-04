@@ -125,8 +125,7 @@ the same functions under `epoll` names:
     protobuf_c_grpc2_epoll_loop_run(loop);
 
 Use it where there are many connections: what the loop does on its own account
-does not grow with their number, as it does for `poll(2)`. A server still has
-the core look at each of its connections once in every iteration.
+does not grow with their number, as it does for `poll(2)`.
 
 ## On io_uring: the uring adapter
 

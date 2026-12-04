@@ -230,10 +230,22 @@ static void
 server_iteration_hook(void *data)
 {
 	ProtobufCGrpc2Server *server = data;
-	ConnPump *p;
 
-	for (p = server->conns; p != NULL; p = p->next)
+	/* Only the connections that were marked. One that is marked again
+	 * while it, or another, is being flushed is flushed again before the
+	 * loop waits. */
+	while (server->dirty != NULL) {
+		ConnPump *p = server->dirty;
+
+		protobuf_c_grpc2__pump_unmark(p);
 		protobuf_c_grpc2__pump_flush(p);
+	}
+}
+
+static void
+server_conn_wake(void *data)
+{
+	protobuf_c_grpc2__pump_mark(data);
 }
 
 static void
@@ -274,6 +286,9 @@ server_accepted(void *data, void *stream)
 		server->conns->pprev = &p->next;
 	server->conns = p;
 	server->n_conns++;
+	p->dirty_list = &server->dirty;
+	protobuf_c_grpc2__conn_set_wake(conn, server_conn_wake, p);
+	protobuf_c_grpc2__pump_mark(p);		/* our SETTINGS */
 	server->stats->connection_opened(server->stats);
 }
 

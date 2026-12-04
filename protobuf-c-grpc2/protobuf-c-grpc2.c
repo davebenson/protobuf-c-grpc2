@@ -31,6 +31,9 @@ struct ProtobufCGrpc2Conn {
 	char *peer;			/* TLS peer identity, or NULL */
 	Call *calls;			/* all live calls, doubly linked */
 	ClientService *client_services;
+	/* told when something was queued for the peer (see ng_out) */
+	void (*wake)(void *);
+	void *wake_data;
 };
 
 struct ClientService {
@@ -382,6 +385,27 @@ call_mark_done(Call *c, int status)
 	}
 }
 
+/* The nghttp2 connection, for a call that gives it something to send (or may:
+ * a response, a request, window credit, a reset). Whatever owns the
+ * connection is told, so that it flushes it; every such call must come
+ * through here. (What arriving data and expiring timers cause is the
+ * business of whoever delivers them.) */
+static nghttp2_conn *
+ng_out(ProtobufCGrpc2Conn *conn)
+{
+	if (conn->wake != NULL)
+		conn->wake(conn->wake_data);
+	return conn->ng;
+}
+
+void
+protobuf_c_grpc2__conn_set_wake(ProtobufCGrpc2Conn *conn, void (*wake)(void *),
+				void *data)
+{
+	conn->wake = wake;
+	conn->wake_data = data;
+}
+
 static Call *
 call_new(ProtobufCGrpc2Conn *conn, bool is_server)
 {
@@ -487,7 +511,7 @@ call_queue_message(Call *c, const ProtobufCMessage *msg)
 	if (c->su != NULL)
 		c->su->method_output(c->su, c->su_cookie);
 	if (c->stream_id >= 0)		/* else not submitted yet: it is sent then */
-		nghttp2_conn_resume_stream(c->conn->ng, c->stream_id);
+		nghttp2_conn_resume_stream(ng_out(c->conn), c->stream_id);
 	return 0;
 }
 
@@ -498,7 +522,7 @@ call_finish_output(Call *c)
 		return;
 	c->out_finished = true;
 	if (c->conn != NULL && !c->stream_gone && c->stream_id >= 0)
-		nghttp2_conn_resume_stream(c->conn->ng, c->stream_id);
+		nghttp2_conn_resume_stream(ng_out(c->conn), c->stream_id);
 }
 
 /* nghttp2 body reader shared by both ends. */
@@ -623,7 +647,7 @@ server_reply_headers(Call *c)
 	nva[0] = nv_lit(":status", "200");
 	nva[1] = nv_lit("content-type", "application/grpc");
 	dr.read_data = read_data_cb;
-	nghttp2_conn_submit_response(c->conn->ng, c->stream_id, nva, 2, &dr);
+	nghttp2_conn_submit_response(ng_out(c->conn), c->stream_id, nva, 2, &dr);
 	c->replied = true;
 }
 
@@ -662,7 +686,7 @@ server_http_error(Call *c, int http_status)
 	c->replied = true;
 	c->out_finished = true;
 	if (!c->stream_gone)
-		nghttp2_conn_submit_response(c->conn->ng, c->stream_id, nva, 1,
+		nghttp2_conn_submit_response(ng_out(c->conn), c->stream_id, nva, 1,
 					     NULL);
 }
 
@@ -716,7 +740,7 @@ server_finish(Call *c, int status, const char *message)
 		}
 		call_report_done(c, status, message);
 		c->replied = true;
-		nghttp2_conn_submit_response(c->conn->ng, c->stream_id, nva, n,
+		nghttp2_conn_submit_response(ng_out(c->conn), c->stream_id, nva, n,
 					     NULL);
 		free(enc);
 		c->out_finished = true;
@@ -732,7 +756,7 @@ server_finish(Call *c, int status, const char *message)
 		}
 	}
 	call_report_done(c, status, message);
-	nghttp2_conn_submit_trailers(c->conn->ng, c->stream_id, nva, n);
+	nghttp2_conn_submit_trailers(ng_out(c->conn), c->stream_id, nva, n);
 	free(enc);
 	call_finish_output(c);
 }
@@ -932,9 +956,9 @@ server_take_held(Call *c, size_t *len)
 	c->held_len = c->held_cap = 0;
 	if (*len > 0 && c->conn != NULL && c->conn->ng != NULL) {
 		if (!c->stream_gone)
-			nghttp2_conn_extend_max_stream_offset(c->conn->ng,
+			nghttp2_conn_extend_max_stream_offset(ng_out(c->conn),
 							      c->stream_id, *len);
-		nghttp2_conn_extend_max_offset(c->conn->ng, *len);
+		nghttp2_conn_extend_max_offset(ng_out(c->conn), *len);
 	}
 	return data;
 }
@@ -1208,7 +1232,7 @@ client_finish_from_trailers(Call *c)
 	 * have answered without reading all the requests). */
 	if (!c->out_finished && c->conn != NULL && !c->stream_gone) {
 		c->out_finished = true;
-		nghttp2_conn_shutdown_stream(c->conn->ng, 0, c->stream_id, 0);
+		nghttp2_conn_shutdown_stream(ng_out(c->conn), 0, c->stream_id, 0);
 	}
 }
 
@@ -1302,7 +1326,7 @@ client_submit(Call *c, const ProtobufCGrpc2Header *extra, size_t n_extra)
 		nv->flags = NGHTTP2_NV_FLAG_NEVER_INDEX;	/* both are copied */
 	}
 	dr.read_data = read_data_cb;
-	sid = nghttp2_conn_submit_request(conn->ng, nva, nnv, &dr, c);
+	sid = nghttp2_conn_submit_request(ng_out(conn), nva, nnv, &dr, c);
 	if (nva != small)
 		free(nva);
 	return sid;
@@ -1483,7 +1507,7 @@ protobuf_c_grpc2__client_invoke_local(ProtobufCService *service,
 		sink = calloc(1, sizeof(*sink));
 		if (sink == NULL) {
 			if (c->stream_id >= 0)
-				nghttp2_conn_shutdown_stream(conn->ng, 0,
+				nghttp2_conn_shutdown_stream(ng_out(conn), 0,
 							     c->stream_id,
 							     HTTP2_CANCEL);
 			else
@@ -2033,7 +2057,7 @@ protobuf_c_grpc2_conn_handle_expiry(ProtobufCGrpc2Conn *conn)
 		} else {
 			/* cancel the stream, then tell the application */
 			if (!c->stream_gone && c->stream_id >= 0)
-				nghttp2_conn_shutdown_stream(conn->ng, 0,
+				nghttp2_conn_shutdown_stream(ng_out(conn), 0,
 							     c->stream_id,
 							     HTTP2_CANCEL);
 			c->out_finished = true;
