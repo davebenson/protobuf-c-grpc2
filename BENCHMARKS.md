@@ -17,18 +17,18 @@ replies. Smaller is better.
 |                              | C++  | Rust | Go   |
 |------------------------------|-----:|-----:|-----:|
 | Client C / Server C          | 400  | 400  | 400  |
-| Client C / Server Other      | 1346 | 696  | 812  |
+| Client C / Server Other      | 1346 | 688  | 812  |
 | Client Other / Server C      | 1279 | 1214 | 846  |
-| Client Other / Server Other  | 2134 | 1015 | 1148 |
+| Client Other / Server Other  | 2134 | 870  | 1148 |
 
 **Mean ± standard deviation**
 
 |                              | C++         | Rust        | Go          |
 |------------------------------|------------:|------------:|------------:|
 | Client C / Server C          | 404 ± 34    | 404 ± 34    | 404 ± 34    |
-| Client C / Server Other      | 1829 ± 1977 | 828 ± 1263  | 891 ± 438   |
+| Client C / Server Other      | 1829 ± 1977 | 822 ± 1029  | 891 ± 438   |
 | Client Other / Server C      | 1303 ± 607  | 1296 ± 865  | 887 ± 310   |
-| Client Other / Server Other  | 2812 ± 2339 | 1520 ± 3092 | 1308 ± 761  |
+| Client Other / Server Other  | 2812 ± 2339 | 1401 ± 4151 | 1308 ± 761  |
 
 (The C / C row is one run; it is the same in every column.)
 
@@ -39,9 +39,9 @@ Calls per second, the whole run (4 clients). Larger is better.
 |                              | C++    | Rust    | Go      |
 |------------------------------|-------:|--------:|--------:|
 | Client C / Server C          | 315000 | 315000  | 315000  |
-| Client C / Server Other      | 57100  | 144000  | 140900  |
+| Client C / Server Other      | 57100  | 146500  | 140900  |
 | Client Other / Server C      | 89400  | 88800   | 140000  |
-| Client Other / Server Other  | 36400  | 75200   | 96200   |
+| Client Other / Server Other  | 36400  | 79400   | 96200   |
 
 ## Details
 
@@ -52,8 +52,8 @@ Calls per second, the whole run (4 clients). Larger is better.
 | C++    | C      | 17.51 s | 57099  | 1829 ± 1977  | 1346 | 7938  | 90042  | 0 |
 | C++    | C++    | 27.50 s | 36366  | 2812 ± 2339  | 2134 | 10272 | 135798 | 0 |
 | C      | Rust   | 11.26 s | 88811  | 1296 ± 865   | 1214 | 3467  | 64706  | 0 |
-| Rust   | C      | 6.94 s  | 144036 | 828 ± 1263   | 696  | 3707  | 68099  | 0 |
-| Rust   | Rust   | 13.30 s | 75188  | 1520 ± 3092  | 1015 | 12414 | 172043 | 0 |
+| Rust   | C      | 6.82 s  | 146548 | 822 ± 1029   | 688  | 3460  | 56362  | 0 |
+| Rust   | Rust   | 12.59 s | 79432  | 1401 ± 4151  | 870  | 12327 | 250745 | 0 |
 | C      | Go     | 7.14 s  | 139970 | 887 ± 310    | 846  | 1888  | 5579   | 0 |
 | Go     | C      | 7.10 s  | 140893 | 891 ± 438    | 812  | 2039  | 11123  | 0 |
 | Go     | Go     | 10.40 s | 96190  | 1308 ± 761   | 1148 | 3884  | 10822  | 0 |
@@ -76,8 +76,8 @@ four clients.
 | C++    | C      | 18.8      | 4.4              |
 | C++    | C++    | 24.3      | 13.7             |
 | C      | Rust   | 3.4       | 26.6             |
-| Rust   | C      | 8.4       | 4.4              |
-| Rust   | Rust   | 10.5      | 29.1             |
+| Rust   | C      | 8.9       | 4.3              |
+| Rust   | Rust   | 10.5      | 26.7             |
 | C      | Go     | 3.5       | 29.3             |
 | Go     | C      | 22.9      | 4.4              |
 | Go     | Go     | 26.3      | 28.9             |
@@ -90,6 +90,11 @@ The memory figures are the peak of the whole process, including the runtime
 (the Go and Rust runtimes, the gRPC C++ thread pool) and the code and
 libraries that are mapped in, not only what the calls use, and they were not
 repeated.
+
+The two rows with the Rust server were measured again, later, after a fix to
+the stress test: its Rust server had not set `TCP_NODELAY`. Each of the two is
+the median of three runs by throughput, throughput, latency and memory alike,
+on a machine that was doing other things.
 
 ## How it was measured
 

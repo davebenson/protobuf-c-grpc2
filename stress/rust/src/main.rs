@@ -206,7 +206,11 @@ async fn run_server(port: u16) -> Result<(), Box<dyn std::error::Error>> {
     std::io::stdout().flush()?;
     tonic::transport::Server::builder()
         .add_service(StressServer::new(Service))
-        .serve_with_incoming(TcpListenerStream::new(listener))
+        .serve_with_incoming(TcpListenerStream::new(listener).map(|c| {
+            // as tonic's serve() would: without it Nagle's algorithm and the
+            // delayed ACK stall the replies
+            c.and_then(|s| s.set_nodelay(true).map(|_| s))
+        }))
         .await?;
     Ok(())
 }
