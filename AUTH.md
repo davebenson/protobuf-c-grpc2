@@ -1,0 +1,187 @@
+# Authentication
+
+`protobuf-c-grpc2-auth.h` has two small plugin interfaces, one for each end,
+that need no TLS or loop library. Ready-made implementations of both for
+bearer tokens and for HTTP basic authentication follow below.
+
+**Clients** use *call credentials* (`ProtobufCGrpc2CallCredentials`, set as
+`credentials` in the client options). Before each call is sent, the client
+asks them for the headers to send. They are attached only to TLS
+connections: `protobuf_c_grpc2_client_new()` refuses credentials without a
+`secure_transport`, unless `allow_insecure_credentials` is set (say, for a
+TLS-terminating proxy on the same host).
+
+**Servers** use an *authenticator* (`ProtobufCGrpc2ServerAuth`, set as `auth`
+in the server options). It is asked after the method is known and before
+anything is parsed or any handler runs. `header_names` lists the request
+headers it wants to see (default `authorization`), and `check()` gets them
+with the call's `info` (whose `peer` carries the identity of a TLS client that
+presented a verified certificate: see [Mutual TLS and peer identity](TRANSPORTS.md#mutual-tls-and-peer-identity)). A
+verdict of `PROTOBUF_C_GRPC2_OK` lets the call through, with an optional
+*principal* (a user name, say) that the handler reads with
+`protobuf_c_grpc2_current_call_principal()`, valid only during its `invoke`
+call. Any other status (`UNAUTHENTICATED`, `PERMISSION_DENIED`...) ends the
+call with it and the handler is never invoked.
+
+Both hooks are asynchronous. They answer by calling the `done` function they
+are given, either before they return, which is the fast path and costs
+nothing extra, or later (after fetching a token, asking another service...),
+from the loop thread: use the I/O system's `post` to bring an answer from
+another thread back to it. While a server's answer is outstanding, the
+request data that arrives is held, with its flow-control credit kept back so
+that it never exceeds one window, and replayed when the answer is in; a call's
+deadline keeps running meanwhile. A client's call waits for its credentials
+in the same way.
+
+Everything a hook is handed (`info`, headers, tokens, passwords) is valid only
+until the hook returns: copy what you need to keep. Credentials are secrets:
+the library never logs header values, and credential headers are sent with
+HPACK's "never index" flag.
+
+To write your own, embed the base struct as the first member of yours and fill
+in the function pointers, as for the I/O systems. Credentials implement
+`get(self, io, info, done, done_data)` and answer `done(done_data, status,
+message, headers, n)`: with the headers to send, or with an error status (say
+`UNAVAILABLE` when the token service is down) that fails the call. Here is
+where a token is fetched or refreshed.
+
+## Bearer Token Auth
+
+On a client, send `authorization: Bearer <token>` with every call:
+
+    ProtobufCGrpc2BearerCredentialsOptions bc = PROTOBUF_C_GRPC2_BEARER_CREDENTIALS_OPTIONS_INIT;
+    bc.token = "s3cret";
+    co.credentials = protobuf_c_grpc2_call_credentials_new_bearer(&bc);
+
+(For a token that changes, write credentials of your own, as above.)
+
+On a server, give a `verify` function that checks the token and answers with a
+verdict:
+
+    static void verify(void *user_data, const char *token,
+                       const ProtobufCGrpc2CallInfo *info,
+                       ProtobufCGrpc2AuthDone done, void *done_data)
+    {
+        if (token_is_valid(token))
+            done(done_data, PROTOBUF_C_GRPC2_OK, NULL, "alice");   /* the principal */
+        else
+            done(done_data, PROTOBUF_C_GRPC2_UNAUTHENTICATED, "bad token", NULL);
+    }
+    ProtobufCGrpc2BearerAuthOptions ba = PROTOBUF_C_GRPC2_BEARER_AUTH_OPTIONS_INIT;
+    ba.verify = verify;
+    so.auth = protobuf_c_grpc2_server_auth_new_bearer(&ba);
+
+A call without a bearer token is answered `UNAUTHENTICATED` without asking
+`verify`. `verify` may answer at once, as here, or later (checking the token
+with another service, say).
+
+## Basic Auth
+
+On a client, `protobuf_c_grpc2_call_credentials_new_basic()` takes a
+`ProtobufCGrpc2BasicCredentialsOptions` (`username`, which must not contain a
+colon, and `password`) and sends `authorization: Basic
+<base64(user:password)>` (RFC 7617). Since that is the password itself, the
+TLS rule above applies to it with full force.
+
+On a server, `protobuf_c_grpc2_server_auth_new_basic()` takes a list of users
+and a *password checker*. The checker is a plugin object, so any hash will do:
+a `check` function, an optional `name`, and an optional `destroy` (called when
+the authenticator is destroyed; a checker without state is one static object
+and needs none). It is asynchronous because good password hashes are slow on
+purpose: run them on a thread pool and answer with `done` from the loop
+thread, or answer before returning if the hash is cheap:
+
+    static void check(ProtobufCGrpc2PasswordChecker *self, const char *password,
+                      const char *hashed_password,
+                      ProtobufCGrpc2CheckPasswordDone done, void *done_data)
+    {
+        done(done_data, my_hash_verify(password, hashed_password));
+    }
+    static ProtobufCGrpc2PasswordChecker my_checker = { "bcrypt", check, NULL };
+
+    ProtobufCGrpc2BasicAuthUser users[] = {
+        { "alice", alice_hash, NULL, NULL, NULL },         /* may call anything */
+        { "bob",   bob_hash,   only_reads, &bob_policy, free_policy },
+    };
+    ProtobufCGrpc2BasicAuthOptions ba = PROTOBUF_C_GRPC2_BASIC_AUTH_OPTIONS_INIT;
+    ba.users = users;  ba.n_users = 2;
+    ba.password_checker = &my_checker;
+    so.auth = protobuf_c_grpc2_server_auth_new_basic(&ba);
+
+Once the password is right, the user's *authorizer* (optional) decides whether
+this call is allowed: `void authorizer(const ProtobufCGrpc2CallInfo *info, void
+*authorizer_data, ProtobufCGrpc2AuthDone done, void *done_data)`, which also
+may answer now or later and says `PERMISSION_DENIED` to refuse. The handler's
+principal is the user name (or what the authorizer answers with instead).
+Unknown users and wrong passwords get the same `UNAUTHENTICATED` answer; to
+also hide *when* a user is unknown, set `unknown_user_hashed_password` so that
+a decoy check takes the same time. `protobuf_c_grpc2_password_checker_plain()`
+compares plain text, for tests only.
+
+Ready-made checkers for real hashes are in `protobuf-c-grpc2-password.h`
+(library `protobuf-c-grpc2-password`, built when `crypt_r(3)` or libsodium is
+found; `--without-password` / `-DWITH_PASSWORD=OFF` skip it).
+`protobuf_c_grpc2_password_checker_new_crypt()` verifies what the system's
+`crypt_r` knows: bcrypt (`$2b$`), sha512-crypt, yescrypt... (bcrypt is not
+there on macOS), and `_new_sodium()` verifies libsodium's argon2id/argon2i
+(`crypto_pwhash_str()`) and scrypt hashes, everywhere. Both run the check on a
+small pool of worker threads and answer on the loop thread through the I/O
+system's `post`, so they need one with `post`:
+
+    ProtobufCGrpc2ThreadedCheckerOptions co =
+        PROTOBUF_C_GRPC2_THREADED_CHECKER_OPTIONS_INIT;
+    co.io = io;  co.n_threads = 4;          /* default 2 */
+    ba.password_checker = protobuf_c_grpc2_password_checker_new_sodium(&co);
+
+A hash a checker does not recognise never matches. Each constructor returns
+NULL if its library was not available when this one was built. The password
+arrives in the clear: use
+basic authentication only on TLS connections.
+
+## OAuth 2.0 (clients)
+
+`protobuf_c_grpc2_call_credentials_new_oauth()` (`protobuf-c-grpc2-oauth.h`,
+library `protobuf-c-grpc2-oauth`) makes call credentials that get an access
+token from an authorization server's token endpoint (RFC 6749), cache it, renew
+it shortly before it expires and send `authorization: Bearer <token>` with every
+call. There is no server side: what a server accepts (introspection, JWT
+signature checks, a session store) depends on the backend, so a server keeps
+using `protobuf_c_grpc2_server_auth_new_bearer()` with a verifier that knows it.
+
+The grants differ in what they send and what a failure means, so each is
+handled on its own terms: `CLIENT_CREDENTIALS` (service to service: there is
+no refresh token, the grant is just asked again) and `REFRESH_TOKEN` (the
+program holds a refresh token from a login done elsewhere; a rotated one is
+kept and handed to `on_refresh_token` so you can store it, and a refresh token
+the server calls `invalid_grant` is dead for good, so it is not sent again).
+The client proves itself with HTTP Basic (default), in the body, or as a public
+client (`client_auth`); `scope` and `extra_params` (`audience`, `resource`...)
+are sent as given.
+
+    ProtobufCGrpc2CurlTransportOptions to =
+        PROTOBUF_C_GRPC2_CURL_TRANSPORT_OPTIONS_INIT;
+    to.io = io;                            /* needs `post`, like the checkers */
+    ProtobufCGrpc2OAuthOptions oa = PROTOBUF_C_GRPC2_OAUTH_OPTIONS_INIT;
+    oa.grant = PROTOBUF_C_GRPC2_OAUTH_CLIENT_CREDENTIALS;
+    oa.transport = protobuf_c_grpc2_token_transport_new_curl(&to);
+    oa.token_url = "https://auth.example/oauth/token";
+    oa.client_id = "svc";  oa.client_secret = secret;  oa.scope = "read write";
+    co.credentials = protobuf_c_grpc2_call_credentials_new_oauth(&oa);
+
+How the HTTP POST is made is a plugin too (`ProtobufCGrpc2TokenTransport`);
+the curl one runs each request on a worker thread and answers on the loop. Calls
+that need a token while one is being fetched share that one request, a renewal
+that fails while the old token is still good keeps using it, and after a failed
+fetch the next attempt waits `retry_backoff_ms`. Network trouble, 429 and 5xx
+are `UNAVAILABLE`; a refusal (`invalid_client`, `invalid_grant`...) is
+`UNAUTHENTICATED`, `invalid_scope` `PERMISSION_DENIED`. The token endpoint must
+be `https://`, and redirects are not followed.
+
+The token endpoint's answer is read with protobuf-c's JSON reader
+(`protobuf-c-text-formats/protobuf-c-json.h`, in a secure mode that wipes what it used, so
+the tokens do not linger in freed memory), into the message of
+`oauth/token-response.proto`; its generated code is checked in. The library is
+built only if protobuf-c-text-formats is found, and is skipped with a
+message otherwise. The password grant, the
+interactive (device and authorization code) grants and JWT client
+authentication are not implemented.

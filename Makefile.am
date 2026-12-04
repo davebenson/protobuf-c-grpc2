@@ -15,6 +15,7 @@ AM_CFLAGS = -Wall -Wextra
 grpc2includedir = $(includedir)/protobuf-c-grpc2
 
 EXTRA_DIST = CMakeLists.txt \
+	AUTH.md BENCHMARKS.md METRICS.md THREADS.md TRANSPORTS.md stress/README.md \
 	libprotobuf-c-grpc2.pc.in libprotobuf-c-grpc2-uv.pc.in \
 	libprotobuf-c-grpc2-openssl.pc.in libprotobuf-c-grpc2-poll.pc.in libprotobuf-c-grpc2-uring.pc.in libprotobuf-c-grpc2-password.pc.in libprotobuf-c-grpc2-oauth.pc.in \
 	libprotobuf-c-grpc2-dispatch.pc.in libprotobuf-c-grpc2-gnutls.pc.in \

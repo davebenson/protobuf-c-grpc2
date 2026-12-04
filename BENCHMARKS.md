@@ -146,4 +146,4 @@ repeated.
     ./stress-poll -n 4 -p 32 -r 250000 -m lookup -f stress/addresses.tsv \
         -g 100000000 -S c -C exec:stress-rust/release/stress-rust
 
-`-S` and `-C` take `c`, `cpp`, or a program (see the README).
+`-S` and `-C` take `c`, `cpp`, or a program (see [stress/README.md](stress/README.md)).
