@@ -18,6 +18,7 @@ Makefile.in
 /*.pc
 /stamp-h1
 /t/test-*
+!/t/test-assert.h
 /stress/stress-uv
 /stress/stress-poll
 /stress/stress-dispatch
