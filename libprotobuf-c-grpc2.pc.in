@@ -6,7 +6,6 @@ includedir=@includedir@
 Name: libprotobuf-c-grpc2
 Description: gRPC over HTTP/2 for protobuf-c, using nghttp2-v2
 Version: @VERSION@
-Requires: libprotobuf-c libnghttp2v2 libprotobuf-c-text-formats
-Requires.private: libprotobuf-c-grpc2-descriptors
+Requires: libprotobuf-c libnghttp2v2 libprotobuf-c-text-formats libprotobuf-c-grpc2-descriptors
 Libs: -L${libdir} -lprotobuf-c-grpc2
 Cflags: -I${includedir}
