@@ -17,7 +17,7 @@ grpc2includedir = $(includedir)/protobuf-c-grpc2
 EXTRA_DIST = CMakeLists.txt \
 	AUTH.md BENCHMARKS.md METRICS.md THREADS.md TRANSPORTS.md stress/README.md \
 	libprotobuf-c-grpc2.pc.in libprotobuf-c-grpc2-uv.pc.in \
-	libprotobuf-c-grpc2-openssl.pc.in libprotobuf-c-grpc2-poll.pc.in libprotobuf-c-grpc2-uring.pc.in libprotobuf-c-grpc2-password.pc.in libprotobuf-c-grpc2-oauth.pc.in \
+	libprotobuf-c-grpc2-openssl.pc.in libprotobuf-c-grpc2-poll.pc.in libprotobuf-c-grpc2-uring.pc.in libprotobuf-c-grpc2-epoll.pc.in libprotobuf-c-grpc2-password.pc.in libprotobuf-c-grpc2-oauth.pc.in \
 	libprotobuf-c-grpc2-dispatch.pc.in libprotobuf-c-grpc2-gnutls.pc.in \
 	libprotobuf-c-grpc2-glib.pc.in libprotobuf-c-grpc2-descriptors.pc.in \
 	reflection/grpc2-descriptor.proto reflection/grpc2-reflection.proto \
@@ -25,7 +25,7 @@ EXTRA_DIST = CMakeLists.txt \
 	t/reflection/b2.proto t/reflection/main.proto \
 	protobuf-c-grpc2/protobuf-c-grpc2-internal.h \
 	t/loopback.proto t/loopback.c t/endpoints.c t/client.c t/protocol.c \
-	t/bulk.c t/poll.c t/dispatch.c t/loop-backend.h t/loop-backend-uv.c t/loop-backend-poll.c t/uring.c t/loop-backend-uring.c t/password.c t/oauth.c t/oauth-curl.c oauth/token-response.proto \
+	t/bulk.c t/poll.c t/dispatch.c t/loop-backend.h t/loop-backend-uv.c t/loop-backend-poll.c t/uring.c t/loop-backend-uring.c t/epoll.c t/loop-backend-epoll.c t/password.c t/oauth.c t/oauth-curl.c oauth/token-response.proto \
 	t/loop-backend-dispatch.c t/loop-backend-dispatch-embed.c \
 	t/threads.c t/threads-server.c t/auth.c t/stats.c t/basic-auth.c t/mtls.c t/glib.c t/glib-iterate.h t/loop-backend-glib.c \
 	t/test-assert.h t/free-port.h t/tls-backend.h t/tls-backend-openssl.c t/tls-backend-gnutls.c t/tls-test-certs.h t/tls-interop.c \
@@ -121,6 +121,15 @@ libprotobuf_c_grpc2_password_la_LIBADD = libprotobuf-c-grpc2.la $(PASSWORD_LIBS)
 libprotobuf_c_grpc2_password_la_LDFLAGS = -version-info 0:0:0 -no-undefined
 grpc2include_HEADERS += protobuf-c-grpc2/protobuf-c-grpc2-password.h
 pkgconfig_DATA += libprotobuf-c-grpc2-password.pc
+endif
+
+if WITH_EPOLL
+lib_LTLIBRARIES += libprotobuf-c-grpc2-epoll.la
+libprotobuf_c_grpc2_epoll_la_SOURCES = epoll/protobuf-c-grpc2-epoll.c
+libprotobuf_c_grpc2_epoll_la_LIBADD = libprotobuf-c-grpc2.la
+libprotobuf_c_grpc2_epoll_la_LDFLAGS = -version-info 0:0:0 -no-undefined
+grpc2include_HEADERS += protobuf-c-grpc2/protobuf-c-grpc2-epoll.h
+pkgconfig_DATA += libprotobuf-c-grpc2-epoll.pc
 endif
 
 if WITH_URING
@@ -667,6 +676,49 @@ t_test_oauth_curl_SOURCES = t/oauth-curl.c
 t_test_oauth_curl_LDADD = libprotobuf-c-grpc2-oauth.la libprotobuf-c-grpc2-poll.la libprotobuf-c-grpc2.la
 endif
 
+# ---- epoll ----
+if BUILD_EPOLL_TESTS
+check_PROGRAMS += t/test-epoll t/test-client-epoll t/test-bulk-epoll \
+	t/test-threads-epoll t/test-threads-server-epoll t/test-auth-epoll t/test-stats-epoll
+TESTS += t/test-epoll t/test-client-epoll t/test-bulk-epoll \
+	t/test-threads-epoll t/test-threads-server-epoll t/test-auth-epoll t/test-stats-epoll
+t_test_epoll_SOURCES = t/epoll.c
+t_test_epoll_LDADD = libprotobuf-c-grpc2-epoll.la libprotobuf-c-grpc2.la
+t_test_client_epoll_SOURCES = t/client.c t/loop-backend-epoll.c
+nodist_t_test_client_epoll_SOURCES = examples/greeter.pb-c.c examples/greeter.pb-c.h
+t_test_client_epoll_CPPFLAGS = $(AM_CPPFLAGS) -I$(srcdir)/t -I$(builddir)/examples
+t_test_client_epoll_LDADD = libprotobuf-c-grpc2-epoll.la libprotobuf-c-grpc2.la
+t_test_bulk_epoll_SOURCES = t/bulk.c t/loop-backend-epoll.c
+nodist_t_test_bulk_epoll_SOURCES = examples/greeter.pb-c.c examples/greeter.pb-c.h
+t_test_bulk_epoll_CPPFLAGS = $(AM_CPPFLAGS) -I$(srcdir)/t -I$(builddir)/examples
+t_test_bulk_epoll_LDADD = libprotobuf-c-grpc2-epoll.la libprotobuf-c-grpc2.la
+t_test_threads_epoll_SOURCES = t/threads.c t/loop-backend-epoll.c
+nodist_t_test_threads_epoll_SOURCES = examples/greeter.pb-c.c examples/greeter.pb-c.h
+t_test_threads_epoll_CPPFLAGS = $(AM_CPPFLAGS) -I$(srcdir)/t -I$(builddir)/examples
+t_test_threads_epoll_LDADD = libprotobuf-c-grpc2-epoll.la libprotobuf-c-grpc2.la
+t_test_threads_server_epoll_SOURCES = t/threads-server.c t/loop-backend-epoll.c
+nodist_t_test_threads_server_epoll_SOURCES = examples/greeter.pb-c.c examples/greeter.pb-c.h
+t_test_threads_server_epoll_CPPFLAGS = $(AM_CPPFLAGS) -I$(srcdir)/t -I$(builddir)/examples
+t_test_threads_server_epoll_LDADD = libprotobuf-c-grpc2-epoll.la libprotobuf-c-grpc2.la
+t_test_auth_epoll_SOURCES = t/auth.c t/loop-backend-epoll.c
+nodist_t_test_auth_epoll_SOURCES = examples/greeter.pb-c.c examples/greeter.pb-c.h
+t_test_auth_epoll_CPPFLAGS = $(AM_CPPFLAGS) -I$(srcdir)/t -I$(builddir)/examples
+t_test_auth_epoll_LDADD = libprotobuf-c-grpc2-epoll.la libprotobuf-c-grpc2.la
+t_test_stats_epoll_SOURCES = t/stats.c t/loop-backend-epoll.c
+nodist_t_test_stats_epoll_SOURCES = examples/greeter.pb-c.c examples/greeter.pb-c.h
+t_test_stats_epoll_CPPFLAGS = $(AM_CPPFLAGS) -I$(srcdir)/t -I$(builddir)/examples
+t_test_stats_epoll_LDADD = libprotobuf-c-grpc2-epoll.la libprotobuf-c-grpc2.la
+endif
+if BUILD_EPOLL_ENDPOINTS_TEST
+check_PROGRAMS += t/test-endpoints-epoll
+TESTS += t/test-endpoints-epoll
+t_test_endpoints_epoll_SOURCES = t/endpoints.c t/loop-backend-epoll.c t/tls-backend-openssl.c
+nodist_t_test_endpoints_epoll_SOURCES = examples/greeter.pb-c.c examples/greeter.pb-c.h
+t_test_endpoints_epoll_CPPFLAGS = $(AM_CPPFLAGS) $(OPENSSL_CFLAGS) -I$(srcdir)/t -I$(builddir)/examples
+t_test_endpoints_epoll_LDADD = libprotobuf-c-grpc2-epoll.la libprotobuf-c-grpc2-openssl.la \
+	libprotobuf-c-grpc2.la $(OPENSSL_LIBS)
+endif
+
 # ---- io_uring ----
 if BUILD_URING_TESTS
 check_PROGRAMS += t/test-uring t/test-client-uring t/test-bulk-uring \
@@ -766,8 +818,12 @@ else
 if BUILD_URING_TESTS
 BUILT_SOURCES += examples/greeter.pb-c.c examples/greeter.pb-c.h
 else
+if BUILD_EPOLL_TESTS
+BUILT_SOURCES += examples/greeter.pb-c.c examples/greeter.pb-c.h
+else
 if BUILD_EXAMPLES
 BUILT_SOURCES += examples/greeter.pb-c.c examples/greeter.pb-c.h
+endif
 endif
 endif
 endif

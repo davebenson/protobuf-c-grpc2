@@ -112,6 +112,22 @@ it (failing if anything created on it is still alive). Host names given to
 never block. `poll(2)` is linear in the number of descriptors, which is fine
 for thousands of connections but not for far more.
 
+## On epoll: the epoll adapter
+
+`protobuf-c-grpc2-epoll.h` is the poll adapter's loop on Linux's `epoll`, with
+the same functions under `epoll` names:
+
+    ProtobufCGrpc2EpollLoop *loop = protobuf_c_grpc2_epoll_loop_new();
+    ProtobufCGrpc2EpollOptions eo = PROTOBUF_C_GRPC2_EPOLL_OPTIONS_INIT;
+    eo.loop = loop;
+    o.io = protobuf_c_grpc2_io_system_new_epoll(&eo);
+    ...
+    protobuf_c_grpc2_epoll_loop_run(loop);
+
+Use it where there are many connections: what the loop does on its own account
+does not grow with their number, as it does for `poll(2)`. A server still has
+the core look at each of its connections once in every iteration.
+
 ## On io_uring: the uring adapter
 
 `protobuf-c-grpc2-uring.h` is the same kind of loop as the poll adapter (you
