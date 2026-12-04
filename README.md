@@ -122,11 +122,14 @@ backoff and connection timeouts.
 
 ## Timeouts
 
-A client sets a timeout per service handle (handles are cheap, so use one
-per timeout):
+A client sets a timeout per service handle. Handles are cheap, and each call of
+`protobuf_c_grpc2_client_get_service()` gives a new one (which lasts as long as
+the client), so get one for each timeout you need and keep it:
 
-    ProtobufCService *svc = protobuf_c_grpc2_conn_client_service(conn, &desc);
-    protobuf_c_grpc2_client_service_set_timeout_ms(svc, 2000);
+    ProtobufCService *quick = protobuf_c_grpc2_client_get_service(client, &desc);
+    protobuf_c_grpc2_client_service_set_timeout_ms(quick, 2000);
+
+(`default_timeout_ms` of the client options is what new handles start with.)
 
 Calls made through it get a deadline, sent as `grpc-timeout`. A call past its
 deadline is cancelled and completes with `PROTOBUF_C_GRPC2_DEADLINE_EXCEEDED`
@@ -184,19 +187,7 @@ Servers and clients count their calls and connections:
 
 See [METRICS.md](METRICS.md).
 
-## Without the built-in pump (sans-I/O)
-
-You can also own the sockets yourself:
-
-* Server: `protobuf_c_grpc2_server_new(NULL)` and `..._add_service()`, then
-  `protobuf_c_grpc2_conn_server_new()` per accepted connection.
-* Client: `protobuf_c_grpc2_conn_client_new()` (options:
-  `ProtobufCGrpc2ConnOptions`, initialised with
-  `PROTOBUF_C_GRPC2_CONN_OPTIONS_INIT`), then
-  `protobuf_c_grpc2_conn_client_service()` for a `ProtobufCService` of a
-  generated service descriptor, and call the generated caller functions.
-* Move bytes with `protobuf_c_grpc2_conn_read()` and
-  `protobuf_c_grpc2_conn_write()`.
+## Streaming
 
 Streaming methods use `ProtobufCService::invoke` as documented in
 `protobuf-c.h`: `PROTOBUF_C_OUTPUT_STREAMING` calls deliver many responses and

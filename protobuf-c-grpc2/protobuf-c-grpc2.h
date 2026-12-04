@@ -1,11 +1,26 @@
 /*
  * protobuf-c-grpc2: gRPC over HTTP/2 for protobuf-c, built on nghttp2-v2.
  *
- * The API is "sans-I/O": the application owns the sockets (and TLS). It feeds
- * bytes it received to protobuf_c_grpc2_conn_read() and asks protobuf_c_grpc2_conn_write() for bytes
- * to transmit. Servers and clients are both described using the standard
- * ProtobufCService interface, including the streaming extensions of
- * ProtobufCService::invoke (see protobuf-c.h).
+ * Servers and clients are both described using the standard ProtobufCService
+ * interface, including the streaming extensions of ProtobufCService::invoke
+ * (see protobuf-c.h). Most programs give a server or client an I/O system and
+ * let it run its own connections (see README.md).
+ *
+ * Underneath, the protocol is "sans-I/O", and the protobuf_c_grpc2_conn_*()
+ * functions give it to a caller that owns the sockets (and TLS) itself, as
+ * tests do:
+ *
+ *  - server: protobuf_c_grpc2_server_new(NULL) and
+ *    protobuf_c_grpc2_server_add_service(), then
+ *    protobuf_c_grpc2_conn_server_new() for each accepted connection;
+ *  - client: protobuf_c_grpc2_conn_client_new() (its options are
+ *    initialised with PROTOBUF_C_GRPC2_CONN_OPTIONS_INIT), then
+ *    protobuf_c_grpc2_conn_client_service() for a ProtobufCService to use
+ *    with the generated callers;
+ *  - both: feed the bytes received to protobuf_c_grpc2_conn_read(), send
+ *    what protobuf_c_grpc2_conn_write() gives, and call
+ *    protobuf_c_grpc2_conn_handle_expiry() when
+ *    protobuf_c_grpc2_conn_get_timeout_ns() says to.
  *
  * Nothing in this library is thread safe unless it says so: a connection, and
  * every call made through it, must be used from one thread (or with external
@@ -218,7 +233,8 @@ int protobuf_c_grpc2_conn_handle_expiry(ProtobufCGrpc2Conn *conn);
  * started and covers the whole call, streaming included; it is also sent to
  * the server as `grpc-timeout`. Handles are cheap and independent, so for
  * different timeouts, get one handle per timeout from
- * protobuf_c_grpc2_conn_client_service(). Returns -1 if `service` is not a
+ * protobuf_c_grpc2_client_get_service() (or
+ * protobuf_c_grpc2_conn_client_service()). Returns -1 if `service` is not a
  * client service of this library.
  */
 int protobuf_c_grpc2_client_service_set_timeout_ms(ProtobufCService *service,
