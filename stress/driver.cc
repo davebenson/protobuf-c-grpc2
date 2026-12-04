@@ -418,5 +418,7 @@ main(int argc, char **argv)
 	printf("  peak memory (MB): server %.1f, clients %.1f each (max %.1f)\n",
 	       server_rss, client_rss_sum / cfg.n_clients, client_rss_max);
 	puts(failed ? "FAILED" : "ok");
+	free(results);
+	free(client_fd);
 	return failed ? 1 : 0;
 }

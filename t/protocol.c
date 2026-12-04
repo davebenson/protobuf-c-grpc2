@@ -56,12 +56,19 @@ null_send(ProtobufCInputStream *st, const ProtobufCMessage *m)
 	return 1;
 }
 
+/* the closure of the last Hold call: a handler has to call it in the end,
+ * even if only long after the call is over */
+static Loopback__Rsp_Closure hold_cl;
+static void *hold_closure_data;
+
 static ProtobufCInputStream *
 impl_hold(Loopback__Counter_Service *s, const Loopback__Req *in,
 	  Loopback__Rsp_Closure cl, void *d)
 {
 	ProtobufCInputStream *st = calloc(1, sizeof(*st));
-	(void) s; (void) in; (void) cl; (void) d;
+	(void) s; (void) in;
+	hold_cl = cl;
+	hold_closure_data = d;
 	st->send = null_send;
 	st->input_descriptor = &loopback__req__descriptor;
 	return st;
@@ -285,6 +292,10 @@ raw_request(ProtobufCGrpc2Server *server, Raw *r)
 		test_assert(r->closed);
 	nghttp2_conn_del(raw);
 	protobuf_c_grpc2_conn_free(ours);
+	if (hold_cl != NULL) {
+		hold_cl(NULL, hold_closure_data);
+		hold_cl = NULL;
+	}
 }
 
 /* a gRPC message frame around `payload` (a serialized Req) */

@@ -761,32 +761,33 @@ server_finish(Call *c, int status, const char *message)
 	call_finish_output(c);
 }
 
-/* The response closure given to the service implementation. */
+/* The response closure given to the service implementation.
+ *
+ * It holds a reference to the Call until its last invocation, which for a
+ * unary response is the only one, and for an output stream is the one with
+ * NULL. That holds whatever has become of the call in the meantime. */
 static void
 server_closure(const ProtobufCMessage *msg, void *data)
 {
 	Call *c = data;
+	bool stream = (c->stream_flags & PROTOBUF_C_OUTPUT_STREAMING) != 0;
+	bool last = msg == NULL || !stream;
 
 	if (msg == NULL) {
 		/* End of an output stream; for unary this signals failure. */
-		if (c->stream_flags & PROTOBUF_C_OUTPUT_STREAMING)
+		if (stream)
 			server_finish(c, PROTOBUF_C_GRPC2_OK, NULL);
 		else
 			server_finish(c, PROTOBUF_C_GRPC2_UNKNOWN, "method failed");
-		server_release_closure(c);
-		return;
+	} else if (!c->done && !c->stream_gone && c->conn != NULL) {
+		if (call_queue_message(c, msg) != 0)
+			server_finish(c, PROTOBUF_C_GRPC2_INTERNAL,
+				      "cannot send response");
+		else if (!stream)
+			server_finish(c, PROTOBUF_C_GRPC2_OK, NULL);
 	}
-	if (c->done || c->stream_gone || c->conn == NULL)
-		return;
-	if (call_queue_message(c, msg) != 0) {
-		server_finish(c, PROTOBUF_C_GRPC2_INTERNAL, "cannot send response");
+	if (last)
 		server_release_closure(c);
-		return;
-	}
-	if (!(c->stream_flags & PROTOBUF_C_OUTPUT_STREAMING)) {
-		server_finish(c, PROTOBUF_C_GRPC2_OK, NULL);
-		server_release_closure(c);
-	}
 }
 
 void
