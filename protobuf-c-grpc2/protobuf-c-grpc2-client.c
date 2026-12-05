@@ -662,10 +662,12 @@ typedef struct {
 	ProtobufCPushStream *real;	/* loop thread only */
 } ForeignSink;
 
-enum { OP_CALL, OP_SEND, OP_END, OP_ABORT, OP_CANCEL, OP_PAUSE, OP_RESUME };
+enum { OP_CALL, OP_SEND, OP_END, OP_ABORT, OP_CANCEL, OP_PAUSE, OP_RESUME, OP_DRAIN };
 
 typedef struct Op {
-	int64_t cancel_id;		/* OP_CANCEL, OP_PAUSE, OP_RESUME */
+	int64_t cancel_id;		/* the call, but for OP_CALL */
+	void (*drained)(void *);	/* OP_DRAIN */
+	void *drained_data;
 	ProtobufCGrpc2Client *client;
 	int kind;
 	ProtobufCGrpc2__Target target;	/* OP_CALL */
@@ -821,6 +823,17 @@ op_run(void *arg)
 	case OP_CANCEL:
 		client_cancel_started(c, op->cancel_id);
 		break;
+	case OP_DRAIN: {
+		struct Call *call = protobuf_c_grpc2__idmap_get(&c->calls,
+							op->cancel_id);
+
+		if (call != NULL)
+			protobuf_c_grpc2__call_on_drained(call, op->drained,
+							  op->drained_data);
+		else
+			op->drained(op->drained_data);
+		break;
+	}
 	case OP_PAUSE:
 	case OP_RESUME:
 		client_pause_started(c, op->cancel_id, op->kind == OP_PAUSE);
@@ -977,6 +990,24 @@ protobuf_c_grpc2__client_set_paused(ProtobufCGrpc2Client *c, int64_t call_id,
 	op->cancel_id = call_id;
 	if (op_post(c, op) != 0)
 		free(op);
+}
+
+int
+protobuf_c_grpc2__client_on_drained(ProtobufCGrpc2Client *c, int64_t call_id,
+				    void (*fn)(void *), void *data)
+{
+	Op *op = op_new(c, OP_DRAIN, NULL, NULL);
+
+	if (op == NULL)
+		return -1;
+	op->cancel_id = call_id;
+	op->drained = fn;
+	op->drained_data = data;
+	if (op_post(c, op) != 0) {
+		free(op);
+		return -1;
+	}
+	return 0;
 }
 
 size_t

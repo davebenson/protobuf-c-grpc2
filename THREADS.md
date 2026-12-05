@@ -66,13 +66,25 @@ of it, or give it to
 `ProtobufCGrpc2ClientCaller`, to set a timeout for the call.
 
 On the loop thread, where waiting would deadlock, or with any other client, it
-returns `FAILED_PRECONDITION` at once. Streaming methods are
-not supported. `protobuf_c_grpc2_client_free()` ends the calls being waited for
+returns `FAILED_PRECONDITION` at once. `protobuf_c_grpc2_client_free()` ends the calls being waited for
 with `UNAVAILABLE`, but with a loop thread **that loop must keep running** while
 any thread waits:
 it is the loop that sends the call and enforces its timeout, so a loop that has
 stopped (or returned, having nothing to wait for) leaves the thread waiting for
 ever. As elsewhere, no new calls may be made on a client being freed.
+
+There is a call for each of the other kinds of method:
+
+| method           | function                                    | takes, gives          |
+|------------------|---------------------------------------------|-----------------------|
+| server streaming | `protobuf_c_grpc2_sync_call_streaming_output` | message, pull stream  |
+| client streaming | `protobuf_c_grpc2_sync_call_streaming_input`  | pull stream, result   |
+| bidirectional    | `protobuf_c_grpc2_sync_call_streaming`        | pull stream, pull stream |
+
+Responses are read with `protobuf_c_pull_stream_get_message()`, which waits.
+Requests come from a pull stream of yours, read only on your threads and only
+as fast as they can be sent. For a bidirectional call that means while you are
+reading responses. `protobuf-c-grpc2.h` has the details.
 
 ## Answering from other threads
 

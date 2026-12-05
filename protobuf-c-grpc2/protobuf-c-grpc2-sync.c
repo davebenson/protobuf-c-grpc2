@@ -23,6 +23,7 @@ struct ProtobufCGrpc2__Waiter {
 	ProtobufCGrpc2Client *client;
 	bool driving;			/* some thread has the loop */
 	size_t wanted;			/* threads that want it to themselves */
+	bool kicked;			/* a wake-up of the loop is posted */
 	bool gone;			/* the client has been freed */
 };
 
@@ -81,6 +82,29 @@ protobuf_c_grpc2__waiter_gone(ProtobufCGrpc2__Waiter *w)
 	waiter_unref(w);
 }
 
+static void
+nothing(void *data)
+{
+	(void) data;
+}
+
+/*
+ * With `mu` held: something that a thread may be waiting for has changed.
+ * Sleeping threads are woken; and so is the loop, since the change may have
+ * come from a timer or a posted function, after which the thread running it
+ * would otherwise go on to wait for I/O.
+ */
+static void
+waiter_changed(ProtobufCGrpc2__Waiter *w)
+{
+	pthread_cond_broadcast(&w->cond);
+	if (w->io != NULL && w->driving && !w->gone && !w->kicked) {
+		w->kicked = true;
+		if (w->io->post(w->io, nothing, NULL) != 0)
+			w->kicked = false;
+	}
+}
+
 /*
  * With `mu` held, wait for something to change: by running one iteration of
  * the loop, if that is up to us, or else by sleeping. The caller then looks
@@ -94,6 +118,7 @@ waiter_step(ProtobufCGrpc2__Waiter *w)
 		return;
 	}
 	w->driving = true;
+	w->kicked = false;	/* one posted before ends this wait */
 	pthread_mutex_unlock(&w->mu);
 	protobuf_c_grpc2__set_driving(w->client);
 	w->io->run_once(w->io, -1);
@@ -101,12 +126,6 @@ waiter_step(ProtobufCGrpc2__Waiter *w)
 	pthread_mutex_lock(&w->mu);
 	w->driving = false;
 	pthread_cond_broadcast(&w->cond);
-}
-
-static void
-nothing(void *data)
-{
-	(void) data;
 }
 
 /* Do what has been queued, such as a cancellation, if nobody else will. */
@@ -356,7 +375,7 @@ unary_status(const ProtobufCGrpc2CallStatus *status, void *data)
 	}
 	pthread_mutex_lock(&u->waiter->mu);
 	u->done = true;
-	pthread_cond_broadcast(&u->waiter->cond);
+	waiter_changed(u->waiter);
 	pthread_mutex_unlock(&u->waiter->mu);
 	/* `u` is the waiting thread's, and may be gone now */
 }
@@ -403,6 +422,9 @@ protobuf_c_grpc2_sync_call(ProtobufCService *service, unsigned method_index,
 /* ------------------------------------------------------------------ */
 /* streaming calls */
 
+/* how much of a stream of requests to queue before waiting for it to go */
+#define SEND_AHEAD ((size_t) 64 * 1024)
+
 typedef struct Pending Pending;
 struct Pending {
 	Pending *next;
@@ -410,9 +432,16 @@ struct Pending {
 };
 
 /*
- * A call with a stream of responses: the loop writes `push stream` into a
- * queue, which the caller reads through a pull stream. Each of those holds a
- * reference. All but the first few members are under the waiter's mu.
+ * A streaming call.
+ *
+ * A stream of responses is written by the loop, into a queue that the caller
+ * reads through a pull stream.
+ *
+ * A stream of requests is the caller's pull stream, `requests`, which the
+ * library reads only on the caller's thread, writing what it gets to `up`, a
+ * stream of the call's. The caller's thread alone touches those two pointers.
+ *
+ * All but the first few members are under the waiter's mu.
  */
 typedef struct {
 	ProtobufCGrpc2__Waiter *waiter;
@@ -420,17 +449,33 @@ typedef struct {
 	size_t max_pending;
 	ProtobufCGrpc2BeginCallFn begin_fn;	/* the caller's own */
 	void *begin_data;
+	ProtobufCGrpc2StatusFn status_fn;
+	void *status_data;
+	ProtobufCPullStream *requests;	/* NULL once closed */
+	ProtobufCPushStream *up;	/* NULL once finished */
 	unsigned refs;
 
 	int64_t call_id;
-	Pending *first, *last;
-	size_t n_pending;
-	bool paused;			/* the writer has been told so */
-	bool closed;			/* nobody will read any more */
 	bool finished;			/* the outcome is in: */
 	ProtobufCErrorCode code;
 	char *text;
 	ProtobufCErrorCode failed;	/* or this went wrong here first */
+	const char *failed_text;
+	char *failed_copy;
+
+	/* the responses */
+	Pending *first, *last;
+	size_t n_pending;
+	bool paused;			/* the writer has been told so */
+	bool closed;			/* nobody will read any more */
+	ProtobufCMessage *response;	/* of a call with one */
+
+	/* the requests */
+	bool over;			/* the call wants no more */
+	bool blocked;			/* get_message() said so */
+	bool ready;			/* ready() since then */
+	bool draining;			/* waiting for what is queued to go */
+	size_t unsent;			/* the caller's thread's */
 } Stream;
 
 static void
@@ -445,6 +490,8 @@ stream_unref(Stream *s)
 	if (!last)
 		return;
 	free(s->text);
+	free(s->failed_copy);
+	free(s->response);
 	free(s);
 	waiter_unref(w);
 }
@@ -501,6 +548,7 @@ queue_message(ProtobufCPushStream *push, const ProtobufCMessage *message)
 		/* a response left out would look like a whole answer */
 		free(p);
 		s->failed = PROTOBUF_C_ERROR_RESOURCE_EXHAUSTED;
+		s->failed_text = out_of_memory;
 		fail = true;
 	} else {
 		if (s->last != NULL)
@@ -511,7 +559,7 @@ queue_message(ProtobufCPushStream *push, const ProtobufCMessage *message)
 		if (++s->n_pending >= s->max_pending && !s->paused)
 			pause = s->paused = true;
 	}
-	pthread_cond_broadcast(&s->waiter->cond);
+	waiter_changed(s->waiter);
 	pthread_mutex_unlock(&s->waiter->mu);
 	if (pause)
 		protobuf_c_push_stream_pause(push, 1);
@@ -528,7 +576,7 @@ queue_finish(Stream *s, ProtobufCErrorCode code, const char *message)
 	s->finished = true;
 	s->code = code;
 	s->text = text;
-	pthread_cond_broadcast(&s->waiter->cond);
+	waiter_changed(s->waiter);
 	pthread_mutex_unlock(&s->waiter->mu);
 }
 
@@ -550,7 +598,152 @@ queue_destroy(ProtobufCPushStream *push)
 	stream_unref(push->reader_data);
 }
 
-/* ---- the caller's side ---- */
+/* ---- the requests ---- */
+
+/* The cancel() of `up`: the call wants no more of them. */
+static void
+up_cancel(ProtobufCPushStream *up)
+{
+	Stream *s = up->writer_data;
+
+	pthread_mutex_lock(&s->waiter->mu);
+	s->over = true;
+	waiter_changed(s->waiter);
+	pthread_mutex_unlock(&s->waiter->mu);
+}
+
+/* The ready() of the caller's stream, from any thread. */
+static void
+requests_ready(ProtobufCPullStream *requests)
+{
+	Stream *s = requests->reader_data;
+	ProtobufCGrpc2__Waiter *w = s->waiter;
+
+	pthread_mutex_lock(&w->mu);
+	s->ready = true;
+	waiter_changed(w);
+	pthread_mutex_unlock(&w->mu);
+}
+
+static void
+requests_drained(void *data)
+{
+	Stream *s = data;
+
+	pthread_mutex_lock(&s->waiter->mu);
+	s->draining = false;
+	waiter_changed(s->waiter);
+	pthread_mutex_unlock(&s->waiter->mu);
+	stream_unref(s);
+}
+
+/* Finish `up` (with end() only if all was sent), and close the caller's. */
+static void
+requests_close(Stream *s, bool complete)
+{
+	static const ProtobufCError cancelled = {
+		PROTOBUF_C_ERROR_CANCELLED, "cancelled"
+	};
+
+	if (s->up != NULL) {
+		if (complete)
+			protobuf_c_push_stream_end(s->up);
+		else
+			protobuf_c_push_stream_error(s->up, &cancelled);
+		s->up = NULL;
+	}
+	if (s->requests != NULL) {
+		ProtobufCPullStream *requests = s->requests;
+
+		s->requests = NULL;
+		protobuf_c_pull_stream_close(requests);
+	}
+}
+
+/* Something is wrong on this side: the call is cancelled, and says this. */
+static void
+requests_fail(Stream *s, ProtobufCErrorCode code, const char *message)
+{
+	pthread_mutex_lock(&s->waiter->mu);
+	s->failed_copy = message != NULL ? strdup(message) : NULL;
+	s->failed_text = s->failed_copy;
+	s->failed = code != PROTOBUF_C_ERROR_OK ? code
+						: PROTOBUF_C_ERROR_UNKNOWN;
+	pthread_mutex_unlock(&s->waiter->mu);
+	requests_close(s, false);
+}
+
+/* Take one request, if there is one and room for it, and send it. */
+static void
+requests_take(Stream *s)
+{
+	ProtobufCMessage *m;
+	ProtobufCError error;
+	size_t size;
+	bool sent;
+
+	switch (protobuf_c_pull_stream_get_message(s->requests, &m, &error)) {
+	case PROTOBUF_C_PULL_MESSAGE:
+		size = protobuf_c_message_get_packed_size(m);
+		sent = protobuf_c_push_stream_message(s->up, m);
+		protobuf_c_pull_stream_free_message(s->requests, m);
+		if (!sent) {
+			requests_fail(s, PROTOBUF_C_ERROR_INVALID_ARGUMENT,
+				      "wrong request type");
+			return;
+		}
+		s->unsent += size + 5;
+		if (s->unsent < SEND_AHEAD)
+			return;
+		s->unsent = 0;
+		pthread_mutex_lock(&s->waiter->mu);
+		s->draining = true;
+		s->refs++;
+		pthread_mutex_unlock(&s->waiter->mu);
+		if (protobuf_c_grpc2__client_on_drained(
+			    s->client, s->call_id, requests_drained, s) != 0)
+			requests_drained(s);
+		return;
+	case PROTOBUF_C_PULL_BLOCKED:
+		pthread_mutex_lock(&s->waiter->mu);
+		s->blocked = true;
+		pthread_mutex_unlock(&s->waiter->mu);
+		return;
+	case PROTOBUF_C_PULL_END:
+		requests_close(s, true);
+		return;
+	case PROTOBUF_C_PULL_ERROR:
+		requests_fail(s, error.code, error.message);
+		return;
+	}
+}
+
+/*
+ * With mu held (and held again on return): move the requests along, if there
+ * is anything to do about them now, which the result says.
+ */
+static bool
+requests_pump(Stream *s)
+{
+	bool over;
+
+	if (s->requests == NULL)
+		return false;
+	over = s->over || s->finished;
+	if (!over && (s->draining || (s->blocked && !s->ready)))
+		return false;
+	s->blocked = false;
+	s->ready = false;	/* a ready() from here on counts */
+	pthread_mutex_unlock(&s->waiter->mu);
+	if (over)
+		requests_close(s, false);
+	else
+		requests_take(s);
+	pthread_mutex_lock(&s->waiter->mu);
+	return true;
+}
+
+/* ---- the caller's side of the responses ---- */
 
 static ProtobufCPullResult
 pull_get_message(ProtobufCPullStream *pull, ProtobufCMessage **message_out,
@@ -560,14 +753,11 @@ pull_get_message(ProtobufCPullStream *pull, ProtobufCMessage **message_out,
 	ProtobufCPullResult result;
 
 	pthread_mutex_lock(&s->waiter->mu);
+	/* one request each time, so that a flood of responses cannot keep
+	 * them from being sent */
+	requests_pump(s);
 	for (;;) {
-		if (s->failed != PROTOBUF_C_ERROR_OK) {
-			error_out->code = s->failed;
-			error_out->message = NULL;
-			result = PROTOBUF_C_PULL_ERROR;
-			break;
-		}
-		if (s->first != NULL) {
+		if (s->first != NULL && s->failed == PROTOBUF_C_ERROR_OK) {
 			Pending *p = s->first;
 			bool resume = false;
 			int64_t id = s->call_id;
@@ -587,13 +777,20 @@ pull_get_message(ProtobufCPullStream *pull, ProtobufCMessage **message_out,
 			free(p);
 			return PROTOBUF_C_PULL_MESSAGE;
 		}
-		if (s->finished) {
-			error_out->code = s->code;
-			error_out->message = s->text;
-			result = s->code == PROTOBUF_C_ERROR_OK
+		if (s->finished && s->requests == NULL) {
+			if (s->failed != PROTOBUF_C_ERROR_OK) {
+				error_out->code = s->failed;
+				error_out->message = s->failed_text;
+			} else {
+				error_out->code = s->code;
+				error_out->message = s->text;
+			}
+			result = error_out->code == PROTOBUF_C_ERROR_OK
 				? PROTOBUF_C_PULL_END : PROTOBUF_C_PULL_ERROR;
 			break;
 		}
+		if (requests_pump(s))
+			continue;
 		if (!protobuf_c_grpc2__client_is_foreign(s->client)) {
 			/* waiting here would be waiting for ourselves */
 			error_out->code = PROTOBUF_C_ERROR_FAILED_PRECONDITION;
@@ -628,38 +825,41 @@ pull_destroy(ProtobufCPullStream *pull)
 	cancel = !s->finished;
 	id = s->call_id;
 	pthread_mutex_unlock(&s->waiter->mu);
-	if (cancel) {
+	if (cancel)
 		protobuf_c_grpc2_client_cancel(s->client, id);
+	requests_close(s, false);
+	if (cancel)
 		waiter_flush(s->waiter);
-	}
 	stream_unref(s);
 }
 
-/*
- * The pull stream of a streaming call, and its Stream, which has a reference
- * for it only. NULL if out of memory.
- */
-static ProtobufCPullStream *
-stream_new(ProtobufCGrpc2__Waiter *waiter,
-	   const ProtobufCMessageDescriptor *output, Stream **stream_out)
+/* A Stream with one reference, the caller's. NULL if out of memory. */
+static Stream *
+stream_new(ProtobufCGrpc2__Waiter *waiter)
 {
-	ProtobufCPullStream *pull = protobuf_c_pull_stream_alloc(output, NULL);
 	Stream *s = calloc(1, sizeof(*s));
 
-	if (pull == NULL || s == NULL) {
-		if (pull != NULL)
-			protobuf_c_pull_stream_free(pull);
-		free(s);
+	if (s == NULL)
 		return NULL;
-	}
 	s->waiter = waiter;
 	waiter_ref(waiter);
 	s->refs = 1;
+	return s;
+}
+
+/* The pull stream by which the caller reads `s`; closing it drops a
+ * reference. NULL if out of memory. */
+static ProtobufCPullStream *
+stream_pull(Stream *s, const ProtobufCMessageDescriptor *output)
+{
+	ProtobufCPullStream *pull = protobuf_c_pull_stream_alloc(output, NULL);
+
+	if (pull == NULL)
+		return NULL;
 	pull->get_message = pull_get_message;
 	pull->free_message = pull_free_message;
 	pull->writer_data = s;
 	pull->writer_destroy = pull_destroy;
-	*stream_out = s;
 	return pull;
 }
 
@@ -669,43 +869,81 @@ stream_refused(const ProtobufCMessageDescriptor *output,
 	       ProtobufCErrorCode code, const char *message)
 {
 	ProtobufCGrpc2__Waiter *waiter = protobuf_c_grpc2__waiter_new(NULL);
-	ProtobufCPullStream *pull;
+	ProtobufCPullStream *pull = NULL;
 	Stream *s;
 
 	if (waiter == NULL)
 		return NULL;
-	pull = stream_new(waiter, output, &s);
+	s = stream_new(waiter);
 	waiter_unref(waiter);
-	if (pull == NULL)
+	if (s == NULL)
 		return NULL;
+	pull = stream_pull(s, output);
+	if (pull == NULL) {
+		stream_unref(s);
+		return NULL;
+	}
 	queue_finish(s, code, message);
 	return pull;
 }
 
 /*
- * Set up a call with a stream of responses: its two streams, `data->responses`
- * for the call and the one returned for the caller, with `t` made to tell us
- * the call's ID.
+ * A Stream for a call of `m` that `t` describes: `t` is made to tell us the
+ * call's ID, and, for a method with a stream of requests, `data` gets one to
+ * be fed from `requests`. NULL if out of memory.
  */
-static ProtobufCPullStream *
+static Stream *
 stream_start(ProtobufCGrpc2__Target *t, const ProtobufCMethodDescriptor *m,
-	     ProtobufCInvokeData *data, Stream **stream_out)
+	     ProtobufCInvokeData *data, ProtobufCPullStream *requests)
 {
-	ProtobufCPushStream *push =
-		protobuf_c_push_stream_alloc(m->output, NULL);
-	ProtobufCPullStream *pull = NULL;
+	ProtobufCPushStream *up = NULL;
 	Stream *s;
 
-	if (push != NULL)
-		pull = stream_new(protobuf_c_grpc2__client_waiter(t->client),
-				  m->output, &s);
+	if (requests != NULL) {
+		up = protobuf_c_push_stream_alloc(m->input, NULL);
+		if (up == NULL)
+			return NULL;
+	}
+	s = stream_new(protobuf_c_grpc2__client_waiter(t->client));
+	if (s == NULL) {
+		if (up != NULL)
+			protobuf_c_push_stream_free(up);
+		return NULL;
+	}
+	s->client = t->client;
+	s->max_pending = protobuf_c_grpc2__client_max_pending(t->client);
+	s->begin_fn = t->begin_call;
+	s->begin_data = t->begin_data;
+	t->begin_call = stream_begin;
+	t->begin_data = s;
+	if (up != NULL) {
+		up->cancel = up_cancel;
+		up->writer_data = s;
+		s->up = up;
+		s->requests = requests;
+		requests->ready = requests_ready;
+		requests->reader_data = s;
+		data->requests = up;
+	}
+	return s;
+}
+
+/* A stream of responses for `s`: the caller's end, and the call's in `data`.
+ * NULL if out of memory, and then nothing has changed. */
+static ProtobufCPullStream *
+stream_responses(Stream *s, const ProtobufCMethodDescriptor *m,
+		 ProtobufCInvokeData *data)
+{
+	ProtobufCPushStream *push = protobuf_c_push_stream_alloc(m->output,
+								 NULL);
+	ProtobufCPullStream *pull = push != NULL
+		? stream_pull(s, m->output) : NULL;
+
 	if (pull == NULL) {
 		if (push != NULL)
 			protobuf_c_push_stream_free(push);
 		return NULL;
 	}
-	s->client = t->client;
-	s->max_pending = protobuf_c_grpc2__client_max_pending(t->client);
 	s->refs++;			/* the push stream's */
 	push->message = queue_message;
 	push->end = queue_end;
@@ -713,18 +951,29 @@ stream_start(ProtobufCGrpc2__Target *t, const ProtobufCMethodDescriptor *m,
 	push->reader_data = s;
 	push->reader_destroy = queue_destroy;
 	data->responses = push;
-	s->begin_fn = t->begin_call;
-	s->begin_data = t->begin_data;
-	t->begin_call = stream_begin;
-	t->begin_data = s;
-	*stream_out = s;
 	return pull;
 }
 
-ProtobufCPullStream *
-protobuf_c_grpc2_sync_call_streaming_output(ProtobufCService *service,
-					    unsigned method_index,
-					    const ProtobufCMessage *input)
+/* A stream_start() whose call is not to be made after all. */
+static void
+stream_abandon(Stream *s)
+{
+	if (s->up != NULL) {
+		protobuf_c_push_stream_free(s->up);
+		s->up = NULL;
+	}
+	requests_close(s, false);
+	stream_unref(s);
+}
+
+/*
+ * A call with a stream of responses: with `input`, or with `requests`, which is
+ * closed whatever happens.
+ */
+static ProtobufCPullStream *
+call_for_stream(ProtobufCService *service, unsigned method_index,
+		unsigned flags, const ProtobufCMessage *input,
+		ProtobufCPullStream *requests)
 {
 	ProtobufCGrpc2__Target t;
 	const ProtobufCMethodDescriptor *m = NULL;
@@ -734,22 +983,145 @@ protobuf_c_grpc2_sync_call_streaming_output(ProtobufCService *service,
 	Stream *s;
 	const char *why;
 
-	why = sync_resolve(service, method_index,
-			   PROTOBUF_C_METHOD_OUTPUT_STREAMING, &t, &code);
+	why = sync_resolve(service, method_index, flags, &t, &code);
 	if (service != NULL && method_index < service->descriptor->n_methods)
 		m = &service->descriptor->methods[method_index];
-	if (why == NULL && (input == NULL || input->descriptor != m->input)) {
+	if (why == NULL &&
+	    ((flags & PROTOBUF_C_METHOD_INPUT_STREAMING)
+	     ? requests == NULL || requests->descriptor != m->input
+	     : input == NULL || input->descriptor != m->input)) {
 		code = PROTOBUF_C_ERROR_INVALID_ARGUMENT;
 		why = "wrong request type";
 	}
-	if (why != NULL)
+	if (why != NULL) {
+		if (requests != NULL)
+			protobuf_c_pull_stream_close(requests);
 		return stream_refused(m != NULL ? m->output : NULL, code, why);
+	}
 	memset(&data, 0, sizeof data);
 	data.struct_size = sizeof data;
 	data.method_index = method_index;
 	data.input = input;
-	pull = stream_start(&t, m, &data, &s);
-	if (pull != NULL)
-		protobuf_c_grpc2__invoke(&t, &data);
+	s = stream_start(&t, m, &data, requests);
+	if (s == NULL) {
+		if (requests != NULL)
+			protobuf_c_pull_stream_close(requests);
+		return NULL;
+	}
+	pull = stream_responses(s, m, &data);
+	if (pull == NULL) {
+		stream_abandon(s);
+		return NULL;
+	}
+	protobuf_c_grpc2__invoke(&t, &data);
 	return pull;
+}
+
+ProtobufCPullStream *
+protobuf_c_grpc2_sync_call_streaming_output(ProtobufCService *service,
+					    unsigned method_index,
+					    const ProtobufCMessage *input)
+{
+	return call_for_stream(service, method_index,
+			       PROTOBUF_C_METHOD_OUTPUT_STREAMING, input, NULL);
+}
+
+ProtobufCPullStream *
+protobuf_c_grpc2_sync_call_streaming(ProtobufCService *service,
+				     unsigned method_index,
+				     ProtobufCPullStream *requests)
+{
+	return call_for_stream(service, method_index,
+			       PROTOBUF_C_METHOD_INPUT_STREAMING |
+				       PROTOBUF_C_METHOD_OUTPUT_STREAMING,
+			       NULL, requests);
+}
+
+/* ---- a stream of requests and one response ---- */
+
+static void
+upload_response(const ProtobufCMessage *msg, const ProtobufCError *error,
+		void *data)
+{
+	Stream *s = data;
+
+	(void) error;		/* the status says the same */
+	if (msg != NULL)
+		s->response = protobuf_c_message_copy_contiguous(msg, NULL);
+}
+
+static void
+upload_status(const ProtobufCGrpc2CallStatus *status, void *data)
+{
+	Stream *s = data;
+
+	if (s->status_fn != NULL)
+		s->status_fn(status, s->status_data);
+	if (status->code == PROTOBUF_C_ERROR_OK && s->response == NULL)
+		queue_finish(s, PROTOBUF_C_ERROR_RESOURCE_EXHAUSTED,
+			     out_of_memory);
+	else
+		queue_finish(s, status->code, status->message);
+}
+
+ProtobufCGrpc2SyncCallResult
+protobuf_c_grpc2_sync_call_streaming_input(ProtobufCService *service,
+					   unsigned method_index,
+					   ProtobufCPullStream *requests)
+{
+	ProtobufCGrpc2__Target t;
+	const ProtobufCMethodDescriptor *m;
+	ProtobufCErrorCode code;
+	ProtobufCInvokeData data;
+	ProtobufCGrpc2SyncCallResult result;
+	const char *why;
+	Stream *s;
+
+	why = sync_resolve(service, method_index,
+			   PROTOBUF_C_METHOD_INPUT_STREAMING, &t, &code);
+	if (why == NULL && (requests == NULL || requests->descriptor !=
+			    service->descriptor->methods[method_index].input)) {
+		code = PROTOBUF_C_ERROR_INVALID_ARGUMENT;
+		why = "wrong request type";
+	}
+	if (why != NULL) {
+		if (requests != NULL)
+			protobuf_c_pull_stream_close(requests);
+		return result_error(code, why);
+	}
+	m = &service->descriptor->methods[method_index];
+	memset(&data, 0, sizeof data);
+	data.struct_size = sizeof data;
+	data.method_index = method_index;
+	s = stream_start(&t, m, &data, requests);
+	if (s == NULL) {
+		protobuf_c_pull_stream_close(requests);
+		return result_error(PROTOBUF_C_ERROR_RESOURCE_EXHAUSTED,
+				    out_of_memory);
+	}
+	s->status_fn = t.status_fn;
+	s->status_data = t.status_data;
+	t.status_fn = upload_status;
+	t.status_data = s;
+	data.closure = upload_response;
+	data.closure_data = s;
+	protobuf_c_grpc2__invoke(&t, &data);
+
+	pthread_mutex_lock(&s->waiter->mu);
+	while (!s->finished || s->requests != NULL)
+		if (!requests_pump(s))
+			waiter_step(s->waiter);
+	pthread_mutex_unlock(&s->waiter->mu);
+
+	if (s->failed != PROTOBUF_C_ERROR_OK) {
+		result = result_error(s->failed, s->failed_text);
+	} else if (s->code != PROTOBUF_C_ERROR_OK) {
+		result = result_error(s->code, s->text);
+	} else {
+		memset(&result, 0, sizeof result);
+		result.response = s->response;
+		s->response = NULL;
+	}
+	stream_unref(s);
+	return result;
 }

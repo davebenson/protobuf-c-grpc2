@@ -213,6 +213,14 @@ void protobuf_c_grpc2__call_set_paused(struct Call *call, bool paused);
 /* the same by ID, from any thread of a thread_safe client */
 void protobuf_c_grpc2__client_set_paused(ProtobufCGrpc2Client *client,
 					 int64_t call_id, bool paused);
+/* Call `fn(data)`, once, on the loop thread, when what has been queued to be
+ * sent on the call has gone out, or the call is over. */
+void protobuf_c_grpc2__call_on_drained(struct Call *call, void (*fn)(void *),
+				       void *data);
+/* the same by ID, from any thread; -1 (and `fn` not to be called) on failure */
+int protobuf_c_grpc2__client_on_drained(ProtobufCGrpc2Client *client,
+					int64_t call_id, void (*fn)(void *),
+					void *data);
 size_t protobuf_c_grpc2__client_max_pending(
 	const ProtobufCGrpc2Client *client);
 

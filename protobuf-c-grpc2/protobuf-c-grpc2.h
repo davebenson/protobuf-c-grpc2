@@ -748,6 +748,44 @@ ProtobufCPullStream *protobuf_c_grpc2_sync_call_streaming_output(
 	ProtobufCService *service, unsigned method_index,
 	const ProtobufCMessage *input);
 
+/*
+ * Streams of requests
+ *
+ * The two calls below take the requests from a pull stream of yours, which the
+ * library reads, only on your threads, and closes, exactly once, whatever
+ * becomes of the call (also if the call is refused). It sets the stream's
+ * `ready`, which, unlike the rest of a stream, may be called from any thread:
+ * call it only after get_message() has said BLOCKED, and, from another thread,
+ * never at the same time as `writer_destroy` or after it (hold a lock of your
+ * own around both).
+ *
+ * The next request is taken only when there is room to send it. The call is
+ * half-closed only on END. On ERROR it is cancelled, so that the server cannot
+ * take a part for the whole, and the call ends with your error. If the call is
+ * over first, the stream is closed before END: its writer_destroy tells.
+ */
+
+/**
+ * Call a client-streaming method: send `requests`, and wait for the response.
+ * A request stream that says BLOCKED is waited for, until its ready() (which
+ * some other thread must then call) or the end of the call.
+ */
+ProtobufCGrpc2SyncCallResult protobuf_c_grpc2_sync_call_streaming_input(
+	ProtobufCService *service, unsigned method_index,
+	ProtobufCPullStream *requests);
+
+/**
+ * Call a bidirectional method. The stream returned is as for
+ * _call_streaming_output(), and requests are read, and sent, only while a
+ * thread is in its get_message() (on that thread). So to wait for a response
+ * before the next request, have `requests` say BLOCKED, and once you have it,
+ * call ready() before asking for more. Closing the stream returned closes
+ * `requests`, if that has not happened already.
+ */
+ProtobufCPullStream *protobuf_c_grpc2_sync_call_streaming(
+	ProtobufCService *service, unsigned method_index,
+	ProtobufCPullStream *requests);
+
 /* ------------------------------------------------------------------ */
 /* Statistics (see protobuf-c-grpc2-stats.h) */
 

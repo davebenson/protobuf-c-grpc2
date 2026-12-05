@@ -627,9 +627,11 @@ if(BUILD_TESTS)
       if(backend STREQUAL "poll" OR backend STREQUAL "epoll")
         add_executable(test-syncclient-${backend} t/syncclient.c
           t/loop-backend-${backend}.c
-          ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.pb-c.c)
+          ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.pb-c.c
+          ${CMAKE_CURRENT_BINARY_DIR}/t/loopback.pb-c.c)
         target_include_directories(test-syncclient-${backend} PRIVATE
           ${CMAKE_CURRENT_SOURCE_DIR}/t
+          ${CMAKE_CURRENT_BINARY_DIR}
           ${CMAKE_CURRENT_BINARY_DIR}/examples)
         target_link_libraries(test-syncclient-${backend}
           protobuf-c-grpc2-${lib})

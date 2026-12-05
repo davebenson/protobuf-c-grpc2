@@ -177,6 +177,8 @@ struct Call {
 	ProtobufCPushStream *responses;	/* until finished */
 	bool paused;			/* by their reader... */
 	size_t held_credit;		/* ...so this much window is kept */
+	void (*drained)(void *);	/* once the requests have gone out */
+	void *drained_data;
 	ProtobufCMessage *response;	/* of one response, until the status */
 	int cancel_code;		/* what `cancelled` ends with */
 	const char *cancel_message;
@@ -629,6 +631,29 @@ read_data_cb(nghttp2_conn *ng, int64_t stream_id, nghttp2_vec *vec,
 	return NGHTTP2_ERR_WOULDBLOCK;
 }
 
+/* Tell whoever asked that the call's output has gone, or never will. */
+static void
+call_drained(Call *c)
+{
+	void (*fn)(void *) = c->drained;
+
+	if (fn != NULL) {
+		c->drained = NULL;
+		fn(c->drained_data);
+	}
+}
+
+void
+protobuf_c_grpc2__call_on_drained(Call *c, void (*fn)(void *), void *data)
+{
+	call_drained(c);		/* one at a time */
+	c->drained = fn;
+	c->drained_data = data;
+	if (c->done || c->conn == NULL ||
+	    (c->stream_id >= 0 && c->pend_len == 0 && c->infl == NULL))
+		call_drained(c);
+}
+
 static int
 write_stream_data_offset_cb(nghttp2_conn *ng, int64_t stream_id,
 			    uint64_t offset, size_t len, void *conn_ud,
@@ -644,6 +669,8 @@ write_stream_data_offset_cb(nghttp2_conn *ng, int64_t stream_id,
 		free(c->infl);
 		c->infl = NULL;
 		c->infl_len = c->infl_written = 0;
+		if (c->pend_len == 0)
+			call_drained(c);
 	}
 	return 0;
 }
@@ -1372,6 +1399,7 @@ client_complete(Call *c, int status, const char *message)
 	call_mark_done(c, status);
 	call_report_done(c, status, message);
 	c->refs++;		/* `message` may be the call's */
+	call_drained(c);
 	/* the writer of the requests is told that no more are wanted... */
 	if (c->requests != NULL)
 		protobuf_c_push_stream_cancel(c->requests);

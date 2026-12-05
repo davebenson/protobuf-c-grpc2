@@ -13,6 +13,7 @@
 
 #include "protobuf-c-grpc2/protobuf-c-grpc2.h"
 #include "greeter.pb-c.h"
+#include "t/loopback.pb-c.h"
 #include "loop-backend.h"
 #include "free-port.h"
 
@@ -138,13 +139,115 @@ greeter_say_hello_many(Example__Greeter_Service *s,
 	protobuf_c_push_stream_end(responses);
 }
 
+/* Collect: counts the requests, and the bytes of their names. A request for
+ * "reject" is answered at once. */
+typedef struct {
+	int n;
+	long bytes;
+	int answered;
+	Example__HelloReply_Closure cl;
+	void *d;
+} Collect;
+
+static atomic_int collect_ends, collect_errors;
+
+static void
+collect_message(ProtobufCPushStream *st, const ProtobufCMessage *m)
+{
+	const Example__HelloRequest *req = (const Example__HelloRequest *) m;
+	Collect *c = st->reader_data;
+
+	c->n++;
+	c->bytes += (long) strlen(req->name);
+	if (strcmp(req->name, "reject") == 0 && !c->answered) {
+		static const ProtobufCError no = {
+			PROTOBUF_C_ERROR_PERMISSION_DENIED, "not you"
+		};
+
+		c->answered = 1;
+		c->cl(NULL, &no, c->d);
+	}
+}
+
+static void
+collect_end(ProtobufCPushStream *st)
+{
+	Collect *c = st->reader_data;
+	Example__HelloReply reply = EXAMPLE__HELLO_REPLY__INIT;
+	char text[64];
+
+	atomic_fetch_add(&collect_ends, 1);
+	if (c->answered)
+		return;
+	snprintf(text, sizeof text, "%d %ld", c->n, c->bytes);
+	reply.message = text;
+	c->cl(&reply, NULL, c->d);
+}
+
+static void
+collect_error(ProtobufCPushStream *st, const ProtobufCError *error)
+{
+	Collect *c = st->reader_data;
+
+	atomic_fetch_add(&collect_errors, 1);
+	if (!c->answered)
+		c->cl(NULL, error, c->d);
+}
+
+static void
+collect_destroy(ProtobufCPushStream *st)
+{
+	free(st->reader_data);
+}
+
 static void
 greeter_collect(Example__Greeter_Service *s, ProtobufCPushStream *requests,
 		Example__HelloReply_Closure cl, void *d)
 {
+	Collect *c = calloc(1, sizeof(*c));
 	(void) s;
-	protobuf_c_push_stream_discard(requests);
-	cl(NULL, NULL, d);
+
+	test_assert(c != NULL);
+	c->cl = cl;
+	c->d = d;
+	requests->message = collect_message;
+	requests->end = collect_end;
+	requests->error = collect_error;
+	requests->reader_data = c;
+	requests->reader_destroy = collect_destroy;
+}
+
+/* Counter.Both: each request is answered with ten times its number. */
+static void
+both_message(ProtobufCPushStream *st, const ProtobufCMessage *m)
+{
+	Loopback__Rsp rsp = LOOPBACK__RSP__INIT;
+
+	rsp.n = 10 * ((const Loopback__Req *) m)->n;
+	protobuf_c_push_stream_message(st->reader_data, &rsp.base);
+}
+
+static void
+both_end(ProtobufCPushStream *st)
+{
+	protobuf_c_push_stream_end(st->reader_data);
+}
+
+static void
+both_error(ProtobufCPushStream *st, const ProtobufCError *error)
+{
+	protobuf_c_push_stream_error(st->reader_data, error);
+}
+
+static void
+counter_both(Loopback__Counter_Service *s, ProtobufCPushStream *requests,
+	     ProtobufCPushStream *responses)
+{
+	(void) s;
+	requests->message = both_message;
+	requests->end = both_end;
+	requests->error = both_error;
+	requests->reader_data = responses;
 }
 
 /* ---- the server's thread ---- */
@@ -158,15 +261,18 @@ static void *
 serve(void *unused)
 {
 	static Example__Greeter_Service greeter;
-	ProtobufCService *services[] = { &greeter.base };
+	static Loopback__Counter_Service counter;	/* only Both is called */
+	ProtobufCService *services[] = { &greeter.base, &counter.base };
 	ProtobufCGrpc2ServerOptions o = PROTOBUF_C_GRPC2_SERVER_OPTIONS_INIT;
 	TestLoop *loop = test_loop_new();
 	(void) unused;
 
 	test_assert(loop != NULL);
 	greeter = (Example__Greeter_Service) EXAMPLE__GREETER__INIT(greeter_);
+	loopback__counter__init(&counter, NULL);
+	counter.both = counter_both;
 	o.services = services;
-	o.n_services = 1;
+	o.n_services = 2;
 	pthread_mutex_lock(&mu);
 	server_io = test_loop_new_io(loop);
 	o.io = server_io;
@@ -240,28 +346,6 @@ expect_timeout(void)
 	test_assert(protobuf_c_grpc2_client_caller_init(&caller, svc) == 0);
 	caller.timeout_ms = 30;
 	expect(&caller.service, "park", PROTOBUF_C_ERROR_DEADLINE_EXCEEDED);
-}
-
-static void *
-worker(void *arg)
-{
-	long w = (long) arg;
-	int i;
-
-	for (i = 0; i < N_CALLS; i++) {
-		char name[32];
-
-		snprintf(name, sizeof name, "w%ld-%d", w, i);
-		expect(svc, name, PROTOBUF_C_ERROR_OK);
-		/* some wait longer than others, and one asks for the loop */
-		if (i % 20 == 7)
-			expect_timeout();
-		if (i == 25)
-			test_assert(protobuf_c_grpc2_sync_client_get_service(
-					    client,
-					    &example__greeter__descriptor) != NULL);
-	}
-	return NULL;
 }
 
 /* ---- streams of responses ---- */
@@ -358,6 +442,391 @@ test_server_streaming(void)
 	protobuf_c_pull_stream_close(s);
 }
 
+/* ---- streams of requests ---- */
+
+enum { M_BOTH = 3 };			/* of Counter */
+
+static ProtobufCService *counter_svc;
+
+/*
+ * A source of requests: `left` of them, then END (or ERROR). With `gated`, it
+ * says BLOCKED whenever `allowed` has run out. It checks that it is only read
+ * by the thread that made it.
+ */
+typedef struct {
+	const ProtobufCMessageDescriptor *type;
+	const char *name;		/* of a HelloRequest */
+	int left, next;
+	int fail;
+	int gated;
+	atomic_int allowed;
+	int ended;			/* said END or ERROR */
+	int live;			/* messages not freed */
+	int closed;
+	atomic_int blocks;		/* times it has said BLOCKED */
+	/* held around ready() and writer_destroy, when another thread
+	 * calls ready() */
+	pthread_mutex_t *lock;
+	pthread_t owner;
+	ProtobufCPullStream *stream;
+} Source;
+
+static ProtobufCPullResult
+source_get(ProtobufCPullStream *ps, ProtobufCMessage **m, ProtobufCError *e)
+{
+	Source *src = ps->writer_data;
+
+	test_assert(pthread_equal(pthread_self(), src->owner));
+	test_assert(!src->ended && !src->closed);
+	if (src->gated && atomic_load(&src->allowed) == 0 &&
+	    (src->left > 0 || src->gated == 2)) {
+		atomic_fetch_add(&src->blocks, 1);
+		return PROTOBUF_C_PULL_BLOCKED;
+	}
+	if (src->left == 0) {
+		src->ended = 1;
+		if (!src->fail)
+			return PROTOBUF_C_PULL_END;
+		e->code = PROTOBUF_C_ERROR_DATA_LOSS;
+		e->message = "the file is torn";
+		return PROTOBUF_C_PULL_ERROR;
+	}
+	if (src->gated)
+		atomic_fetch_sub(&src->allowed, 1);
+	src->left--;
+	src->live++;
+	if (src->type == &loopback__req__descriptor) {
+		Loopback__Req *req = malloc(sizeof(*req));
+
+		test_assert(req != NULL);
+		loopback__req__init(req);
+		req->n = src->next++;
+		*m = &req->base;
+	} else {
+		Example__HelloRequest *req = malloc(sizeof(*req));
+
+		test_assert(req != NULL);
+		example__hello_request__init(req);
+		req->name = (char *) src->name;
+		*m = &req->base;
+	}
+	return PROTOBUF_C_PULL_MESSAGE;
+}
+
+static void
+source_free_message(ProtobufCPullStream *ps, ProtobufCMessage *m)
+{
+	((Source *) ps->writer_data)->live--;
+	free(m);
+}
+
+static void
+source_destroy(ProtobufCPullStream *ps)
+{
+	Source *src = ps->writer_data;
+
+	if (src->lock != NULL)
+		pthread_mutex_lock(src->lock);
+	src->closed++;
+	if (src->lock != NULL)
+		pthread_mutex_unlock(src->lock);
+}
+
+static ProtobufCPullStream *
+source_open(Source *src, const ProtobufCMessageDescriptor *type, int count)
+{
+	ProtobufCPullStream *ps = protobuf_c_pull_stream_alloc(type, NULL);
+
+	test_assert(ps != NULL);
+	src->type = type;
+	if (src->name == NULL)
+		src->name = "x";
+	src->left = count;
+	src->owner = pthread_self();
+	src->stream = ps;
+	ps->get_message = source_get;
+	ps->free_message = source_free_message;
+	ps->writer_data = src;
+	ps->writer_destroy = source_destroy;
+	return ps;
+}
+
+static ProtobufCGrpc2SyncCallResult
+collect_from(ProtobufCService *service, Source *src, int count)
+{
+	ProtobufCGrpc2SyncCallResult r;
+
+	r = protobuf_c_grpc2_sync_call_streaming_input(service, M_COLLECT,
+		source_open(src, &example__hello_request__descriptor, count));
+	test_assert(src->closed == 1 && src->live == 0);
+	return r;
+}
+
+static void
+expect_collected(ProtobufCGrpc2SyncCallResult r, const char *want)
+{
+	if (r.error.code != PROTOBUF_C_ERROR_OK)
+		fprintf(stderr, "syncclient: collect: %s (%s)\n",
+			protobuf_c_grpc2_status_name(r.error.code),
+			r.error.message ? r.error.message : "");
+	test_assert(r.error.code == PROTOBUF_C_ERROR_OK);
+	test_assert(strcmp(((Example__HelloReply *) r.response)->message,
+			   want) == 0);
+	protobuf_c_grpc2_sync_call_result_clear(&r);
+}
+
+/* what another thread does for a blocked source, a little later */
+static void *
+unblock(void *arg)
+{
+	Source *src = arg;
+	int i;
+
+	for (i = 0; i < 3; i++) {
+		/* only once it has said that it is blocked */
+		while (atomic_load(&src->blocks) <= i)
+			usleep(1000);
+		usleep(5000);
+		pthread_mutex_lock(src->lock);
+		test_assert(!src->closed);
+		atomic_fetch_add(&src->allowed, 1);
+		protobuf_c_pull_stream_ready(src->stream);
+		pthread_mutex_unlock(src->lock);
+	}
+	return NULL;
+}
+
+static void
+test_client_streaming(ProtobufCService *dead_svc)
+{
+	static char kilobyte[1024];
+	ProtobufCGrpc2SyncCallResult r;
+	pthread_t helper;
+	int i, errors;
+
+	memset(kilobyte, 'k', sizeof kilobyte - 1);
+	{
+		Source src = { 0 };
+
+		expect_collected(collect_from(svc, &src, 3), "3 3");
+		test_assert(src.ended);
+	}
+	{	/* none at all */
+		Source src = { 0 };
+
+		expect_collected(collect_from(svc, &src, 0), "0 0");
+	}
+	{	/* much more than the window */
+		Source src = { 0 };
+
+		src.name = kilobyte;
+		expect_collected(collect_from(svc, &src, 3000),
+				 "3000 3069000");
+	}
+	{	/* a source that fails is never taken for a whole one */
+		Source src = { 0 };
+
+		errors = atomic_load(&collect_errors);
+		i = atomic_load(&collect_ends);
+		src.fail = 1;
+		r = collect_from(svc, &src, 5);
+		test_assert(r.error.code == PROTOBUF_C_ERROR_DATA_LOSS);
+		test_assert(strcmp(r.error.message, "the file is torn") == 0);
+		test_assert(r.response == NULL);
+		protobuf_c_grpc2_sync_call_result_clear(&r);
+		expect(svc, "then", PROTOBUF_C_ERROR_OK);
+		for (; atomic_load(&collect_errors) == errors; )
+			usleep(1000);
+		test_assert(atomic_load(&collect_ends) == i);
+	}
+	{	/* the server answers early: the source is closed unread */
+		Source src = { 0 };
+
+		src.name = "reject";
+		r = collect_from(svc, &src, 1000000000);
+		test_assert(r.error.code == PROTOBUF_C_ERROR_PERMISSION_DENIED);
+		test_assert(!src.ended && src.left > 0);
+		protobuf_c_grpc2_sync_call_result_clear(&r);
+	}
+	{	/* blocked, until another thread says it is ready */
+		Source src = { 0 };
+		pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+
+		src.gated = 1;
+		src.lock = &lock;
+		{
+			ProtobufCPullStream *ps = source_open(&src,
+				&example__hello_request__descriptor, 3);
+
+			test_assert(pthread_create(&helper, NULL, unblock,
+						   &src) == 0);
+			r = protobuf_c_grpc2_sync_call_streaming_input(
+				svc, M_COLLECT, ps);
+		}
+		test_assert(pthread_join(helper, NULL) == 0);
+		test_assert(src.closed == 1 && src.ended);
+		expect_collected(r, "3 3");
+	}
+	{	/* blocked for ever: the deadline ends it */
+		ProtobufCGrpc2ClientCaller caller;
+		Source src = { 0 };
+
+		test_assert(protobuf_c_grpc2_client_caller_init(&caller,
+								svc) == 0);
+		caller.timeout_ms = 30;
+		src.gated = 1;
+		r = collect_from(&caller.service, &src, 3);
+		test_assert(r.error.code == PROTOBUF_C_ERROR_DEADLINE_EXCEEDED);
+		protobuf_c_grpc2_sync_call_result_clear(&r);
+	}
+	{	/* no server, and refused: closed all the same */
+		Source src = { 0 }, wrong = { 0 };
+
+		r = collect_from(dead_svc, &src, 3);
+		test_assert(r.error.code == PROTOBUF_C_ERROR_UNAVAILABLE);
+		protobuf_c_grpc2_sync_call_result_clear(&r);
+		r = protobuf_c_grpc2_sync_call_streaming_input(svc, M_COLLECT,
+			source_open(&wrong, &loopback__req__descriptor, 1));
+		test_assert(r.error.code == PROTOBUF_C_ERROR_INVALID_ARGUMENT);
+		test_assert(wrong.closed == 1);
+		protobuf_c_grpc2_sync_call_result_clear(&r);
+	}
+}
+
+/* the next response of Both: its number, or -1 at the end */
+static int
+next_n(ProtobufCPullStream *s)
+{
+	ProtobufCMessage *m;
+	ProtobufCError error;
+	ProtobufCPullResult r;
+	int n;
+
+	r = protobuf_c_pull_stream_get_message(s, &m, &error);
+	if (r == PROTOBUF_C_PULL_END)
+		return -1;
+	if (r != PROTOBUF_C_PULL_MESSAGE)
+		fprintf(stderr, "syncclient: both: %s (%s)\n",
+			protobuf_c_grpc2_status_name(error.code),
+			error.message ? error.message : "");
+	test_assert(r == PROTOBUF_C_PULL_MESSAGE);
+	n = ((Loopback__Rsp *) m)->n;
+	protobuf_c_pull_stream_free_message(s, m);
+	return n;
+}
+
+static ProtobufCPullStream *
+both_from(Source *src, int count)
+{
+	ProtobufCPullStream *s = protobuf_c_grpc2_sync_call_streaming(
+		counter_svc, M_BOTH,
+		source_open(src, &loopback__req__descriptor, count));
+
+	test_assert(s != NULL);
+	return s;
+}
+
+static void
+test_bidi(void)
+{
+	ProtobufCPullStream *s;
+	int i;
+
+	{	/* all sent without waiting for anything */
+		Source src = { 0 };
+
+		s = both_from(&src, 5000);
+		for (i = 0; i < 5000; i++)
+			test_assert(next_n(s) == 10 * i);
+		test_assert(next_n(s) == -1);
+		test_assert(src.closed == 1 && src.ended && src.live == 0);
+		protobuf_c_pull_stream_close(s);
+		test_assert(src.closed == 1);
+	}
+	{	/* a conversation, in one thread */
+		Source src = { 0 };
+
+		src.gated = 2;		/* even END waits to be allowed */
+		atomic_store(&src.allowed, 1);
+		s = both_from(&src, 20);
+		for (i = 0; i < 20; i++) {
+			test_assert(next_n(s) == 10 * i);
+			if (i + 1 < 20) {
+				atomic_fetch_add(&src.allowed, 1);
+				src.stream->ready(src.stream);
+			}
+		}
+		src.gated = 0;		/* no more to say */
+		src.stream->ready(src.stream);
+		test_assert(next_n(s) == -1);
+		test_assert(src.closed == 1);
+		protobuf_c_pull_stream_close(s);
+	}
+	{	/* given up half way */
+		Source src = { 0 };
+
+		s = both_from(&src, 1000000);
+		test_assert(next_n(s) == 0);
+		protobuf_c_pull_stream_close(s);
+		test_assert(src.closed == 1 && !src.ended && src.live == 0);
+		expect(svc, "after", PROTOBUF_C_ERROR_OK);
+	}
+	{	/* a source that fails */
+		Source src = { 0 };
+		ProtobufCMessage *m;
+		ProtobufCError error;
+		ProtobufCPullResult r;
+
+		src.fail = 1;
+		s = both_from(&src, 3);
+		while ((r = protobuf_c_pull_stream_get_message(s, &m, &error))
+		       == PROTOBUF_C_PULL_MESSAGE)
+			protobuf_c_pull_stream_free_message(s, m);
+		test_assert(r == PROTOBUF_C_PULL_ERROR);
+		test_assert(error.code == PROTOBUF_C_ERROR_DATA_LOSS);
+		protobuf_c_pull_stream_close(s);
+		test_assert(src.closed == 1);
+	}
+}
+
+static void *
+worker(void *arg)
+{
+	long w = (long) arg;
+	int i;
+
+	for (i = 0; i < N_CALLS; i++) {
+		char name[32];
+
+		snprintf(name, sizeof name, "w%ld-%d", w, i);
+		expect(svc, name, PROTOBUF_C_ERROR_OK);
+		if (i % 10 == 3) {
+			Source src = { 0 };
+
+			expect_collected(collect_from(svc, &src, 200),
+					 "200 200");
+		}
+		if (i % 10 == 5) {
+			Source src = { 0 };
+			ProtobufCPullStream *s = both_from(&src, 100);
+			int k;
+
+			for (k = 0; k < 100; k++)
+				test_assert(next_n(s) == 10 * k);
+			test_assert(next_n(s) == -1);
+			protobuf_c_pull_stream_close(s);
+		}
+		/* some wait longer than others, and one asks for the loop */
+		if (i % 20 == 7)
+			expect_timeout();
+		if (i == 25)
+			test_assert(protobuf_c_grpc2_sync_client_get_service(
+					    client,
+					    &example__greeter__descriptor) != NULL);
+	}
+	return NULL;
+}
+
 static ProtobufCGrpc2SyncClient *
 new_client(unsigned to_port, TestLoop *loop)
 {
@@ -402,6 +871,10 @@ main(void)
 	expect(svc, "c", PROTOBUF_C_ERROR_OK);
 
 	test_server_streaming();
+	counter_svc = protobuf_c_grpc2_sync_client_get_service(client,
+					&loopback__counter__descriptor);
+	test_assert(counter_svc != NULL);
+	test_bidi();
 
 	/* several: they take turns */
 	for (i = 0; i < N_THREADS; i++)
@@ -418,6 +891,7 @@ main(void)
 					&example__greeter__descriptor);
 	expect(dead_svc, "x", PROTOBUF_C_ERROR_UNAVAILABLE);
 	expect(dead_svc, "x", PROTOBUF_C_ERROR_UNAVAILABLE);	/* backing off */
+	test_client_streaming(dead_svc);
 	protobuf_c_grpc2_sync_client_free(dead);
 	test_assert(test_loop_close(dead_loop) == 0);
 
