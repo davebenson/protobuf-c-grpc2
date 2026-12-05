@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "protobuf-c-grpc2/protobuf-c-grpc2.h"
 #include "greeter.pb-c.h"
@@ -179,7 +180,8 @@ verify(void *ud, const char *token, const ProtobufCGrpc2CallInfo *info,
 
 /* ---- a client's side: custom credentials ---- */
 
-enum { CR_FAST, CR_SLOW, CR_FAIL_NOW, CR_FAIL_LATER, CR_LATE };
+enum { CR_FAST, CR_SLOW, CR_FAIL_NOW, CR_FAIL_LATER, CR_LATE,
+       CR_BLOCK, CR_STALL };
 
 typedef struct {
 	ProtobufCGrpc2CallCredentials base;	/* must be first */
@@ -201,6 +203,10 @@ cred_answer_fire(void *p)
 	CredAnswer *a = p;
 	ProtobufCGrpc2Header h = { "authorization", "Bearer fast" };
 
+	/* hold up the loop until the deadline is past, then answer before the
+	 * expiry can be noticed */
+	if (a->mode == CR_STALL)
+		usleep(150 * 1000);
 	if (a->mode == CR_FAIL_LATER)
 		a->done(a->done_data, PROTOBUF_C_GRPC2_UNAVAILABLE,
 			"token service down", NULL, 0);
@@ -227,6 +233,10 @@ creds_get(ProtobufCGrpc2CallCredentials *self, ProtobufCGrpc2IoSystem *io,
 	case CR_FAST:
 		done(done_data, PROTOBUF_C_GRPC2_OK, NULL, &h, 1);
 		return;
+	case CR_BLOCK:		/* answers at once, but too late */
+		usleep(150 * 1000);
+		done(done_data, PROTOBUF_C_GRPC2_OK, NULL, &h, 1);
+		return;
 	case CR_FAIL_NOW:
 		done(done_data, PROTOBUF_C_GRPC2_UNAVAILABLE, "no token", NULL, 0);
 		return;
@@ -239,7 +249,7 @@ creds_get(ProtobufCGrpc2CallCredentials *self, ProtobufCGrpc2IoSystem *io,
 		/* "slow" selects the slow verifier answer on the server */
 		a->mode = CR_SLOW;
 		later(30, cred_answer_fire, a);
-	} else if (cr->mode == CR_FAIL_LATER) {
+	} else if (cr->mode == CR_FAIL_LATER || cr->mode == CR_STALL) {
 		later(30, cred_answer_fire, a);
 	} else {
 		later(400, cred_answer_fire, a);	/* after the deadline */
@@ -277,6 +287,8 @@ static Case cases[] = {
 	{ "creds fail at once",0, NULL,  CR_FAIL_NOW, 0, 0, PROTOBUF_C_GRPC2_UNAVAILABLE, NULL },
 	{ "creds fail later",  0, NULL,  CR_FAIL_LATER, 1, 0, PROTOBUF_C_GRPC2_UNAVAILABLE, NULL },
 	{ "creds after deadline", 0, NULL, CR_LATE, 0, 100, PROTOBUF_C_GRPC2_DEADLINE_EXCEEDED, NULL },
+	{ "creds block past deadline", 0, NULL, CR_BLOCK, 0, 100, PROTOBUF_C_GRPC2_DEADLINE_EXCEEDED, NULL },
+	{ "creds stall past deadline", 0, NULL, CR_STALL, 0, 100, PROTOBUF_C_GRPC2_DEADLINE_EXCEEDED, NULL },
 };
 #define N_CASES (sizeof cases / sizeof cases[0])
 

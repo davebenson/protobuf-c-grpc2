@@ -140,7 +140,6 @@ struct Call {
 	/* client: what is needed to send the request once the credentials
 	 * are in (see client_submit) */
 	char *req_path;
-	uint64_t req_timeout_ms;
 	int cred_state;			/* CRED_* */
 
 	/* client side */
@@ -1288,10 +1287,12 @@ credential_header_ok(const ProtobufCGrpc2Header *h)
 	return 1;
 }
 
-/* Submit the request with the extra headers; returns the stream id or a
- * negative nghttp2 error. */
+/* Submit the request with the extra headers, telling the server it has
+ * `timeout_ms` (0: no deadline); returns the stream id or a negative nghttp2
+ * error. */
 static int64_t
-client_submit(Call *c, const ProtobufCGrpc2Header *extra, size_t n_extra)
+client_submit(Call *c, uint64_t timeout_ms,
+	      const ProtobufCGrpc2Header *extra, size_t n_extra)
 {
 	ProtobufCGrpc2Conn *conn = c->conn;
 	nghttp2_nv small[16], *nva = small;
@@ -1309,9 +1310,9 @@ client_submit(Call *c, const ProtobufCGrpc2Header *extra, size_t n_extra)
 	nva[nnv++] = nv_lit(":scheme", conn->scheme);
 	nva[nnv++] = nv_lit(":path", c->req_path);
 	nva[nnv++] = nv_lit(":authority", conn->authority);
-	if (c->req_timeout_ms > 0) {
+	if (timeout_ms > 0) {
 		/* the spec wants grpc-timeout right after the pseudo-headers */
-		format_grpc_timeout(c->req_timeout_ms, timeout_hdr);
+		format_grpc_timeout(timeout_ms, timeout_hdr);
 		nva[nnv++] = nv_lit("grpc-timeout", timeout_hdr);
 	}
 	nva[nnv++] = nv_lit("content-type", "application/grpc");
@@ -1355,6 +1356,7 @@ client_credentials_done(void *data, int status, const char *message,
 	int fast = c->cred_state == CRED_CHECKING;
 	size_t i;
 	int64_t sid;
+	uint64_t timeout_ms = 0;
 
 	if (!fast && c->cred_state != CRED_PENDING)
 		return;				/* answered twice: ignore */
@@ -1375,7 +1377,21 @@ client_credentials_done(void *data, int status, const char *message,
 				   !fast);
 		goto out;
 	}
-	sid = client_submit(c, headers, n_headers);
+	if (c->deadline_ns != 0) {
+		/* The wait counts against the deadline. It may have passed
+		 * without handle_expiry() having run yet: then the call must
+		 * not reach the server. */
+		uint64_t now = now_ns(), left;
+
+		if (c->deadline_ns <= now) {
+			client_fail_unsent(c, PROTOBUF_C_GRPC2_DEADLINE_EXCEEDED,
+					   "deadline exceeded", !fast);
+			goto out;
+		}
+		left = c->deadline_ns - now;
+		timeout_ms = left / 1000000u + (left % 1000000u != 0);
+	}
+	sid = client_submit(c, timeout_ms, headers, n_headers);
 	if (sid < 0) {
 		client_fail_unsent(c, PROTOBUF_C_GRPC2_UNAVAILABLE,
 				   nghttp2_strerror((int) sid), !fast);
@@ -1466,14 +1482,16 @@ protobuf_c_grpc2__client_invoke_local(ProtobufCService *service,
 		c->out_finished = true;
 
 	c->req_path = path;		/* owned by the call from here on */
-	c->req_timeout_ms = timeout_ms;
 	if (timeout_ms > 0)
-		c->deadline_ns = add_sat(now_ns(), timeout_ms * 1000000u);
+		c->deadline_ns = add_sat(now_ns(),
+					 timeout_ms > UINT64_MAX / 1000000u
+						 ? UINT64_MAX
+						 : timeout_ms * 1000000u);
 
 	creds = cs->client != NULL ? protobuf_c_grpc2__client_credentials(cs->client)
 				   : NULL;
 	if (creds == NULL) {
-		sid = client_submit(c, NULL, 0);
+		sid = client_submit(c, timeout_ms, NULL, 0);
 		if (sid < 0) {
 			c->stream_gone = true;
 			client_complete(c, PROTOBUF_C_GRPC2_UNAVAILABLE,

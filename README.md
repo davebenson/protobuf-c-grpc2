@@ -133,7 +133,9 @@ the client), so get one for each timeout you need and keep it:
 
 (`default_timeout_ms` of the client options is what new handles start with.)
 
-Calls made through it get a deadline, sent as `grpc-timeout`. A call past its
+Calls made through it get a deadline, sent as `grpc-timeout`. Time spent
+waiting for call credentials counts: the server is told what is left, and is not
+sent a call whose deadline has already passed. A call past its
 deadline is cancelled and completes with `PROTOBUF_C_GRPC2_DEADLINE_EXCEEDED`
 (see `on_call_done`). A server enforces the client's `grpc-timeout` too
 (`ProtobufCGrpc2ServerOptions` has `default_timeout_ms` for calls without one
