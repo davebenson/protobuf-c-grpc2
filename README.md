@@ -281,6 +281,10 @@ To keep a fast producer from filling memory, set `pause` too: it is called with
 true once 64 KiB wait to be sent, and with false when it is time to write again
 (from the loop, not from inside `pause`).
 
+A `ProtobufCPullStream` (a file reader, say) can be sent as either kind of
+stream with `protobuf_c_grpc2_pipe()` (`protobuf-c-grpc2-pipe.h`), which reads
+it only as fast as it can be sent.
+
 ## Examples
 
 `examples/` has a libuv server and client for a small Greeter service:
