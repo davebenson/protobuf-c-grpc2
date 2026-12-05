@@ -161,16 +161,17 @@ The `status` callback runs exactly once for every call, after the last invocatio
 response closure, calls that could not be started included. A call copies what
 it needs, so the caller may go out of scope while the call is in flight.
 
-To be able to cancel a call, have the caller hand you its *Invocation*:
+To be able to cancel a call, have the caller tell you its ID:
 
-    caller.begin_call = on_begin;       /* (ProtobufCGrpc2Invocation *, data) */
+    caller.begin_call = on_begin;       /* (int64_t call_id, data) */
     ...
-    protobuf_c_grpc2_invocation_cancel(inv);    /* ends with CANCELLED */
+    protobuf_c_grpc2_client_cancel(client, call_id);   /* ends with CANCELLED */
 
-`begin_call` comes before any other callback of the call, and the Invocation is
-valid until the call's `status` callback returns. Use it on the loop thread
-only. After `cancel`, no more responses are delivered; the final callbacks come
-from the loop, never from inside `cancel` itself.
+`begin_call` comes before any other callback of the call, on the thread making
+it. An ID is never reused, and cancelling a call that is over does nothing, so
+keep it as long as you like. With a `thread_safe` client, any thread may cancel.
+After `cancel`, no more responses are delivered once the loop has acted on it;
+the final callbacks come from the loop, never from inside `cancel` itself.
 
 A thread other than the loop's can also simply wait for a unary call; see
 [THREADS.md](THREADS.md).

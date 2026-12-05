@@ -236,6 +236,42 @@ test_keepalive(void)
 }
 
 static void
+keep_id(int64_t id, void *data)
+{
+	*(int64_t *) data = id;
+}
+
+/* protobuf_c_grpc2_conn_cancel(), for connections of one's own */
+static void
+test_conn_cancel(void)
+{
+	Pair p;
+	ProtobufCService *svc;
+	ProtobufCGrpc2ClientCaller caller;
+	Example__HelloRequest req = EXAMPLE__HELLO_REQUEST__INIT;
+	int64_t id = 0;
+
+	pair_new(&p, NULL, NULL);
+	svc = protobuf_c_grpc2_conn_client_service(p.c,
+						   &example__greeter__descriptor);
+	test_assert(protobuf_c_grpc2_client_caller_init(&caller, svc) == 0);
+	caller.begin_call = keep_id;
+	caller.data = &id;
+	req.name = "park";
+	example__greeter__say_hello(&caller.service, &req, on_reply, NULL);
+	test_assert(id > 0);
+	pump(&p);
+	protobuf_c_grpc2_conn_cancel(p.c, id);
+	test_assert(run_timers(&p, p.c, 50, 1) == -1);
+	/* the request was reset, and the connection is none the worse */
+	protobuf_c_grpc2_conn_cancel(p.c, id);
+	pair_call(&p, "x");
+	test_assert(p.status == PROTOBUF_C_GRPC2_OK);
+	pair_free(&p);
+	puts("keepalive: conn cancel ok");
+}
+
+static void
 test_limits(void)
 {
 	ProtobufCGrpc2ConnOptions idle = PROTOBUF_C_GRPC2_CONN_OPTIONS_INIT,
@@ -394,6 +430,7 @@ main(void)
 	greeter = (Example__Greeter_Service) EXAMPLE__GREETER__INIT(greeter_);
 	test_keepalive();
 	test_limits();
+	test_conn_cancel();
 	test_reconnect();
 	printf("keepalive (%s): ok\n", test_backend_name());
 	return 0;

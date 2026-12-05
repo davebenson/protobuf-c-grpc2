@@ -169,7 +169,16 @@ typedef struct {
 	void *begin_data;
 	ProtobufCGrpc2StatusFn status_fn;
 	void *status_data;
+	/* set for a call handed from another thread to the loop */
+	int64_t call_id;		/* nonzero: begin_call has run */
+	bool cancelled;			/* before the loop took it up */
 } ProtobufCGrpc2__Target;
+
+/* a new call ID of the client's; any thread */
+int64_t protobuf_c_grpc2__client_new_call_id(ProtobufCGrpc2Client *client);
+/* cancel a client call of `conn`'s, if it has it */
+bool protobuf_c_grpc2__conn_cancel_call(ProtobufCGrpc2Conn *conn,
+					int64_t call_id);
 
 /* -1 if `service` is neither */
 int protobuf_c_grpc2__resolve(ProtobufCService *service,

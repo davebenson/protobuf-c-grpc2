@@ -514,20 +514,31 @@ void protobuf_c_grpc2_client_free(ProtobufCGrpc2Client *client);
 typedef void (*ProtobufCGrpc2StatusFn)(const ProtobufCGrpc2CallStatus *status,
 				       void *data);
 
-/** One call made through a caller, while it is in flight. */
-typedef struct ProtobufCGrpc2Invocation ProtobufCGrpc2Invocation;
-
-/** Hands the program a call's Invocation; see ProtobufCGrpc2ClientCaller. */
-typedef void (*ProtobufCGrpc2BeginCallFn)(ProtobufCGrpc2Invocation *inv,
-					  void *data);
+/**
+ * Tells the program the ID of a call it is making; see
+ * ProtobufCGrpc2ClientCaller. IDs are positive and not used again by the same
+ * client (0 means no call).
+ */
+typedef void (*ProtobufCGrpc2BeginCallFn)(int64_t call_id, void *data);
 
 /**
- * Cancel a call: it ends with CANCELLED. No further responses are delivered;
- * the last closure call (if one is due) and the caller's `status` come from
- * the event loop, never from inside this function. Does nothing if the call
- * is already over or cancelled. On the loop thread only.
+ * Cancel a call of a client: it ends with CANCELLED. No further responses are
+ * delivered; the last closure call (if one is due) and the caller's `status`
+ * come from the event loop, never from inside this function. Does nothing if
+ * the call is already over or cancelled, so an ID may be kept, and used, for
+ * as long as the client lasts.
+ *
+ * On the loop thread, or, for a `thread_safe` client, on any thread. From
+ * another thread the cancellation is passed to the loop: unless the call had
+ * not been taken up yet, it may finish normally first. (If there is no memory
+ * to pass it on, it is lost.)
  */
-void protobuf_c_grpc2_invocation_cancel(ProtobufCGrpc2Invocation *inv);
+void protobuf_c_grpc2_client_cancel(ProtobufCGrpc2Client *client,
+				    int64_t call_id);
+
+/** The same, for a call made on a connection of your own
+ *  (protobuf_c_grpc2_conn_client_service()); each numbers its calls. */
+void protobuf_c_grpc2_conn_cancel(ProtobufCGrpc2Conn *conn, int64_t call_id);
 
 /**
  * A service handle with settings of its own, which the program allocates
@@ -553,13 +564,9 @@ typedef struct ProtobufCGrpc2ClientCaller {
 	/**
 	 * Optional. Called once for every call made through this caller,
 	 * before any other callback of that call (calls that fail at once
-	 * included), with its Invocation. That stays valid until the call's
-	 * `status` callback returns, whether or not you set one; there is
-	 * nothing to free. It runs on the loop thread, as does everything
-	 * done with the Invocation: a call made from another thread has it
-	 * when the loop takes the call up. (Only if such a call cannot even
-	 * be handed to the loop does it run on the calling thread, with the
-	 * failure.)
+	 * included), with its ID, for protobuf_c_grpc2_client_cancel(). It
+	 * runs on the thread making the call, before the function that makes
+	 * it returns, and may itself cancel the call.
 	 */
 	ProtobufCGrpc2BeginCallFn begin_call;
 	/**

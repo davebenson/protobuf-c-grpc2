@@ -103,10 +103,10 @@ and [COMPARISONS.md](COMPARISONS.md) (size, memory, CPU time).
 
 Clients can cancel a call. Handlers are not told when one is cancelled.
 
-* **Clients:** a `ProtobufCGrpc2ClientCaller`'s `begin_call` hands you the
-  call's Invocation; `protobuf_c_grpc2_invocation_cancel()` ends it with
-  `CANCELLED`, and tells the server. Loop thread only, and only until the call's
-  `status` callback returns. The waiting call can be cancelled this way too.
+* **Clients:** a `ProtobufCGrpc2ClientCaller`'s `begin_call` tells you the
+  call's ID; `protobuf_c_grpc2_client_cancel(client, id)` ends it with
+  `CANCELLED`, and tells the server. With a `thread_safe` client any thread may
+  do this, including to a waiting call.
 * **Unary and server-streaming handlers:** nothing says the call is gone. Later
   responses are silently dropped. A handler must still make the final call of
   its closure, or the call is never freed. A stream that never ends on its own
@@ -126,7 +126,6 @@ Clients can cancel a call. Handlers are not told when one is cancelled.
 * Tell an input stream that it was aborted, differently from ending it. This
   needs a change in protobuf-c: another member of `ProtobufCInputStream`.
 * Tell other handlers: a cancel callback they can register.
-* Cancelling from other threads, which needs a reference-counted Invocation.
 * Pass a server's cancellations on to the calls its handlers make.
 
 ## Compression

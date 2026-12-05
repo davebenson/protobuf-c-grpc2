@@ -1,5 +1,5 @@
 /*
- * protobuf_c_grpc2_invocation_cancel() on calls in every state, and what
+ * protobuf_c_grpc2_client_cancel() on calls in every state, and what
  * begin_call promises. Also: a call's deadline passes while the client is
  * still connecting.
  */
@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "protobuf-c-grpc2/protobuf-c-grpc2.h"
 #include "greeter.pb-c.h"
@@ -46,7 +47,8 @@ greeter_say_hello(Example__Greeter_Service *s, const Example__HelloRequest *req,
 	char text[128];
 	(void) s;
 
-	hellos_seen++;
+	if (strcmp(req->name, "park-w") != 0)	/* these may be sent */
+		hellos_seen++;
 	if (strncmp(req->name, "park", 4) == 0) {
 		test_assert(n_parked < MAX_PARKED);
 		parked[n_parked].cl = cl;
@@ -125,28 +127,33 @@ typedef struct {
 	int begins, replies, ends, statuses;
 	int in_cancel;		/* no callback may happen meanwhile */
 	ProtobufCGrpc2Status code;
-	ProtobufCGrpc2Invocation *inv;
+	ProtobufCGrpc2Client *client;
+	atomic_llong id;
 } Record;
 
 static void
 cancel(Record *r)
 {
 	r->in_cancel = 1;
-	protobuf_c_grpc2_invocation_cancel(r->inv);
-	protobuf_c_grpc2_invocation_cancel(r->inv);	/* harmless */
+	protobuf_c_grpc2_client_cancel(r->client, atomic_load(&r->id));
+	/* again, and for calls there are none of: harmless */
+	protobuf_c_grpc2_client_cancel(r->client, atomic_load(&r->id));
+	protobuf_c_grpc2_client_cancel(r->client, 0);
+	protobuf_c_grpc2_client_cancel(r->client, 123456);
 	r->in_cancel = 0;
 }
 
 static void
-rec_begin(ProtobufCGrpc2Invocation *inv, void *d)
+rec_begin(int64_t call_id, void *d)
 {
 	Record *r = d;
 
-	test_assert(pthread_equal(pthread_self(), main_thread));
+	/* on the thread making the call */
 	test_assert(r->begins == 0 && r->replies == 0 && r->ends == 0 &&
 		    r->statuses == 0);	/* it comes first */
 	r->begins++;
-	r->inv = inv;
+	test_assert(call_id > 0);
+	atomic_store(&r->id, call_id);
 	if (r->when == CANCEL_AT_BEGIN)
 		cancel(r);
 }
@@ -175,8 +182,11 @@ rec_status(const ProtobufCGrpc2CallStatus *status, void *d)
 	test_assert(!r->in_cancel && r->begins == 1);
 	r->statuses++;
 	r->code = status->code;
-	cancel(r);		/* still valid here, and too late */
+	cancel(r);		/* too late */
 }
+
+static ProtobufCGrpc2Client *
+client_of(const ProtobufCService *handle);
 
 static void
 caller_for(ProtobufCGrpc2ClientCaller *caller, ProtobufCService *handle,
@@ -186,6 +196,7 @@ caller_for(ProtobufCGrpc2ClientCaller *caller, ProtobufCService *handle,
 	caller->begin_call = rec_begin;
 	caller->status = rec_status;
 	caller->data = r;
+	r->client = client_of(handle);
 }
 
 static void
@@ -211,9 +222,18 @@ static Record r_ok = { .when = CANCEL_NEVER },
 	r_dead = { .when = CANCEL_NEVER },
 	r_backoff = { .when = CANCEL_AT_BEGIN },
 	r_foreign = { .when = CANCEL_AT_BEGIN },
-	r_sync = { .when = CANCEL_AT_BEGIN };
+	r_sync = { .when = CANCEL_AT_BEGIN },
+	r_worker = { .when = CANCEL_LATER },
+	r_blocked = { .when = CANCEL_LATER };
 
 static Example__HelloRequest__InputStream *collect_in;
+
+static ProtobufCGrpc2Client *
+client_of(const ProtobufCService *handle)
+{
+	return handle == svc ? client : handle == stuck_svc ? stuck :
+	       handle == creds_svc ? slow_creds : dead;
+}
 
 static void
 say_hello(ProtobufCService *handle, const char *name, Record *r,
@@ -280,6 +300,19 @@ worker(void *unused)
 	test_assert(result.status->code == PROTOBUF_C_GRPC2_CANCELLED);
 	test_assert(result.response == NULL);
 	protobuf_c_grpc2_sync_call_result_clear(&result);
+
+	/* cancel from this thread a call the loop may or may not have */
+	say_hello(svc, "park-w", &r_worker, 0);
+	usleep(20 * 1000);
+	protobuf_c_grpc2_client_cancel(client, atomic_load(&r_worker.id));
+
+	/* and a call this thread is waiting for, from the loop thread */
+	req.name = "park-w";
+	caller_for(&caller, svc, &r_blocked);
+	result = protobuf_c_grpc2_client_call_sync(&caller.service, M_SAY_HELLO,
+						   &req.base);
+	test_assert(result.status->code == PROTOBUF_C_GRPC2_CANCELLED);
+	protobuf_c_grpc2_sync_call_result_clear(&result);
 	atomic_store(&worker_done, 1);
 	return NULL;
 }
@@ -331,6 +364,8 @@ tick_cb(void *unused)
 		test_assert(r_later.statuses == 0 && r_stuck.statuses == 0 &&
 			    r_creds.statuses == 0);
 	}
+	if (ticks % 10 == 0 && atomic_load(&r_blocked.id) != 0)
+		cancel(&r_blocked);
 	if (!backoff_tried && r_dead.statuses == 1) {
 		backoff_tried = 1;
 		say_hello(dead_svc, "x", &r_backoff, 0);
@@ -455,6 +490,11 @@ main(void)
 	check(&r_foreign, PROTOBUF_C_GRPC2_CANCELLED, 0, 1);
 	/* the waiting call has a closure of its own */
 	check(&r_sync, PROTOBUF_C_GRPC2_CANCELLED, 0, 0);
+	check(&r_worker, PROTOBUF_C_GRPC2_CANCELLED, 0, 1);
+	check(&r_blocked, PROTOBUF_C_GRPC2_CANCELLED, 0, 0);
+	/* an ID kept after its call is over is harmless */
+	test_assert(atomic_load(&r_ok.id) > 0 &&
+		    atomic_load(&r_ok.id) != atomic_load(&r_later.id));
 	/* only "ok" and "park": cancelled at the start means never sent */
 	test_assert(hellos_seen == 2);
 	test_assert(test_loop_close(loop) == 0);

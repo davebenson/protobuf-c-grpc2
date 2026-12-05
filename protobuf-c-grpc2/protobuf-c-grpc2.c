@@ -31,6 +31,7 @@ struct ProtobufCGrpc2Conn {
 	char *peer;			/* TLS peer identity, or NULL */
 	Call *calls;			/* all live calls, doubly linked */
 	ClientService *client_services;
+	int64_t last_call_id;		/* of a connection used by itself */
 	/* keepalive and the connection's own limits; times as now_ns() */
 	uint64_t last_recv_ns;
 	uint64_t ping_sent_ns;		/* 0: no PING awaits its answer */
@@ -44,10 +45,6 @@ struct ProtobufCGrpc2Conn {
 	/* told when something was queued for the peer (see ng_out) */
 	void (*wake)(void *);
 	void *wake_data;
-};
-
-struct ProtobufCGrpc2Invocation {
-	Call *call;			/* NULL: the call never began */
 };
 
 struct ClientService {
@@ -175,7 +172,7 @@ struct Call {
 	void *closure_data;
 	ProtobufCGrpc2StatusFn status_fn;	/* NULL: nobody asked */
 	void *status_data;
-	ProtobufCGrpc2Invocation invocation;
+	int64_t call_id;		/* client calls; 0: none */
 	bool cancelled;			/* by the program; not yet or just done */
 	bool delivered;			/* a response message was delivered */
 	int http_status;
@@ -1479,6 +1476,15 @@ out:
 		call_unref(c);			/* the reference it was waiting with */
 }
 
+/* An ID for a new call. */
+static int64_t
+new_call_id(const ProtobufCGrpc2__Target *t)
+{
+	if (t->client != NULL)
+		return protobuf_c_grpc2__client_new_call_id(t->client);
+	return ++((ClientService *) t->handle)->conn->last_call_id;
+}
+
 void
 protobuf_c_grpc2__fail_unstarted(const ProtobufCGrpc2__Target *t,
 				 ProtobufCGrpc2CallDoneFn on_call_done,
@@ -1487,11 +1493,12 @@ protobuf_c_grpc2__fail_unstarted(const ProtobufCGrpc2__Target *t,
 				 ProtobufCClosure closure, void *closure_data,
 				 int code, const char *message)
 {
-	/* lasts, as promised, until the status callback has returned */
-	ProtobufCGrpc2Invocation none = { NULL };
-
-	if (t->begin_call != NULL)
-		t->begin_call(&none, t->begin_data);
+	if (t->call_id == 0 && t->begin_call != NULL)
+		t->begin_call(new_call_id(t), t->begin_data);
+	if (t->cancelled) {
+		code = PROTOBUF_C_GRPC2_CANCELLED;
+		message = "cancelled";
+	}
 	if (on_call_done != NULL)
 		protobuf_c_grpc2__call_done(on_call_done, method, code, message,
 					    user_data);
@@ -1502,18 +1509,36 @@ protobuf_c_grpc2__fail_unstarted(const ProtobufCGrpc2__Target *t,
 					      t->status_data);
 }
 
-void
-protobuf_c_grpc2_invocation_cancel(ProtobufCGrpc2Invocation *inv)
+static void
+call_cancel(Call *c)
 {
-	Call *c = inv != NULL ? inv->call : NULL;
-
-	if (c == NULL || c->done || c->cancelled || c->conn == NULL)
+	if (c->done || c->cancelled || c->conn == NULL)
 		return;
 	/* handle_expiry() finishes the job, so that no callback runs from in
 	 * here: make this call due at once */
 	c->cancelled = true;
 	c->deadline_ns = 1;
 	(void) ng_out(c->conn);		/* have the connection looked at */
+}
+
+bool
+protobuf_c_grpc2__conn_cancel_call(ProtobufCGrpc2Conn *conn, int64_t call_id)
+{
+	Call *c;
+
+	for (c = conn->calls; c != NULL; c = c->next)
+		if (!c->is_server && c->call_id == call_id) {
+			call_cancel(c);
+			return true;
+		}
+	return false;
+}
+
+void
+protobuf_c_grpc2_conn_cancel(ProtobufCGrpc2Conn *conn, int64_t call_id)
+{
+	if (conn != NULL && call_id > 0)
+		(void) protobuf_c_grpc2__conn_cancel_call(conn, call_id);
 }
 
 ProtobufCInputStream *
@@ -1585,16 +1610,22 @@ protobuf_c_grpc2__client_invoke_local(const ProtobufCGrpc2__Target *t,
 	c->closure_data = closure_data;
 	c->status_fn = t->status_fn;
 	c->status_data = t->status_data;
-	c->invocation.call = c;
+	/* a call from another thread has its ID, and has heard it */
+	c->call_id = t->call_id != 0 ? t->call_id : new_call_id(t);
 	c->req_path = path;		/* owned by the call from here on */
 	if (timeout_ms > 0)
 		c->deadline_ns = add_sat(now_ns(),
 					 timeout_ms > UINT64_MAX / 1000000u
 						 ? UINT64_MAX
 						 : timeout_ms * 1000000u);
-	if (t->begin_call != NULL) {
+	if (t->cancelled) {
+		c->cancelled = true;
+		c->deadline_ns = 1;
+		(void) ng_out(conn);
+	}
+	if (t->call_id == 0 && t->begin_call != NULL) {
 		c->refs++;
-		t->begin_call(&c->invocation, t->begin_data);
+		t->begin_call(c->call_id, t->begin_data);
 		if (c->done) {	/* it freed the client, say */
 			call_unref(c);
 			return NULL;
