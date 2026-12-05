@@ -32,6 +32,8 @@ struct ProtobufCGrpc2Conn {
 	Call *calls;			/* all live calls, doubly linked */
 	ClientService *client_services;
 	int64_t last_call_id;		/* of a connection used by itself */
+	ProtobufCGrpc2__IdMap *ids;	/* client calls under way, by ID: */
+	ProtobufCGrpc2__IdMap own_ids;	/* this, or the client's */
 	/* keepalive and the connection's own limits; times as now_ns() */
 	uint64_t last_recv_ns;
 	uint64_t ping_sent_ns;		/* 0: no PING awaits its answer */
@@ -487,6 +489,9 @@ call_new(ProtobufCGrpc2Conn *conn, bool is_server)
 static void
 call_unlink(Call *c)
 {
+	if (c->conn != NULL && !c->is_server &&
+	    protobuf_c_grpc2__idmap_get(c->conn->ids, c->call_id) == c)
+		protobuf_c_grpc2__idmap_remove(c->conn->ids, c->call_id);
 	if (c->conn == NULL)
 		return;
 	if (c->prev != NULL)
@@ -1244,6 +1249,8 @@ client_complete(Call *c, int status, const char *message)
 {
 	if (c->done)
 		return;
+	if (c->conn != NULL)	/* no longer to be cancelled */
+		protobuf_c_grpc2__idmap_remove(c->conn->ids, c->call_id);
 	if (c->cancelled) {	/* whatever else has happened meanwhile */
 		status = PROTOBUF_C_GRPC2_CANCELLED;
 		message = "cancelled";
@@ -1477,18 +1484,18 @@ out:
 }
 
 void
-protobuf_c_grpc2__tell_begin(ProtobufCGrpc2BeginCallFn fn, int64_t call_id,
-			     void *data)
+protobuf_c_grpc2__tell_begin(const ProtobufCGrpc2__Target *t, int64_t call_id,
+			     const ProtobufCMethodDescriptor *method)
 {
-	ProtobufCGrpc2BeginCallInfo info = { sizeof info, call_id };
+	ProtobufCGrpc2AuthCallInfo auth;
+	ProtobufCGrpc2BeginCallInfo info = { sizeof info, call_id, &auth };
 
-	fn(&info, data);
-}
-
-static void
-tell_begin(const ProtobufCGrpc2__Target *t, int64_t call_id)
-{
-	protobuf_c_grpc2__tell_begin(t->begin_call, call_id, t->begin_data);
+	memset(&auth, 0, sizeof auth);
+	auth.struct_size = sizeof auth;
+	auth.service = t->handle->descriptor;
+	auth.method = method;
+	auth.call_id = call_id;
+	t->begin_call(&info, t->begin_data);
 }
 
 int64_t
@@ -1519,7 +1526,7 @@ protobuf_c_grpc2__fail_unstarted(const ProtobufCGrpc2__Target *t,
 		int64_t id = new_call_id(t);
 
 		if (t->begin_call != NULL)
-			tell_begin(t, id);
+			protobuf_c_grpc2__tell_begin(t, id, method);
 	}
 	if (t->cancelled) {
 		code = PROTOBUF_C_GRPC2_CANCELLED;
@@ -1535,8 +1542,8 @@ protobuf_c_grpc2__fail_unstarted(const ProtobufCGrpc2__Target *t,
 					      t->status_data);
 }
 
-static void
-call_cancel(Call *c)
+void
+protobuf_c_grpc2__call_cancel(Call *c)
 {
 	if (c->done || c->cancelled || c->conn == NULL)
 		return;
@@ -1547,24 +1554,23 @@ call_cancel(Call *c)
 	(void) ng_out(c->conn);		/* have the connection looked at */
 }
 
-bool
-protobuf_c_grpc2__conn_cancel_call(ProtobufCGrpc2Conn *conn, int64_t call_id)
+void
+protobuf_c_grpc2__conn_set_ids(ProtobufCGrpc2Conn *conn,
+			       ProtobufCGrpc2__IdMap *ids)
 {
-	Call *c;
-
-	for (c = conn->calls; c != NULL; c = c->next)
-		if (!c->is_server && c->call_id == call_id) {
-			call_cancel(c);
-			return true;
-		}
-	return false;
+	conn->ids = ids;
 }
 
 void
 protobuf_c_grpc2_conn_cancel(ProtobufCGrpc2Conn *conn, int64_t call_id)
 {
-	if (conn != NULL && call_id > 0)
-		(void) protobuf_c_grpc2__conn_cancel_call(conn, call_id);
+	Call *c;
+
+	if (conn == NULL)
+		return;
+	c = protobuf_c_grpc2__idmap_get(conn->ids, call_id);
+	if (c != NULL)
+		protobuf_c_grpc2__call_cancel(c);
 }
 
 ProtobufCInputStream *
@@ -1638,6 +1644,21 @@ protobuf_c_grpc2__client_invoke_local(const ProtobufCGrpc2__Target *t,
 	c->status_data = t->status_data;
 	/* a call from another thread has its ID, and has heard it */
 	c->call_id = t->call_id != 0 ? t->call_id : new_call_id(t);
+	if (protobuf_c_grpc2__idmap_insert(conn->ids, c->call_id, c) != 0) {
+		ProtobufCGrpc2__Target known = *t;
+
+		known.call_id = c->call_id;
+		if (t->call_id == 0 && t->begin_call != NULL)
+			protobuf_c_grpc2__tell_begin(t, c->call_id, m);
+		/* already counted as started: count its end */
+		call_mark_done(c, PROTOBUF_C_GRPC2_RESOURCE_EXHAUSTED);
+		free(path);
+		call_unref(c);
+		protobuf_c_grpc2__fail_unstarted(
+			&known, NULL, NULL, m, closure, closure_data,
+			PROTOBUF_C_GRPC2_RESOURCE_EXHAUSTED, "out of memory");
+		return NULL;
+	}
 	c->req_path = path;		/* owned by the call from here on */
 	if (timeout_ms > 0)
 		c->deadline_ns = add_sat(now_ns(),
@@ -1651,7 +1672,7 @@ protobuf_c_grpc2__client_invoke_local(const ProtobufCGrpc2__Target *t,
 	}
 	if (t->call_id == 0 && t->begin_call != NULL) {
 		c->refs++;
-		tell_begin(t, c->call_id);
+		protobuf_c_grpc2__tell_begin(t, c->call_id, m);
 		if (c->done) {	/* it freed the client, say */
 			call_unref(c);
 			return NULL;
@@ -1691,6 +1712,7 @@ protobuf_c_grpc2__client_invoke_local(const ProtobufCGrpc2__Target *t,
 		info.struct_size = sizeof info;
 		info.service = d;
 		info.method = m;
+		info.call_id = c->call_id;
 		c->cred_state = CRED_CHECKING;
 		creds->get(creds, protobuf_c_grpc2__client_io(cs->client), &info,
 			   client_credentials_done, c);
@@ -2359,6 +2381,7 @@ conn_new(ProtobufCGrpc2Server *server, const ProtobufCGrpc2ConnOptions *options,
 	}
 	conn->is_server = is_server;
 	conn->server = server;
+	conn->ids = &conn->own_ids;
 	conn->max_message_size = conn->options.max_message_size
 		? conn->options.max_message_size : DEFAULT_MAX_MESSAGE_SIZE;
 	conn->authority = xstrdup(conn->options.authority
@@ -2442,6 +2465,7 @@ protobuf_c_grpc2_conn_free(ProtobufCGrpc2Conn *conn)
 		free(cs);
 	}
 	nghttp2_conn_del(conn->ng);
+	protobuf_c_grpc2__idmap_clear(&conn->own_ids);
 	free(conn->authority);
 	free(conn->scheme);
 	free(conn->peer);

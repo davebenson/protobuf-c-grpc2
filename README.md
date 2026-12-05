@@ -175,7 +175,10 @@ caller at all:
 
 (a `thread_safe` client answers 0: another thread could take the ID first.)
 
-`begin_call` gets the ID as `info->call_id`. It comes before any other callback of the call, on the thread making
+`begin_call` gets the ID as `info->call_id`, and the service and method as
+`info->auth`, the `ProtobufCGrpc2AuthCallInfo` that call credentials are told;
+that has the ID too, so credentials can look up what the program noted about the
+call. It comes before any other callback of the call, on the thread making
 it. An ID is never reused, and cancelling a call that is over does nothing, so
 keep it as long as you like. With a `thread_safe` client, any thread may cancel.
 After `cancel`, no more responses are delivered once the loop has acted on it;

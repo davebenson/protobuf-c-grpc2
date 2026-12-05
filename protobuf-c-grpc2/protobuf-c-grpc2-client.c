@@ -62,6 +62,7 @@ struct ProtobufCGrpc2Client {
 	size_t pending_closes;			/* pumps still closing */
 	ConnPump *draining;	/* connections finishing their last calls */
 	atomic_int_least64_t last_call_id;
+	ProtobufCGrpc2__IdMap calls;	/* under way, whatever connection */
 
 	ProtobufCService **handles;
 	size_t n_handles;
@@ -72,7 +73,8 @@ struct ProtobufCGrpc2Client {
 	 * loop. `mu` guards the two fields below, the only state that other
 	 * threads touch. */
 	bool thread_safe;
-	struct Op *queued;	/* calls posted, not yet run; under `mu` */
+	/* calls posted and not yet run, by ID: their Ops; under `mu` */
+	ProtobufCGrpc2__IdMap queued;
 	pthread_t home;			/* the thread that created the client */
 	pthread_mutex_t mu;
 	size_t pending_posts;		/* posted, not yet run */
@@ -284,6 +286,8 @@ client_finalize_if_done(ProtobufCGrpc2Client *c)
 			return;		/* the last posted function finalizes */
 		pthread_mutex_destroy(&c->mu);
 	}
+	protobuf_c_grpc2__idmap_clear(&c->calls);
+	protobuf_c_grpc2__idmap_clear(&c->queued);
 	if (c->hook != NULL)
 		c->io->remove_iteration_hook(c->io, c->hook);
 	if (c->connect_timer != NULL)
@@ -482,6 +486,7 @@ client_start_connect(ProtobufCGrpc2Client *c)
 	conn = protobuf_c_grpc2_conn_client_new(&c->options);
 	if (conn == NULL)
 		return -1;
+	protobuf_c_grpc2__conn_set_ids(conn, &c->calls);
 	if (c->io->connect(c->io, c->host, c->port, client_connected, c,
 			   &c->connect_handle) != 0) {
 		protobuf_c_grpc2_conn_free(conn);
@@ -597,7 +602,6 @@ typedef struct {
 enum { OP_CALL, OP_SEND, OP_END, OP_CANCEL };
 
 typedef struct Op {
-	struct Op *queued_next, **queued_pprev;	/* OP_CALL; under `mu` */
 	int64_t cancel_id;		/* OP_CANCEL */
 	ProtobufCGrpc2Client *client;
 	int kind;
@@ -611,18 +615,6 @@ typedef struct Op {
 	size_t len;
 	bool has_message;
 } Op;
-
-/* Off the list of calls waiting for the loop; call with `mu` held. */
-static void
-op_unqueue(Op *op)
-{
-	if (op->queued_pprev == NULL)
-		return;
-	*op->queued_pprev = op->queued_next;
-	if (op->queued_next != NULL)
-		op->queued_next->queued_pprev = op->queued_pprev;
-	op->queued_pprev = NULL;
-}
 
 int64_t
 protobuf_c_grpc2__client_new_call_id(ProtobufCGrpc2Client *c)
@@ -642,14 +634,10 @@ protobuf_c_grpc2_client_next_call_id(const ProtobufCGrpc2Client *c)
 static void
 client_cancel_started(ProtobufCGrpc2Client *c, int64_t call_id)
 {
-	ConnPump *p;
+	struct Call *call = protobuf_c_grpc2__idmap_get(&c->calls, call_id);
 
-	if (c->conn != NULL &&
-	    protobuf_c_grpc2__conn_cancel_call(c->conn, call_id))
-		return;
-	for (p = c->draining; p != NULL; p = p->next)
-		if (protobuf_c_grpc2__conn_cancel_call(p->conn, call_id))
-			return;
+	if (call != NULL)
+		protobuf_c_grpc2__call_cancel(call);
 }
 
 static void
@@ -662,7 +650,7 @@ op_run(void *arg)
 	if (op->kind == OP_CALL) {
 		/* from here on it is found among the calls */
 		pthread_mutex_lock(&c->mu);
-		op_unqueue(op);
+		protobuf_c_grpc2__idmap_remove(&c->queued, op->target.call_id);
 		pthread_mutex_unlock(&c->mu);
 	}
 	if (op->has_message) {
@@ -785,9 +773,7 @@ protobuf_c_grpc2_client_cancel(ProtobufCGrpc2Client *c, int64_t call_id)
 	if (c->thread_safe) {
 		/* a call the loop has yet to take up is marked where it is */
 		pthread_mutex_lock(&c->mu);
-		for (op = c->queued; op != NULL; op = op->queued_next)
-			if (op->target.call_id == call_id)
-				break;
+		op = protobuf_c_grpc2__idmap_get(&c->queued, call_id);
 		if (op != NULL)
 			op->target.cancelled = true;
 		pthread_mutex_unlock(&c->mu);
@@ -841,23 +827,24 @@ protobuf_c_grpc2__client_invoke_foreign(const ProtobufCGrpc2__Target *t,
 	/* The ID is given out here, before the loop has the call: it is listed
 	 * first, so that a cancellation finds it. */
 	if (op->target.begin_call != NULL) {
+		int listed;
+
 		op->target.call_id = protobuf_c_grpc2__client_new_call_id(c);
 		pthread_mutex_lock(&c->mu);
-		op->queued_next = c->queued;
-		op->queued_pprev = &c->queued;
-		if (c->queued != NULL)
-			c->queued->queued_pprev = &op->queued_next;
-		c->queued = op;
+		listed = protobuf_c_grpc2__idmap_insert(&c->queued,
+							op->target.call_id, op);
 		pthread_mutex_unlock(&c->mu);
-		protobuf_c_grpc2__tell_begin(op->target.begin_call,
-					     op->target.call_id,
-					     op->target.begin_data);
+		protobuf_c_grpc2__tell_begin(&op->target, op->target.call_id, m);
+		if (listed != 0) {
+			failed = op->target;
+			goto fail;
+		}
 	}
 	if (op_post(c, op) != 0) {
 		status = PROTOBUF_C_GRPC2_UNAVAILABLE;
 		why = "the client is closing";
 		pthread_mutex_lock(&c->mu);
-		op_unqueue(op);
+		protobuf_c_grpc2__idmap_remove(&c->queued, op->target.call_id);
 		pthread_mutex_unlock(&c->mu);
 		failed = op->target;	/* begin_call is not to run again */
 		goto fail;

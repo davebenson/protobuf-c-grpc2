@@ -152,6 +152,7 @@ add_library(protobuf-c-grpc2
   protobuf-c-grpc2/protobuf-c-grpc2-client.c
   protobuf-c-grpc2/protobuf-c-grpc2-auth.c
   protobuf-c-grpc2/protobuf-c-grpc2-stats.c
+  protobuf-c-grpc2/protobuf-c-grpc2-idmap.c
   protobuf-c-grpc2/protobuf-c-grpc2-reflection.c
   protobuf-c-grpc2/grpc2-reflection.pb-c.c)
 target_include_directories(protobuf-c-grpc2 PUBLIC
@@ -449,6 +450,10 @@ if(BUILD_TESTS)
   target_link_libraries(test-protocol protobuf-c-grpc2)
   add_test(NAME protocol COMMAND test-protocol)
   set_tests_properties(protocol PROPERTIES TIMEOUT 60)
+
+  add_executable(test-idmap t/idmap.c)
+  target_include_directories(test-idmap PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+  add_test(NAME idmap COMMAND test-idmap)
 
   add_executable(test-basic-auth t/basic-auth.c)
   target_link_libraries(test-basic-auth protobuf-c-grpc2)

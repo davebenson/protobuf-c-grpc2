@@ -150,6 +150,9 @@ rec_begin(const ProtobufCGrpc2BeginCallInfo *info, void *d)
 	int64_t call_id = info->call_id;
 
 	test_assert(info->struct_size >= sizeof *info);
+	test_assert(info->auth != NULL && info->auth->call_id == call_id);
+	test_assert(info->auth->service == &example__greeter__descriptor);
+	test_assert(info->auth->method != NULL && info->auth->peer == NULL);
 	/* on the thread making the call */
 	test_assert(r->begins == 0 && r->replies == 0 && r->ends == 0 &&
 		    r->statuses == 0);	/* it comes first */
@@ -230,6 +233,12 @@ static Record r_ok = { .when = CANCEL_NEVER },
 
 static Example__HelloRequest__InputStream *collect_in;
 
+static int64_t
+creds_call_id(void)
+{
+	return atomic_load(&r_creds.id);
+}
+
 static ProtobufCGrpc2Client *
 client_of(const ProtobufCService *handle)
 {
@@ -268,6 +277,7 @@ never_cancel_connect(ProtobufCGrpc2IoSystem *io, void *handle)
 	(void) io; (void) handle;
 }
 
+static int64_t creds_call_id(void);
 static ProtobufCGrpc2CredentialsDone held_done;
 static void *held_done_data;
 
@@ -276,7 +286,9 @@ held_creds_get(ProtobufCGrpc2CallCredentials *self, ProtobufCGrpc2IoSystem *io,
 	       const ProtobufCGrpc2AuthCallInfo *info,
 	       ProtobufCGrpc2CredentialsDone done, void *done_data)
 {
-	(void) self; (void) io; (void) info;
+	(void) self; (void) io;
+	/* credentials learn which call this is */
+	test_assert(info->call_id == creds_call_id());
 	held_done = done;
 	held_done_data = done_data;
 }

@@ -522,6 +522,9 @@ typedef struct ProtobufCGrpc2BeginCallInfo {
 	size_t struct_size;
 	/** Positive, and not used again by the same client (0: no call). */
 	int64_t call_id;
+	/** The call as its call credentials will be told of it (never NULL):
+	 *  its service and method. (`peer` is only filled in on servers.) */
+	const ProtobufCGrpc2AuthCallInfo *auth;
 } ProtobufCGrpc2BeginCallInfo;
 
 /** See ProtobufCGrpc2ClientCaller; `info` is only valid during the call. */

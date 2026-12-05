@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "protobuf-c-grpc2.h"
+#include "protobuf-c-grpc2-idmap.h"
 
 /*
  * Copy a caller's options struct (whose first member is its struct_size)
@@ -174,14 +175,18 @@ typedef struct {
 	bool cancelled;			/* before the loop took it up */
 } ProtobufCGrpc2__Target;
 
-/* build the info struct and call `fn` (not NULL) with it */
-void protobuf_c_grpc2__tell_begin(ProtobufCGrpc2BeginCallFn fn,
-				  int64_t call_id, void *data);
+/* build the info structs and call `fn` (not NULL) with them */
+void protobuf_c_grpc2__tell_begin(const ProtobufCGrpc2__Target *target,
+				  int64_t call_id,
+				  const ProtobufCMethodDescriptor *method);
 /* a new call ID of the client's; any thread */
 int64_t protobuf_c_grpc2__client_new_call_id(ProtobufCGrpc2Client *client);
-/* cancel a client call of `conn`'s, if it has it */
-bool protobuf_c_grpc2__conn_cancel_call(ProtobufCGrpc2Conn *conn,
-					int64_t call_id);
+/* The table a client connection lists its calls in, by ID, while they are
+ * under way: its own, unless it is told to share its client's. */
+void protobuf_c_grpc2__conn_set_ids(ProtobufCGrpc2Conn *conn,
+				    ProtobufCGrpc2__IdMap *ids);
+/* cancel a call found in such a table */
+void protobuf_c_grpc2__call_cancel(struct Call *call);
 
 /* -1 if `service` is neither */
 int protobuf_c_grpc2__resolve(ProtobufCService *service,
