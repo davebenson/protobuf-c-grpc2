@@ -187,6 +187,7 @@ struct Call {
 	ProtobufCMessage *response;	/* of one response, until the status */
 	int cancel_code;		/* what `cancelled` ends with */
 	const char *cancel_message;
+	char *cancel_text;		/* its copy, if it was the program's */
 	ProtobufCGrpc2StatusFn status_fn;	/* NULL: nobody asked */
 	void *status_data;
 	int64_t call_id;		/* client calls; 0: none */
@@ -544,6 +545,7 @@ call_unref(Call *c)
 	free(c->principal);
 	free(c->held);
 	free(c->req_path);
+	free(c->cancel_text);
 	if (c->response != NULL)
 		protobuf_c_message_free_unpacked(c->response, NULL);
 	if (c->request != NULL)
@@ -1567,15 +1569,23 @@ client_requests_end(ProtobufCPushStream *s)
 		call_finish_output(c);
 }
 
-/* The application gives up: the call is cancelled, never half-closed. */
+/* The application gives up: the call is cancelled, never half-closed, and
+ * ends with the error it gave. */
 static void
 client_requests_error(ProtobufCPushStream *s, const ProtobufCError *error)
 {
 	Call *c = s->consumer_data;
 
-	(void) error;
 	c->requests = NULL;
-	protobuf_c_grpc2__call_cancel(c);
+	if (error == NULL || error->code == PROTOBUF_C_ERROR_OK) {
+		protobuf_c_grpc2__call_cancel(c);
+		return;
+	}
+	if (c->done || c->cancelled)
+		return;
+	c->cancel_text = error->message != NULL ? xstrdup(error->message)
+						: NULL;
+	call_cancel_with(c, error->code, c->cancel_text);
 }
 
 static void

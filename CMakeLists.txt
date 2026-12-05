@@ -878,6 +878,26 @@ elseif(BUILD_EXAMPLES)
   message(STATUS "libuv not found: not building the libuv examples")
 endif()
 
+# a file store, on the poll adapter
+if(BUILD_EXAMPLES AND POLL_FOUND AND PROTOC AND PROTOC_GEN_C)
+  file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/examples/files)
+  grpc2_protoc(examples/files files)
+  foreach(prog server client-async client-sync)
+    add_executable(files-${prog} examples/files/${prog}.c
+      examples/files/common.c
+      ${CMAKE_CURRENT_BINARY_DIR}/examples/files/files.pb-c.c)
+    target_include_directories(files-${prog} PRIVATE
+      ${CMAKE_CURRENT_SOURCE_DIR}/examples/files
+      ${CMAKE_CURRENT_BINARY_DIR}/examples/files)
+    target_link_libraries(files-${prog} protobuf-c-grpc2-poll)
+  endforeach()
+  add_test(NAME examples-files
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/examples/files/smoke-test.sh
+            $<TARGET_FILE:files-server> $<TARGET_FILE:files-client-async>
+            $<TARGET_FILE:files-client-sync>)
+  set_tests_properties(examples-files PROPERTIES TIMEOUT 90)
+endif()
+
 # gRPC in a thread of its own, on the poll adapter (no other dependencies)
 if(BUILD_EXAMPLES AND POLL_FOUND AND PROTOC AND PROTOC_GEN_C)
   grpc2_protoc(examples greeter)

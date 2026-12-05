@@ -668,6 +668,8 @@ typedef struct Op {
 	int64_t cancel_id;		/* the call, but for OP_CALL */
 	void (*drained)(void *);	/* OP_DRAIN */
 	void *drained_data;
+	ProtobufCErrorCode abort_code;	/* OP_ABORT: the producer's error */
+	char *abort_text;
 	ProtobufCGrpc2Client *client;
 	int kind;
 	ProtobufCGrpc2__Target target;	/* OP_CALL */
@@ -824,9 +826,7 @@ op_run(void *arg)
 		foreign_sink_free(fs);
 		break;
 	case OP_ABORT: {
-		ProtobufCError error = {
-			PROTOBUF_C_ERROR_CANCELLED, "cancelled"
-		};
+		ProtobufCError error = { op->abort_code, op->abort_text };
 
 		protobuf_c_push_stream_error(fs->real, &error);
 		foreign_sink_free(fs);
@@ -854,6 +854,7 @@ op_run(void *arg)
 	if (m != NULL)
 		protobuf_c_message_free_unpacked(m, NULL);
 	free(op->data_packed);
+	free(op->abort_text);
 	free(op);
 
 	/* the client may only go once nothing posted is left to run */
@@ -931,7 +932,8 @@ foreign_sink_message(ProtobufCPushStream *s, const ProtobufCMessage *msg)
 }
 
 static void
-foreign_sink_finish(ProtobufCPushStream *s, int kind)
+foreign_sink_finish(ProtobufCPushStream *s, int kind,
+		    const ProtobufCError *error)
 {
 	ForeignSink *fs = s->consumer_data;
 	Op *op;
@@ -945,21 +947,33 @@ foreign_sink_finish(ProtobufCPushStream *s, int kind)
 	if (op == NULL)
 		return;			/* the call is left to its deadline */
 	op->sink = fs;
-	if (op_post(fs->client, op) != 0)
+	if (kind == OP_ABORT) {
+		if (fs->lost) {
+			op->abort_code = PROTOBUF_C_ERROR_RESOURCE_EXHAUSTED;
+		} else if (error != NULL) {
+			op->abort_code = error->code;
+			if (error->message != NULL)
+				op->abort_text = strdup(error->message);
+		} else {
+			op->abort_code = PROTOBUF_C_ERROR_CANCELLED;
+		}
+	}
+	if (op_post(fs->client, op) != 0) {
+		free(op->abort_text);
 		free(op);		/* the client is closing */
+	}
 }
 
 static void
 foreign_sink_end(ProtobufCPushStream *s)
 {
-	foreign_sink_finish(s, OP_END);
+	foreign_sink_finish(s, OP_END, NULL);
 }
 
 static void
 foreign_sink_error(ProtobufCPushStream *s, const ProtobufCError *error)
 {
-	(void) error;
-	foreign_sink_finish(s, OP_ABORT);
+	foreign_sink_finish(s, OP_ABORT, error);
 }
 
 /* The two streams of a ForeignSink, wired to each other. */

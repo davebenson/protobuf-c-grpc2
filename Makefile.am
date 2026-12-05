@@ -988,6 +988,31 @@ examples_libuv_client_LDADD += libprotobuf-c-grpc2-openssl.la $(OPENSSL_LIBS)
 endif
 endif
 
+# a file store (examples/files/), on the poll adapter
+if BUILD_POLL_TESTS
+check_PROGRAMS += examples/files/files-server
+examples_files_files_server_SOURCES = examples/files/server.c examples/files/common.c examples/files/common.h
+nodist_examples_files_files_server_SOURCES = examples/files/files.pb-c.c examples/files/files.pb-c.h
+examples_files_files_server_CPPFLAGS = $(AM_CPPFLAGS) -I$(srcdir)/examples/files -I$(builddir)/examples/files
+examples_files_files_server_LDADD = libprotobuf-c-grpc2-poll.la libprotobuf-c-grpc2.la $(PROTOBUF_C_LIBS)
+check_PROGRAMS += examples/files/files-client-async
+examples_files_files_client_async_SOURCES = examples/files/client-async.c examples/files/common.c examples/files/common.h
+nodist_examples_files_files_client_async_SOURCES = examples/files/files.pb-c.c examples/files/files.pb-c.h
+examples_files_files_client_async_CPPFLAGS = $(AM_CPPFLAGS) -I$(srcdir)/examples/files -I$(builddir)/examples/files
+examples_files_files_client_async_LDADD = libprotobuf-c-grpc2-poll.la libprotobuf-c-grpc2.la $(PROTOBUF_C_LIBS)
+check_PROGRAMS += examples/files/files-client-sync
+examples_files_files_client_sync_SOURCES = examples/files/client-sync.c examples/files/common.c examples/files/common.h
+nodist_examples_files_files_client_sync_SOURCES = examples/files/files.pb-c.c examples/files/files.pb-c.h
+examples_files_files_client_sync_CPPFLAGS = $(AM_CPPFLAGS) -I$(srcdir)/examples/files -I$(builddir)/examples/files
+examples_files_files_client_sync_LDADD = libprotobuf-c-grpc2-poll.la libprotobuf-c-grpc2.la $(PROTOBUF_C_LIBS)
+TESTS += examples/files/smoke-test.sh
+BUILT_SOURCES += examples/files/files.pb-c.c examples/files/files.pb-c.h
+CLEANFILES += examples/files/files.pb-c.c examples/files/files.pb-c.h
+examples/files/files.pb-c.c examples/files/files.pb-c.h: $(top_srcdir)/examples/files/files.proto
+	$(AM_V_GEN)$(MKDIR_P) examples/files && $(PROTOC) --plugin=protoc-gen-c=$(PROTOC_GEN_C) -I$(top_srcdir)/examples/files --c_out=$(top_builddir)/examples/files $(top_srcdir)/examples/files/files.proto
+endif
+EXTRA_DIST += examples/files/files.proto examples/files/smoke-test.sh examples/files/README.md
+
 # gRPC in a thread of its own (examples/background-rpc.c), on the poll adapter
 if BUILD_POLL_TESTS
 check_PROGRAMS += examples/background-rpc

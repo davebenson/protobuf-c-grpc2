@@ -377,6 +377,7 @@ settle(ProtobufCGrpc2Conn *cc, ProtobufCGrpc2Conn *sc)
 }
 
 static int replies, reply_n, failures;
+static ProtobufCErrorCode failure_code;
 
 static void
 on_rsp(const Loopback__Rsp *r, const ProtobufCError *e, void *d)
@@ -388,6 +389,7 @@ on_rsp(const Loopback__Rsp *r, const ProtobufCError *e, void *d)
 	} else {
 		test_assert(e != NULL);
 		failures++;
+		failure_code = e->code;
 	}
 }
 
@@ -464,6 +466,8 @@ test_connected(void)
 	protobuf_c_grpc2_conn_handle_expiry(cc);
 	settle(cc, sc);
 	test_assert(upload_ends == 1 && upload_errors == 1 && failures == 1);
+	/* the call says what was wrong with the source */
+	test_assert(failure_code == PROTOBUF_C_ERROR_DATA_LOSS);
 
 	protobuf_c_grpc2_conn_free(cc);
 	protobuf_c_grpc2_conn_free(sc);

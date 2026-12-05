@@ -288,8 +288,9 @@ int protobuf_c_grpc2_client_service_set_timeout_ms(ProtobufCService *service,
  *
  * For a stream of requests: writing to it queues the message; end()
  * half-closes the call;
- * error() cancels it. The stream must be finished even if the outcome has
- * arrived. If the call finishes first, the stream's cancel(), if the caller
+ * error() cancels it, and the call ends with that error's code and message
+ * (the server is only told that it was cancelled). The stream must be finished
+ * even if the outcome has arrived. If the call finishes first, the stream's cancel(), if the caller
  * set one before the call, is called to say that no more is wanted; what is
  * written after that is dropped.
  *

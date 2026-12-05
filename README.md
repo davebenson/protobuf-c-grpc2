@@ -323,7 +323,9 @@ that waits.
     ./examples/libuv-client 127.0.0.1 50051 world
 
 Add `cert.pem key.pem` to the server's arguments, and a CA file to the
-client's, for TLS. `examples/background-rpc.c` runs gRPC in a thread of its own.
+client's, for TLS. `examples/background-rpc.c` runs gRPC in a thread of its own, and
+[examples/files/](examples/files/README.md) is a file store, with servers and
+clients that stream records both ways, with and without an event loop.
 
 Stress testing against this and other gRPC implementations is described in
 [stress/README.md](stress/README.md), and results in
