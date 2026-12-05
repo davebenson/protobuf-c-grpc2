@@ -1476,6 +1476,27 @@ out:
 		call_unref(c);			/* the reference it was waiting with */
 }
 
+void
+protobuf_c_grpc2__tell_begin(ProtobufCGrpc2BeginCallFn fn, int64_t call_id,
+			     void *data)
+{
+	ProtobufCGrpc2BeginCallInfo info = { sizeof info, call_id };
+
+	fn(&info, data);
+}
+
+static void
+tell_begin(const ProtobufCGrpc2__Target *t, int64_t call_id)
+{
+	protobuf_c_grpc2__tell_begin(t->begin_call, call_id, t->begin_data);
+}
+
+int64_t
+protobuf_c_grpc2_conn_next_call_id(const ProtobufCGrpc2Conn *conn)
+{
+	return conn != NULL ? conn->last_call_id + 1 : 0;
+}
+
 /* An ID for a new call. */
 static int64_t
 new_call_id(const ProtobufCGrpc2__Target *t)
@@ -1493,8 +1514,13 @@ protobuf_c_grpc2__fail_unstarted(const ProtobufCGrpc2__Target *t,
 				 ProtobufCClosure closure, void *closure_data,
 				 int code, const char *message)
 {
-	if (t->call_id == 0 && t->begin_call != NULL)
-		t->begin_call(new_call_id(t), t->begin_data);
+	if (t->call_id == 0) {
+		/* every call takes an ID, wanted or not: see _next_call_id() */
+		int64_t id = new_call_id(t);
+
+		if (t->begin_call != NULL)
+			tell_begin(t, id);
+	}
 	if (t->cancelled) {
 		code = PROTOBUF_C_GRPC2_CANCELLED;
 		message = "cancelled";
@@ -1625,7 +1651,7 @@ protobuf_c_grpc2__client_invoke_local(const ProtobufCGrpc2__Target *t,
 	}
 	if (t->call_id == 0 && t->begin_call != NULL) {
 		c->refs++;
-		t->begin_call(c->call_id, t->begin_data);
+		tell_begin(t, c->call_id);
 		if (c->done) {	/* it freed the client, say */
 			call_unref(c);
 			return NULL;

@@ -630,6 +630,14 @@ protobuf_c_grpc2__client_new_call_id(ProtobufCGrpc2Client *c)
 	return atomic_fetch_add(&c->last_call_id, 1) + 1;
 }
 
+int64_t
+protobuf_c_grpc2_client_next_call_id(const ProtobufCGrpc2Client *c)
+{
+	if (c == NULL || c->thread_safe)
+		return 0;
+	return atomic_load(&c->last_call_id) + 1;
+}
+
 /* On the loop thread: the call is on a connection, or over. */
 static void
 client_cancel_started(ProtobufCGrpc2Client *c, int64_t call_id)
@@ -841,8 +849,9 @@ protobuf_c_grpc2__client_invoke_foreign(const ProtobufCGrpc2__Target *t,
 			c->queued->queued_pprev = &op->queued_next;
 		c->queued = op;
 		pthread_mutex_unlock(&c->mu);
-		op->target.begin_call(op->target.call_id,
-				      op->target.begin_data);
+		protobuf_c_grpc2__tell_begin(op->target.begin_call,
+					     op->target.call_id,
+					     op->target.begin_data);
 	}
 	if (op_post(c, op) != 0) {
 		status = PROTOBUF_C_GRPC2_UNAVAILABLE;

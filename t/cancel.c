@@ -144,10 +144,12 @@ cancel(Record *r)
 }
 
 static void
-rec_begin(int64_t call_id, void *d)
+rec_begin(const ProtobufCGrpc2BeginCallInfo *info, void *d)
 {
 	Record *r = d;
+	int64_t call_id = info->call_id;
 
+	test_assert(info->struct_size >= sizeof *info);
 	/* on the thread making the call */
 	test_assert(r->begins == 0 && r->replies == 0 && r->ends == 0 &&
 		    r->statuses == 0);	/* it comes first */
@@ -457,6 +459,7 @@ main(void)
 	timer_io->timer_start(timer_io, watchdog, 30000);
 	timer_io->timer_start(timer_io, tick_timer, 10);
 
+	test_assert(protobuf_c_grpc2_client_next_call_id(client) == 0);
 	say_hello(svc, "ok", &r_ok, 0);
 	say_hello(svc, "park-never-sent", &r_begin, 0);
 	test_assert(r_begin.begins == 1 && r_begin.statuses == 0);
@@ -495,6 +498,7 @@ main(void)
 	/* an ID kept after its call is over is harmless */
 	test_assert(atomic_load(&r_ok.id) > 0 &&
 		    atomic_load(&r_ok.id) != atomic_load(&r_later.id));
+	test_assert(protobuf_c_grpc2_client_next_call_id(NULL) == 0);
 	/* only "ok" and "park": cancelled at the start means never sent */
 	test_assert(hellos_seen == 2);
 	test_assert(test_loop_close(loop) == 0);

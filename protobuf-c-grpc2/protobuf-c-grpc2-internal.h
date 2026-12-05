@@ -174,6 +174,9 @@ typedef struct {
 	bool cancelled;			/* before the loop took it up */
 } ProtobufCGrpc2__Target;
 
+/* build the info struct and call `fn` (not NULL) with it */
+void protobuf_c_grpc2__tell_begin(ProtobufCGrpc2BeginCallFn fn,
+				  int64_t call_id, void *data);
 /* a new call ID of the client's; any thread */
 int64_t protobuf_c_grpc2__client_new_call_id(ProtobufCGrpc2Client *client);
 /* cancel a client call of `conn`'s, if it has it */

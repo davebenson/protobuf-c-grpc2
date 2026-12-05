@@ -515,11 +515,36 @@ typedef void (*ProtobufCGrpc2StatusFn)(const ProtobufCGrpc2CallStatus *status,
 				       void *data);
 
 /**
- * Tells the program the ID of a call it is making; see
- * ProtobufCGrpc2ClientCaller. IDs are positive and not used again by the same
- * client (0 means no call).
+ * What a program is told of a call it is making. The library fills it in, and
+ * may add members at the end: `struct_size` says how many it knows of.
  */
-typedef void (*ProtobufCGrpc2BeginCallFn)(int64_t call_id, void *data);
+typedef struct ProtobufCGrpc2BeginCallInfo {
+	size_t struct_size;
+	/** Positive, and not used again by the same client (0: no call). */
+	int64_t call_id;
+} ProtobufCGrpc2BeginCallInfo;
+
+/** See ProtobufCGrpc2ClientCaller; `info` is only valid during the call. */
+typedef void (*ProtobufCGrpc2BeginCallFn)(
+	const ProtobufCGrpc2BeginCallInfo *info, void *data);
+
+/**
+ * The ID that the next call made through the client will have, so that a
+ * program with one thread need not set `begin_call` to learn it:
+ *
+ *   int64_t id = protobuf_c_grpc2_client_next_call_id(client);
+ *   example__greeter__say_hello(svc, &req, on_reply, data);
+ *   ... protobuf_c_grpc2_client_cancel(client, id);
+ *
+ * Every call takes an ID, those that fail at once included. Not for a
+ * `thread_safe` client, where another thread could take it first: this
+ * returns 0 (which cancels nothing), as it does for NULL.
+ */
+int64_t protobuf_c_grpc2_client_next_call_id(
+	const ProtobufCGrpc2Client *client);
+
+/** The same, for the calls of a connection of your own. */
+int64_t protobuf_c_grpc2_conn_next_call_id(const ProtobufCGrpc2Conn *conn);
 
 /**
  * Cancel a call of a client: it ends with CANCELLED. No further responses are
@@ -564,7 +589,8 @@ typedef struct ProtobufCGrpc2ClientCaller {
 	/**
 	 * Optional. Called once for every call made through this caller,
 	 * before any other callback of that call (calls that fail at once
-	 * included), with its ID, for protobuf_c_grpc2_client_cancel(). It
+	 * included), with its ID (in `info`), for
+	 * protobuf_c_grpc2_client_cancel(). It
 	 * runs on the thread making the call, before the function that makes
 	 * it returns, and may itself cancel the call.
 	 */

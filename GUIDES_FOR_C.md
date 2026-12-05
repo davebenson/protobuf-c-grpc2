@@ -104,7 +104,8 @@ and [COMPARISONS.md](COMPARISONS.md) (size, memory, CPU time).
 Clients can cancel a call. Handlers are not told when one is cancelled.
 
 * **Clients:** a `ProtobufCGrpc2ClientCaller`'s `begin_call` tells you the
-  call's ID; `protobuf_c_grpc2_client_cancel(client, id)` ends it with
+  call's ID (a single-threaded program can ask first, with
+  `protobuf_c_grpc2_client_next_call_id()`); `protobuf_c_grpc2_client_cancel(client, id)` ends it with
   `CANCELLED`, and tells the server. With a `thread_safe` client any thread may
   do this, including to a waiting call.
 * **Unary and server-streaming handlers:** nothing says the call is gone. Later

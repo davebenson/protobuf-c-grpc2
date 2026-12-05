@@ -236,9 +236,9 @@ test_keepalive(void)
 }
 
 static void
-keep_id(int64_t id, void *data)
+keep_id(const ProtobufCGrpc2BeginCallInfo *info, void *data)
 {
-	*(int64_t *) data = id;
+	*(int64_t *) data = info->call_id;
 }
 
 /* protobuf_c_grpc2_conn_cancel(), for connections of one's own */
@@ -258,8 +258,10 @@ test_conn_cancel(void)
 	caller.begin_call = keep_id;
 	caller.data = &id;
 	req.name = "park";
+	test_assert(protobuf_c_grpc2_conn_next_call_id(p.c) == 1);
 	example__greeter__say_hello(&caller.service, &req, on_reply, NULL);
-	test_assert(id > 0);
+	test_assert(id == 1);
+	test_assert(protobuf_c_grpc2_conn_next_call_id(p.c) == 2);
 	pump(&p);
 	protobuf_c_grpc2_conn_cancel(p.c, id);
 	test_assert(run_timers(&p, p.c, 50, 1) == -1);
@@ -384,6 +386,87 @@ watchdog_cb(void *unused)
 }
 
 static void
+keep_code(const ProtobufCGrpc2CallStatus *status, void *data)
+{
+	*(int *) data = status->code;
+}
+
+typedef struct {
+	ProtobufCGrpc2Client *client;
+	ProtobufCService *svc;
+	int first, at_once;
+} NextId;
+
+/* the first attempt has failed, so the client is backing off */
+static void
+while_backing_off(const ProtobufCGrpc2CallStatus *status, void *data)
+{
+	NextId *n = data;
+	Example__HelloRequest req = EXAMPLE__HELLO_REQUEST__INIT;
+	ProtobufCGrpc2ClientCaller caller;
+	int64_t id;
+
+	n->first = status->code;
+	req.name = "x";
+	/* a call that fails at once uses its ID, wanted or not */
+	id = protobuf_c_grpc2_client_next_call_id(n->client);
+	example__greeter__say_hello(n->svc, &req, on_reply, NULL);
+	test_assert(protobuf_c_grpc2_client_next_call_id(n->client) == id + 1);
+	test_assert(protobuf_c_grpc2_client_caller_init(&caller, n->svc) == 0);
+	caller.status = keep_code;
+	caller.data = &n->at_once;
+	example__greeter__say_hello(&caller.service, &req, on_reply, NULL);
+	test_assert(n->at_once == PROTOBUF_C_GRPC2_UNAVAILABLE);
+}
+
+/* protobuf_c_grpc2_client_next_call_id() and no begin_call */
+static void
+test_next_call_id(void)
+{
+	ProtobufCGrpc2ClientOptions co = PROTOBUF_C_GRPC2_CLIENT_OPTIONS_INIT;
+	TestLoop *loop = test_loop_new();
+	ProtobufCGrpc2ClientCaller caller;
+	Example__HelloRequest req = EXAMPLE__HELLO_REQUEST__INIT;
+	NextId n = { .first = -1, .at_once = -1 };
+	int status = -1;
+	int64_t id;
+
+	test_assert(loop != NULL);
+	co.host = "127.0.0.1";
+	co.port = test_free_port();	/* nothing there */
+	co.io = test_loop_new_io(loop);
+	co.initial_backoff_ms = 20;
+	n.client = protobuf_c_grpc2_client_new(&co);
+	test_assert(n.client != NULL);
+	n.svc = protobuf_c_grpc2_client_get_service(n.client,
+						    &example__greeter__descriptor);
+	test_assert(protobuf_c_grpc2_client_caller_init(&caller, n.svc) == 0);
+	req.name = "x";
+
+	test_assert(protobuf_c_grpc2_client_next_call_id(n.client) == 1);
+	caller.status = while_backing_off;
+	caller.data = &n;
+	example__greeter__say_hello(&caller.service, &req, on_reply, NULL);
+	test_loop_run(loop);	/* the failure, and then the backoff */
+	test_assert(n.first == PROTOBUF_C_GRPC2_UNAVAILABLE);
+
+	/* cancelled by the ID asked for beforehand */
+	id = protobuf_c_grpc2_client_next_call_id(n.client);
+	test_assert(id == 4);
+	caller.status = keep_code;
+	caller.data = &status;
+	example__greeter__say_hello(&caller.service, &req, on_reply, NULL);
+	protobuf_c_grpc2_client_cancel(n.client, id);
+	test_loop_run(loop);
+	test_assert(status == PROTOBUF_C_GRPC2_CANCELLED);
+
+	protobuf_c_grpc2_client_free(n.client);
+	test_loop_run(loop);
+	test_assert(test_loop_close(loop) == 0);
+	puts("keepalive: next call id ok");
+}
+
+static void
 test_reconnect(void)
 {
 	ProtobufCService *services[] = { &greeter.base };
@@ -431,6 +514,7 @@ main(void)
 	test_keepalive();
 	test_limits();
 	test_conn_cancel();
+	test_next_call_id();
 	test_reconnect();
 	printf("keepalive (%s): ok\n", test_backend_name());
 	return 0;

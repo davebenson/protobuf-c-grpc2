@@ -163,11 +163,19 @@ it needs, so the caller may go out of scope while the call is in flight.
 
 To be able to cancel a call, have the caller tell you its ID:
 
-    caller.begin_call = on_begin;       /* (int64_t call_id, data) */
+    caller.begin_call = on_begin;   /* (const ProtobufCGrpc2BeginCallInfo *, data) */
     ...
     protobuf_c_grpc2_client_cancel(client, call_id);   /* ends with CANCELLED */
 
-`begin_call` comes before any other callback of the call, on the thread making
+A program with one thread can instead ask for the ID beforehand, with no
+caller at all:
+
+    int64_t id = protobuf_c_grpc2_client_next_call_id(client);
+    example__greeter__say_hello(svc, &req, on_reply, data);
+
+(a `thread_safe` client answers 0: another thread could take the ID first.)
+
+`begin_call` gets the ID as `info->call_id`. It comes before any other callback of the call, on the thread making
 it. An ID is never reused, and cancelling a call that is over does nothing, so
 keep it as long as you like. With a `thread_safe` client, any thread may cancel.
 After `cancel`, no more responses are delivered once the loop has acted on it;
