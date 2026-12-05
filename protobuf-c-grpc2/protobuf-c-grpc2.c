@@ -175,6 +175,8 @@ struct Call {
 	ProtobufCClosure closure;
 	void *closure_data;
 	ProtobufCPushStream *responses;	/* until finished */
+	bool paused;			/* by their reader... */
+	size_t held_credit;		/* ...so this much window is kept */
 	ProtobufCMessage *response;	/* of one response, until the status */
 	int cancel_code;		/* what `cancelled` ends with */
 	const char *cancel_message;
@@ -1499,7 +1501,26 @@ client_requests_destroy(ProtobufCPushStream *s)
 	call_unref(s->reader_data);
 }
 
-/* The cancel() of a client's stream of responses. */
+void
+protobuf_c_grpc2__call_set_paused(Call *c, bool paused)
+{
+	c->paused = paused;
+	if (!paused && c->held_credit > 0 && c->conn != NULL &&
+	    !c->stream_gone && c->stream_id >= 0) {
+		nghttp2_conn_extend_max_stream_offset(ng_out(c->conn),
+						      c->stream_id,
+						      c->held_credit);
+		c->held_credit = 0;
+	}
+}
+
+/* The pause() and cancel() of a client's stream of responses. */
+static void
+client_responses_pause(ProtobufCPushStream *s, protobuf_c_boolean paused)
+{
+	protobuf_c_grpc2__call_set_paused(s->writer_data, paused != 0);
+}
+
 static void
 client_responses_cancel(ProtobufCPushStream *s)
 {
@@ -1863,6 +1884,7 @@ protobuf_c_grpc2__client_invoke_local(const ProtobufCGrpc2__Target *t,
 		c->responses = data->responses;
 		if (!foreign) {		/* else wired on the calling thread */
 			c->responses->cancel = client_responses_cancel;
+			c->responses->pause = client_responses_pause;
 			c->responses->writer_data = c;
 		}
 	} else {
@@ -2293,7 +2315,13 @@ recv_data_cb(nghttp2_conn *ng, int64_t stream_id, const uint8_t *data,
 		c->held_len += datalen;
 		return 0;
 	}
-	nghttp2_conn_extend_max_stream_offset(ng, stream_id, datalen);
+	/* A paused call keeps its own stream's window, so that the server
+	 * stops after what that allows; the connection's is given back at
+	 * once, so that other calls go on. */
+	if (c != NULL && !c->is_server && c->paused && !c->done)
+		c->held_credit += datalen;
+	else
+		nghttp2_conn_extend_max_stream_offset(ng, stream_id, datalen);
 	nghttp2_conn_extend_max_offset(ng, datalen);
 	if (c == NULL || c->done || c->conn == NULL)
 		return 0;

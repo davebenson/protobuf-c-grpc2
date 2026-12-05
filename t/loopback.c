@@ -146,6 +146,26 @@ impl_both(Loopback__Counter_Service *s, ProtobufCPushStream *requests,
 	new_server_stream(requests, 1)->responses = responses;
 }
 
+/* Wide: `n` responses with some bulk to them. */
+static void
+impl_wide(Loopback__Counter_Service *s, const Loopback__Req *in,
+	  ProtobufCPushStream *responses)
+{
+	static char text[100];
+	int i;
+	(void) s;
+
+	memset(text, 'w', sizeof text - 1);
+	for (i = 0; i < in->n; i++) {
+		Loopback__Rsp rsp = LOOPBACK__RSP__INIT;
+
+		rsp.n = i;
+		rsp.text = text;
+		protobuf_c_push_stream_message(responses, &rsp.base);
+	}
+	protobuf_c_push_stream_end(responses);
+}
+
 static void
 impl_fail(Loopback__Counter_Service *s, const Loopback__Req *in,
 	  Loopback__Rsp_Closure cl, void *d)
@@ -338,6 +358,67 @@ check_still_works(ProtobufCGrpc2Conn *cc, ProtobufCGrpc2Conn *sc, ProtobufCServi
 	loopback__counter__unary(client, &req, on_rsp, NULL);
 	pump(cc, sc);
 	test_assert(rsp_count == 1 && rsp_n[0] == 2 && last_status == PROTOBUF_C_ERROR_OK);
+}
+
+/* ---- a paused reader of responses ---- */
+
+static ProtobufCPushStream *paused_stream;
+static int paused_got, paused_ended;
+
+static void
+paused_message(ProtobufCPushStream *r, const ProtobufCMessage *m)
+{
+	(void) m;
+	if (paused_got++ == 0) {
+		paused_stream = r;
+		protobuf_c_push_stream_pause(r, 1);
+	}
+}
+
+static void
+paused_end(ProtobufCPushStream *r)
+{
+	(void) r;
+	paused_ended++;
+}
+
+static void
+paused_error(ProtobufCPushStream *r, const ProtobufCError *error)
+{
+	(void) r; (void) error;
+	test_assert(0);
+}
+
+/*
+ * 3000 responses of some 100 bytes: far more than a stream's window (64 KiB).
+ * Paused at the first, the reader gets no more than the window allows, while
+ * the connection goes on serving other calls; resumed, it gets the rest.
+ */
+static void
+test_pause(ProtobufCGrpc2Conn *cc, ProtobufCGrpc2Conn *sc,
+	   ProtobufCService *client)
+{
+	ProtobufCPushStream *r;
+	Loopback__Req req = LOOPBACK__REQ__INIT;
+	int got;
+
+	r = protobuf_c_push_stream_alloc(&loopback__rsp__descriptor, NULL);
+	r->message = paused_message;
+	r->end = paused_end;
+	r->error = paused_error;
+	req.n = 3000;
+	paused_got = paused_ended = 0;
+	loopback__counter__wide(client, &req, r);
+	pump(cc, sc);
+	got = paused_got;
+	test_assert(got > 0 && got < 1500 && !paused_ended);
+	check_still_works(cc, sc, client);
+	test_assert(paused_got == got);
+	protobuf_c_push_stream_pause(paused_stream, 0);
+	pump(cc, sc);
+	test_assert(paused_got == 3000 && paused_ended == 1);
+	check_still_works(cc, sc, client);
+	puts("paused responses ok");
 }
 
 static void
@@ -652,6 +733,8 @@ main(void)
 	puts("large message ok");
 
 	test_assert(server_streams_destroyed == 3);
+
+	test_pause(cc, sc, client);
 
 	test_teardown_and_cancel(server, &copts, &sopts, cc, sc, client);
 

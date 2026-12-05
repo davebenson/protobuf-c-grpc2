@@ -269,6 +269,9 @@ int protobuf_c_grpc2_client_service_set_timeout_ms(ProtobufCService *service,
  * Get a client-side ProtobufCService for the given service descriptor. Use
  * it with the generated caller functions, or with its `invoke` directly.
  *
+ * A stream of responses also gets a pause(), which makes the server wait
+ * once what the HTTP/2 window allows has arrived.
+ *
  * Every call has exactly one outcome. For a method with one response, the
  * closure gets the response, once the server has reported OK, or else an
  * error. A stream of responses is finished with end() after OK, or else with
@@ -504,6 +507,14 @@ typedef struct ProtobufCGrpc2ClientOptions {
 	uint64_t keepalive_time_ms;
 	uint64_t keepalive_timeout_ms;
 	bool keepalive_without_calls;
+	/**
+	 * For protobuf_c_grpc2_sync_call_streaming_output() and
+	 * _call_streaming(): how many responses of one call may wait to be
+	 * read (0: 16). When that many do, the server is made to wait (the
+	 * call's HTTP/2 stream gets no more window). Not a hard limit: what
+	 * the window already allowed, up to 64 KiB, still arrives.
+	 */
+	size_t max_pending_streaming_responses;
 } ProtobufCGrpc2ClientOptions;
 
 #define PROTOBUF_C_GRPC2_CLIENT_OPTIONS_INIT \
@@ -716,6 +727,24 @@ void protobuf_c_grpc2_sync_call_result_clear(
  * thread waits: it is the loop that enforces timeouts.
  */
 ProtobufCGrpc2SyncCallResult protobuf_c_grpc2_sync_call(
+	ProtobufCService *service, unsigned method_index,
+	const ProtobufCMessage *input);
+
+/**
+ * Call a server-streaming method and read the responses from the stream
+ * returned: protobuf_c_pull_stream_get_message() waits, and so never says
+ * BLOCKED. PROTOBUF_C_PULL_END means that the call succeeded; a failure of any
+ * kind, one to start the call included, is PROTOBUF_C_PULL_ERROR. Release
+ * messages with protobuf_c_pull_stream_free_message() (each is one
+ * allocation).
+ *
+ * protobuf_c_pull_stream_close() the stream when done with it: before END or
+ * ERROR, that cancels the call. Close it before freeing its client. Use one
+ * stream from one thread at a time.
+ *
+ * NULL is returned only if there is no memory.
+ */
+ProtobufCPullStream *protobuf_c_grpc2_sync_call_streaming_output(
 	ProtobufCService *service, unsigned method_index,
 	const ProtobufCMessage *input);
 

@@ -11,6 +11,8 @@
 
 #include "protobuf-c-grpc2-internal.h"
 
+#define DEFAULT_MAX_PENDING 16
+
 #define DEFAULT_BACKOFF_INITIAL_MS 1000u
 #define DEFAULT_BACKOFF_MAX_MS 120000u
 #define DEFAULT_CONNECT_TIMEOUT_MS 20000u
@@ -81,6 +83,7 @@ struct ProtobufCGrpc2Client {
 	 * running the loop just now, not `home` */
 	bool sync;
 	bool *finalized;		/* set as the client goes, if asked */
+	size_t max_pending;		/* responses a waiting call queues */
 	pthread_mutex_t mu;
 	size_t pending_posts;		/* posted, not yet run */
 	bool accepting;			/* 0 once client_free() has begun */
@@ -220,6 +223,8 @@ protobuf_c_grpc2_client_new(const ProtobufCGrpc2ClientOptions *options)
 		c->backoff_max_ms = c->backoff_initial_ms;
 	c->connect_timeout_ms = o.connect_timeout_ms ? o.connect_timeout_ms
 		: DEFAULT_CONNECT_TIMEOUT_MS;
+	c->max_pending = o.max_pending_streaming_responses
+		? o.max_pending_streaming_responses : DEFAULT_MAX_PENDING;
 	c->io = o.io;
 	if (c->io->ref != NULL)
 		c->io->ref(c->io);	/* else ownership is transferred */
@@ -657,10 +662,10 @@ typedef struct {
 	ProtobufCPushStream *real;	/* loop thread only */
 } ForeignSink;
 
-enum { OP_CALL, OP_SEND, OP_END, OP_ABORT, OP_CANCEL };
+enum { OP_CALL, OP_SEND, OP_END, OP_ABORT, OP_CANCEL, OP_PAUSE, OP_RESUME };
 
 typedef struct Op {
-	int64_t cancel_id;		/* OP_CANCEL */
+	int64_t cancel_id;		/* OP_CANCEL, OP_PAUSE, OP_RESUME */
 	ProtobufCGrpc2Client *client;
 	int kind;
 	ProtobufCGrpc2__Target target;	/* OP_CALL */
@@ -684,6 +689,15 @@ foreign_responses_cancel(ProtobufCPushStream *s)
 	ResponsesWriter *w = s->writer_data;
 
 	protobuf_c_grpc2_client_cancel(w->client, w->call_id);
+}
+
+static void
+foreign_responses_pause(ProtobufCPushStream *s, protobuf_c_boolean paused)
+{
+	ResponsesWriter *w = s->writer_data;
+
+	protobuf_c_grpc2__client_set_paused(w->client, w->call_id,
+					    paused != 0);
 }
 
 static void
@@ -733,6 +747,15 @@ client_cancel_started(ProtobufCGrpc2Client *c, int64_t call_id)
 
 	if (call != NULL)
 		protobuf_c_grpc2__call_cancel(call);
+}
+
+static void
+client_pause_started(ProtobufCGrpc2Client *c, int64_t call_id, bool paused)
+{
+	struct Call *call = protobuf_c_grpc2__idmap_get(&c->calls, call_id);
+
+	if (call != NULL)
+		protobuf_c_grpc2__call_set_paused(call, paused);
 }
 
 static void
@@ -797,6 +820,10 @@ op_run(void *arg)
 	}
 	case OP_CANCEL:
 		client_cancel_started(c, op->cancel_id);
+		break;
+	case OP_PAUSE:
+	case OP_RESUME:
+		client_pause_started(c, op->cancel_id, op->kind == OP_PAUSE);
 		break;
 	}
 	if (m != NULL)
@@ -935,6 +962,30 @@ foreign_sink_new(ProtobufCGrpc2Client *c, ProtobufCPushStream *user)
 }
 
 void
+protobuf_c_grpc2__client_set_paused(ProtobufCGrpc2Client *c, int64_t call_id,
+				    bool paused)
+{
+	Op *op;
+
+	if (!protobuf_c_grpc2__client_is_foreign(c)) {
+		client_pause_started(c, call_id, paused);
+		return;
+	}
+	op = op_new(c, paused ? OP_PAUSE : OP_RESUME, NULL, NULL);
+	if (op == NULL)
+		return;
+	op->cancel_id = call_id;
+	if (op_post(c, op) != 0)
+		free(op);
+}
+
+size_t
+protobuf_c_grpc2__client_max_pending(const ProtobufCGrpc2Client *c)
+{
+	return c->max_pending;
+}
+
+void
 protobuf_c_grpc2_client_cancel(ProtobufCGrpc2Client *c, int64_t call_id)
 {
 	Op *op;
@@ -1003,6 +1054,7 @@ protobuf_c_grpc2__client_invoke_foreign(const ProtobufCGrpc2__Target *t,
 			writer->client = c;
 			writer->call_id = op->target.call_id;
 			data->responses->cancel = foreign_responses_cancel;
+			data->responses->pause = foreign_responses_pause;
 			data->responses->writer_data = writer;
 			data->responses->writer_destroy =
 				foreign_responses_destroy;

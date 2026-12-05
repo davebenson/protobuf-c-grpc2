@@ -208,6 +208,13 @@ void protobuf_c_grpc2__conn_set_ids(ProtobufCGrpc2Conn *conn,
 				    ProtobufCGrpc2__IdMap *ids);
 /* cancel a call found in such a table */
 void protobuf_c_grpc2__call_cancel(struct Call *call);
+/* stop, or resume, giving a client call's stream more window */
+void protobuf_c_grpc2__call_set_paused(struct Call *call, bool paused);
+/* the same by ID, from any thread of a thread_safe client */
+void protobuf_c_grpc2__client_set_paused(ProtobufCGrpc2Client *client,
+					 int64_t call_id, bool paused);
+size_t protobuf_c_grpc2__client_max_pending(
+	const ProtobufCGrpc2Client *client);
 
 /* -1 if `service` is neither */
 int protobuf_c_grpc2__resolve(ProtobufCService *service,
