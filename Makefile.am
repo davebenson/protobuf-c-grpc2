@@ -37,7 +37,7 @@ EXTRA_DIST = CMakeLists.txt \
 	t/loopback.proto t/loopback.c t/endpoints.c t/client.c t/protocol.c \
 	t/bulk.c t/poll.c t/dispatch.c t/loop-backend.h t/loop-backend-uv.c t/loop-backend-poll.c t/uring.c t/loop-backend-uring.c t/epoll.c t/loop-backend-epoll.c t/password.c t/oauth.c t/oauth-curl.c oauth/token-response.proto \
 	t/loop-backend-dispatch.c t/loop-backend-dispatch-embed.c \
-	t/threads.c t/threads-server.c t/auth.c t/stats.c t/basic-auth.c t/mtls.c t/glib.c t/glib-iterate.h t/loop-backend-glib.c \
+	t/threads.c t/threads-server.c t/sync.c t/auth.c t/stats.c t/basic-auth.c t/mtls.c t/glib.c t/glib-iterate.h t/loop-backend-glib.c \
 	t/test-assert.h t/free-port.h t/tls-backend.h t/tls-backend-openssl.c t/tls-backend-gnutls.c t/tls-test-certs.h t/tls-interop.c \
 	examples/greeter.proto examples/libuv-server.c \
 	examples/libuv-client.c examples/smoke-test.sh examples/background-rpc.c \
@@ -78,6 +78,7 @@ grpc2include_HEADERS += \
 	protobuf-c-grpc2/protobuf-c-grpc2.h \
 	protobuf-c-grpc2/protobuf-c-grpc2-io.h \
 	protobuf-c-grpc2/protobuf-c-grpc2-auth.h \
+	protobuf-c-grpc2/protobuf-c-grpc2-status.h \
 	protobuf-c-grpc2/protobuf-c-grpc2-stats.h \
 	protobuf-c-grpc2/grpc2-reflection.pb-c.h
 pkgconfig_DATA += libprotobuf-c-grpc2.pc
@@ -314,8 +315,8 @@ t_test_bulk_glib_LDADD = libprotobuf-c-grpc2-glib.la libprotobuf-c-grpc2.la $(GL
 endif
 # thread safe clients (the dispatch adapter cannot be woken from another thread)
 if BUILD_UV_TESTS
-check_PROGRAMS += t/test-threads-uv t/test-threads-server-uv
-TESTS += t/test-threads-uv t/test-threads-server-uv
+check_PROGRAMS += t/test-threads-uv t/test-threads-server-uv t/test-sync-uv
+TESTS += t/test-threads-uv t/test-threads-server-uv t/test-sync-uv
 t_test_threads_uv_SOURCES = t/threads.c t/loop-backend-uv.c
 nodist_t_test_threads_uv_SOURCES = examples/greeter.pb-c.c examples/greeter.pb-c.h
 t_test_threads_uv_CPPFLAGS = $(AM_CPPFLAGS) $(LIBUV_CFLAGS) -I$(srcdir)/t -I$(builddir)/examples
@@ -324,10 +325,14 @@ t_test_threads_server_uv_SOURCES = t/threads-server.c t/loop-backend-uv.c
 nodist_t_test_threads_server_uv_SOURCES = examples/greeter.pb-c.c examples/greeter.pb-c.h
 t_test_threads_server_uv_CPPFLAGS = $(AM_CPPFLAGS) $(LIBUV_CFLAGS) -I$(srcdir)/t -I$(builddir)/examples
 t_test_threads_server_uv_LDADD = libprotobuf-c-grpc2-uv.la libprotobuf-c-grpc2.la $(LIBUV_LIBS)
+t_test_sync_uv_SOURCES = t/sync.c t/loop-backend-uv.c
+nodist_t_test_sync_uv_SOURCES = examples/greeter.pb-c.c examples/greeter.pb-c.h
+t_test_sync_uv_CPPFLAGS = $(AM_CPPFLAGS) $(LIBUV_CFLAGS) -I$(srcdir)/t -I$(builddir)/examples
+t_test_sync_uv_LDADD = libprotobuf-c-grpc2-uv.la libprotobuf-c-grpc2.la $(LIBUV_LIBS)
 endif
 if BUILD_POLL_TESTS
-check_PROGRAMS += t/test-threads-poll t/test-threads-server-poll
-TESTS += t/test-threads-poll t/test-threads-server-poll
+check_PROGRAMS += t/test-threads-poll t/test-threads-server-poll t/test-sync-poll
+TESTS += t/test-threads-poll t/test-threads-server-poll t/test-sync-poll
 t_test_threads_poll_SOURCES = t/threads.c t/loop-backend-poll.c
 nodist_t_test_threads_poll_SOURCES = examples/greeter.pb-c.c examples/greeter.pb-c.h
 t_test_threads_poll_CPPFLAGS = $(AM_CPPFLAGS) -I$(srcdir)/t -I$(builddir)/examples
@@ -336,10 +341,14 @@ t_test_threads_server_poll_SOURCES = t/threads-server.c t/loop-backend-poll.c
 nodist_t_test_threads_server_poll_SOURCES = examples/greeter.pb-c.c examples/greeter.pb-c.h
 t_test_threads_server_poll_CPPFLAGS = $(AM_CPPFLAGS) -I$(srcdir)/t -I$(builddir)/examples
 t_test_threads_server_poll_LDADD = libprotobuf-c-grpc2-poll.la libprotobuf-c-grpc2.la
+t_test_sync_poll_SOURCES = t/sync.c t/loop-backend-poll.c
+nodist_t_test_sync_poll_SOURCES = examples/greeter.pb-c.c examples/greeter.pb-c.h
+t_test_sync_poll_CPPFLAGS = $(AM_CPPFLAGS) -I$(srcdir)/t -I$(builddir)/examples
+t_test_sync_poll_LDADD = libprotobuf-c-grpc2-poll.la libprotobuf-c-grpc2.la
 endif
 if BUILD_GLIB_TESTS
-check_PROGRAMS += t/test-threads-glib t/test-threads-server-glib
-TESTS += t/test-threads-glib t/test-threads-server-glib
+check_PROGRAMS += t/test-threads-glib t/test-threads-server-glib t/test-sync-glib
+TESTS += t/test-threads-glib t/test-threads-server-glib t/test-sync-glib
 t_test_threads_glib_SOURCES = t/threads.c t/loop-backend-glib.c
 nodist_t_test_threads_glib_SOURCES = examples/greeter.pb-c.c examples/greeter.pb-c.h
 t_test_threads_glib_CPPFLAGS = $(AM_CPPFLAGS) $(GLIB_CFLAGS) -I$(srcdir)/t -I$(builddir)/examples
@@ -348,6 +357,10 @@ t_test_threads_server_glib_SOURCES = t/threads-server.c t/loop-backend-glib.c
 nodist_t_test_threads_server_glib_SOURCES = examples/greeter.pb-c.c examples/greeter.pb-c.h
 t_test_threads_server_glib_CPPFLAGS = $(AM_CPPFLAGS) $(GLIB_CFLAGS) -I$(srcdir)/t -I$(builddir)/examples
 t_test_threads_server_glib_LDADD = libprotobuf-c-grpc2-glib.la libprotobuf-c-grpc2.la $(GLIB_LIBS)
+t_test_sync_glib_SOURCES = t/sync.c t/loop-backend-glib.c
+nodist_t_test_sync_glib_SOURCES = examples/greeter.pb-c.c examples/greeter.pb-c.h
+t_test_sync_glib_CPPFLAGS = $(AM_CPPFLAGS) $(GLIB_CFLAGS) -I$(srcdir)/t -I$(builddir)/examples
+t_test_sync_glib_LDADD = libprotobuf-c-grpc2-glib.la libprotobuf-c-grpc2.la $(GLIB_LIBS)
 endif
 # authentication, on every backend
 if BUILD_UV_TESTS
@@ -710,6 +723,10 @@ t_test_threads_server_epoll_SOURCES = t/threads-server.c t/loop-backend-epoll.c
 nodist_t_test_threads_server_epoll_SOURCES = examples/greeter.pb-c.c examples/greeter.pb-c.h
 t_test_threads_server_epoll_CPPFLAGS = $(AM_CPPFLAGS) -I$(srcdir)/t -I$(builddir)/examples
 t_test_threads_server_epoll_LDADD = libprotobuf-c-grpc2-epoll.la libprotobuf-c-grpc2.la
+t_test_sync_epoll_SOURCES = t/sync.c t/loop-backend-epoll.c
+nodist_t_test_sync_epoll_SOURCES = examples/greeter.pb-c.c examples/greeter.pb-c.h
+t_test_sync_epoll_CPPFLAGS = $(AM_CPPFLAGS) -I$(srcdir)/t -I$(builddir)/examples
+t_test_sync_epoll_LDADD = libprotobuf-c-grpc2-epoll.la libprotobuf-c-grpc2.la
 t_test_auth_epoll_SOURCES = t/auth.c t/loop-backend-epoll.c
 nodist_t_test_auth_epoll_SOURCES = examples/greeter.pb-c.c examples/greeter.pb-c.h
 t_test_auth_epoll_CPPFLAGS = $(AM_CPPFLAGS) -I$(srcdir)/t -I$(builddir)/examples
@@ -753,6 +770,10 @@ t_test_threads_server_uring_SOURCES = t/threads-server.c t/loop-backend-uring.c
 nodist_t_test_threads_server_uring_SOURCES = examples/greeter.pb-c.c examples/greeter.pb-c.h
 t_test_threads_server_uring_CPPFLAGS = $(AM_CPPFLAGS) -I$(srcdir)/t -I$(builddir)/examples
 t_test_threads_server_uring_LDADD = libprotobuf-c-grpc2-uring.la libprotobuf-c-grpc2.la
+t_test_sync_uring_SOURCES = t/sync.c t/loop-backend-uring.c
+nodist_t_test_sync_uring_SOURCES = examples/greeter.pb-c.c examples/greeter.pb-c.h
+t_test_sync_uring_CPPFLAGS = $(AM_CPPFLAGS) -I$(srcdir)/t -I$(builddir)/examples
+t_test_sync_uring_LDADD = libprotobuf-c-grpc2-uring.la libprotobuf-c-grpc2.la
 t_test_auth_uring_SOURCES = t/auth.c t/loop-backend-uring.c
 nodist_t_test_auth_uring_SOURCES = examples/greeter.pb-c.c examples/greeter.pb-c.h
 t_test_auth_uring_CPPFLAGS = $(AM_CPPFLAGS) -I$(srcdir)/t -I$(builddir)/examples

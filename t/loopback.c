@@ -210,7 +210,7 @@ on_rsp(const Loopback__Rsp *r, void *d)
 }
 
 static void
-on_server_done(const ProtobufCMethodDescriptor *m, int status,
+on_server_done(const ProtobufCMethodDescriptor *m, ProtobufCGrpc2Status status,
 	       const char *message, void *ud)
 {
 	(void) m; (void) message; (void) ud;
@@ -219,7 +219,7 @@ on_server_done(const ProtobufCMethodDescriptor *m, int status,
 }
 
 static void
-on_done(const ProtobufCMethodDescriptor *m, int status, const char *message,
+on_done(const ProtobufCMethodDescriptor *m, ProtobufCGrpc2Status status, const char *message,
 	void *ud)
 {
 	(void) m; (void) ud;

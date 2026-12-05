@@ -76,7 +76,7 @@ t_output(ProtobufCGrpc2StatsUpdater *u, void *m)
 }
 
 static void
-t_end(ProtobufCGrpc2StatsUpdater *u, void *m, int status)
+t_end(ProtobufCGrpc2StatsUpdater *u, void *m, ProtobufCGrpc2Status status)
 {
 	Tally *t = (Tally *) u;
 
@@ -139,7 +139,7 @@ t_closed(ProtobufCGrpc2ServerStatsUpdater *u)
 }
 
 static void
-t_duration(ProtobufCGrpc2StatsUpdater *u, void *m, int status, uint64_t ns)
+t_duration(ProtobufCGrpc2StatsUpdater *u, void *m, ProtobufCGrpc2Status status, uint64_t ns)
 {
 	Tally *t = (Tally *) u;
 
@@ -579,7 +579,7 @@ watchdog_cb(void *unused)
 }
 
 static void
-on_done(const ProtobufCMethodDescriptor *m, int status, const char *msg, void *ud)
+on_done(const ProtobufCMethodDescriptor *m, ProtobufCGrpc2Status status, const char *msg, void *ud)
 {
 	(void) m; (void) status; (void) msg; (void) ud;
 	n_done++;
@@ -599,7 +599,7 @@ dead_second_call(void *unused)
 }
 
 static void
-on_dead_done(const ProtobufCMethodDescriptor *m, int status, const char *msg, void *ud)
+on_dead_done(const ProtobufCMethodDescriptor *m, ProtobufCGrpc2Status status, const char *msg, void *ud)
 {
 	(void) m; (void) msg; (void) ud;
 	test_assert(status == PROTOBUF_C_GRPC2_UNAVAILABLE);

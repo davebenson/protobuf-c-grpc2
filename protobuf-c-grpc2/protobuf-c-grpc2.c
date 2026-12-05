@@ -145,6 +145,8 @@ struct Call {
 	/* client side */
 	ProtobufCClosure closure;
 	void *closure_data;
+	ProtobufCGrpc2StatusFn status_fn;	/* NULL: nobody asked */
+	void *status_data;
 	bool delivered;			/* a response message was delivered */
 	int http_status;
 	int grpc_status;		/* -1 until seen */
@@ -163,9 +165,9 @@ static const char *const status_names[] = {
 };
 
 const char *
-protobuf_c_grpc2_status_name(int status)
+protobuf_c_grpc2_status_name(ProtobufCGrpc2Status status)
 {
-	if (status < 0 || (size_t) status >= sizeof(status_names) / sizeof(status_names[0]))
+	if ((size_t) status >= sizeof(status_names) / sizeof(status_names[0]))
 		return "UNKNOWN";
 	return status_names[status];
 }
@@ -654,7 +656,9 @@ static void
 call_report_done(Call *c, int status, const char *message)
 {
 	if (c->conn != NULL && c->conn->options.on_call_done != NULL)
-		c->conn->options.on_call_done(c->method, status, message,
+		c->conn->options.on_call_done(c->method,
+					      (ProtobufCGrpc2Status) status,
+					      message,
 					      c->conn->options.user_data);
 }
 
@@ -1016,7 +1020,7 @@ server_auth_verdict(Call *c)
 
 /* What the authenticator calls. */
 static void
-server_auth_done(void *data, int status, const char *message,
+server_auth_done(void *data, ProtobufCGrpc2Status status, const char *message,
 		 const char *principal)
 {
 	Call *c = data;
@@ -1184,11 +1188,16 @@ client_complete(Call *c, int status, const char *message)
 		return;
 	call_mark_done(c, status);
 	call_report_done(c, status, message);
+	c->refs++;		/* `message` may be the call's */
 	if (c->closure != NULL) {
 		if ((c->stream_flags & PROTOBUF_C_OUTPUT_STREAMING) ||
 		    !c->delivered)
 			c->closure(NULL, c->closure_data);
 	}
+	if (c->status_fn != NULL)	/* the very last thing */
+		c->status_fn((ProtobufCGrpc2Status) status, message,
+			     c->status_data);
+	call_unref(c);
 }
 
 static int
@@ -1349,7 +1358,7 @@ client_fail_unsent(Call *c, int status, const char *message, int drop)
 
 /* What the credentials call. */
 static void
-client_credentials_done(void *data, int status, const char *message,
+client_credentials_done(void *data, ProtobufCGrpc2Status status, const char *message,
 			const ProtobufCGrpc2Header *headers, size_t n_headers)
 {
 	Call *c = data;
@@ -1409,7 +1418,9 @@ protobuf_c_grpc2__client_invoke_local(ProtobufCService *service,
 				      unsigned index_and_flags,
 				      const ProtobufCMessage *input,
 				      ProtobufCClosure closure,
-				      void *closure_data)
+				      void *closure_data,
+				      ProtobufCGrpc2StatusFn status_fn,
+				      void *status_data)
 {
 	ClientService *cs = (ClientService *) service;
 	ProtobufCGrpc2Conn *conn = cs->client
@@ -1442,12 +1453,18 @@ protobuf_c_grpc2__client_invoke_local(ProtobufCService *service,
 					o->user_data);
 		if (closure != NULL)
 			closure(NULL, closure_data);
+		if (status_fn != NULL)
+			status_fn(PROTOBUF_C_GRPC2_UNAVAILABLE,
+				  "connection failed; backing off", status_data);
 		return NULL;
 	}
 	if (conn == NULL || conn->ng == NULL || m->name == NULL || d->name == NULL) {
 		count_instant_failure(su, d, index);
 		if (closure != NULL)
 			closure(NULL, closure_data);
+		if (status_fn != NULL)
+			status_fn(PROTOBUF_C_GRPC2_UNAVAILABLE,
+				  "no connection", status_data);
 		return NULL;
 	}
 	plen = strlen(d->name) + strlen(m->name) + 3;
@@ -1460,6 +1477,9 @@ protobuf_c_grpc2__client_invoke_local(ProtobufCService *service,
 			call_unref(c);
 		if (closure != NULL)
 			closure(NULL, closure_data);
+		if (status_fn != NULL)
+			status_fn(PROTOBUF_C_GRPC2_RESOURCE_EXHAUSTED,
+				  "out of memory", status_data);
 		return NULL;
 	}
 	snprintf(path, plen, "/%s/%s", d->name, m->name);
@@ -1469,6 +1489,8 @@ protobuf_c_grpc2__client_invoke_local(ProtobufCService *service,
 	c->stream_flags = flags;
 	c->closure = closure;
 	c->closure_data = closure_data;
+	c->status_fn = status_fn;
+	c->status_data = status_data;
 
 	if (input != NULL && call_queue_message(c, input) != 0) {
 		/* can't happen before submission except for size/ENOMEM */
@@ -1542,20 +1564,110 @@ protobuf_c_grpc2__client_invoke_local(ProtobufCService *service,
 	return NULL;
 }
 
+static ProtobufCInputStream *client_invoke(ProtobufCService *service,
+					  unsigned index_and_flags,
+					  const ProtobufCMessage *input,
+					  ProtobufCClosure closure,
+					  void *closure_data);
+static ProtobufCInputStream *caller_invoke(ProtobufCService *service,
+					  unsigned index_and_flags,
+					  const ProtobufCMessage *input,
+					  ProtobufCClosure closure,
+					  void *closure_data);
+
+int
+protobuf_c_grpc2__resolve(ProtobufCService *service, ProtobufCGrpc2__Target *t)
+{
+	ClientService *cs;
+
+	memset(t, 0, sizeof *t);
+	if (service == NULL)
+		return -1;
+	if (service->invoke == caller_invoke) {
+		ProtobufCGrpc2ClientCaller caller;
+		const ProtobufCGrpc2ClientCaller *given =
+			(const ProtobufCGrpc2ClientCaller *) service;
+
+		/* the program may have been built with a shorter struct */
+		memset(&caller, 0, sizeof caller);
+		memcpy(&caller, given, given->struct_size < sizeof caller
+			? given->struct_size : sizeof caller);
+		t->handle = caller.handle;
+		t->timeout_ms = caller.timeout_ms;
+		t->status_fn = caller.status_fn;
+		t->status_data = caller.status_data;
+	} else if (service->invoke == client_invoke) {
+		t->handle = service;
+		t->timeout_ms = ((ClientService *) service)->timeout_ms;
+	} else {
+		return -1;
+	}
+	cs = (ClientService *) t->handle;
+	t->client = cs->client;
+	return 0;
+}
+
+ProtobufCInputStream *
+protobuf_c_grpc2__invoke(const ProtobufCGrpc2__Target *t,
+			 unsigned index_and_flags,
+			 const ProtobufCMessage *input,
+			 ProtobufCClosure closure, void *closure_data)
+{
+	if (t->client != NULL && protobuf_c_grpc2__client_is_foreign(t->client))
+		return protobuf_c_grpc2__client_invoke_foreign(
+			t->client, t->handle, index_and_flags, t->timeout_ms,
+			input, closure, closure_data, t->status_fn,
+			t->status_data);
+	return protobuf_c_grpc2__client_invoke_local(
+		t->handle, t->timeout_ms, index_and_flags, input, closure,
+		closure_data, t->status_fn, t->status_data);
+}
+
 static ProtobufCInputStream *
 client_invoke(ProtobufCService *service, unsigned index_and_flags,
 	      const ProtobufCMessage *input, ProtobufCClosure closure,
 	      void *closure_data)
 {
-	ClientService *cs = (ClientService *) service;
+	ProtobufCGrpc2__Target t;
 
-	if (cs->client != NULL && protobuf_c_grpc2__client_is_foreign(cs->client))
-		return protobuf_c_grpc2__client_invoke_foreign(
-			cs->client, service, index_and_flags, cs->timeout_ms,
-			input, closure, closure_data);
-	return protobuf_c_grpc2__client_invoke_local(
-		service, cs->timeout_ms, index_and_flags, input, closure,
-		closure_data);
+	protobuf_c_grpc2__resolve(service, &t);
+	return protobuf_c_grpc2__invoke(&t, index_and_flags, input, closure,
+					closure_data);
+}
+
+static ProtobufCInputStream *
+caller_invoke(ProtobufCService *service, unsigned index_and_flags,
+	      const ProtobufCMessage *input, ProtobufCClosure closure,
+	      void *closure_data)
+{
+	return client_invoke(service, index_and_flags, input, closure,
+			     closure_data);
+}
+
+/* a caller owns nothing */
+static void
+caller_destroy(ProtobufCService *service)
+{
+	(void) service;
+}
+
+int
+protobuf_c_grpc2_client_caller_init_sized(ProtobufCGrpc2ClientCaller *caller,
+					  size_t struct_size,
+					  ProtobufCService *handle)
+{
+	if (caller == NULL || struct_size < sizeof(ProtobufCGrpc2ClientCaller))
+		return -1;
+	memset(caller, 0, struct_size);
+	if (handle == NULL || handle->invoke != client_invoke)
+		return -1;
+	caller->service.descriptor = handle->descriptor;
+	caller->service.invoke = caller_invoke;
+	caller->service.destroy = caller_destroy;
+	caller->struct_size = struct_size;
+	caller->timeout_ms = ((ClientService *) handle)->timeout_ms;
+	caller->handle = handle;
+	return 0;
 }
 
 static void
@@ -1711,6 +1823,8 @@ recv_header_cb(nghttp2_conn *ng, int64_t stream_id, int32_t token,
 		char *s = xstrndup(v.base, v.len);
 		if (s != NULL) {
 			c->grpc_status = atoi(s);
+			if (c->grpc_status > PROTOBUF_C_GRPC2_UNAUTHENTICATED)
+				c->grpc_status = PROTOBUF_C_GRPC2_UNKNOWN;
 			free(s);
 		}
 	} else if (n.len == 12 && memcmp(n.base, "grpc-message", 12) == 0) {

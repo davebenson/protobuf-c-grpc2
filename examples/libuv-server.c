@@ -146,7 +146,7 @@ greeter_collect(Example__Greeter_Service *service, const Example__HelloRequest *
 /* ---- assembling the server ---- */
 
 static void
-on_call_done(const ProtobufCMethodDescriptor *method, int status,
+on_call_done(const ProtobufCMethodDescriptor *method, ProtobufCGrpc2Status status,
 	     const char *message, void *user_data)
 {
 	(void) user_data;

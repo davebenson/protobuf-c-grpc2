@@ -99,7 +99,7 @@ typedef struct {
 } Got;
 
 static void
-got_done(void *data, int status, const char *message,
+got_done(void *data, ProtobufCGrpc2Status status, const char *message,
 	 const ProtobufCGrpc2Header *h, size_t n)
 {
 	Got *g = data;

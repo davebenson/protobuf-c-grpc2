@@ -34,6 +34,35 @@ connection accepts only a limited number of concurrent calls (the server's
 `MAX_CONCURRENT_STREAMS`); calls beyond that fail with `UNAVAILABLE` rather
 than wait, so many threads should bound what they have in flight.
 
+## Waiting for a call
+
+A thread other than the loop thread of a `thread_safe` client can make a unary
+call and wait for it:
+
+    ProtobufCGrpc2SyncCallResult r =
+        protobuf_c_grpc2_client_call_sync(svc, 0 /* method index */, &req.base);
+    if (r.status == PROTOBUF_C_GRPC2_OK)
+        use((Example__HelloReply *) r.response);
+    else
+        fprintf(stderr, "%s: %s\n", protobuf_c_grpc2_status_name(r.status),
+                r.status_message ? r.status_message : "");
+    protobuf_c_grpc2_sync_call_result_clear(&r);
+
+The response is a copy in one allocation, freed by `clear` (through
+`r.destroy`): do not free parts of it, or give it to
+`protobuf_c_message_free_unpacked()`. The service may be the `service` of a
+`ProtobufCGrpc2ClientCaller`, to set a timeout for the call.
+
+On the loop thread, where waiting would deadlock, or with a client that is not
+`thread_safe`, it returns `FAILED_PRECONDITION` at once. Streaming methods are
+not supported. `protobuf_c_grpc2_client_free()` ends the calls being waited for
+with `UNAVAILABLE`, but **the loop must keep running** while any thread waits:
+it is the loop that sends the call and enforces its timeout, so a loop that has
+stopped (or returned, having nothing to wait for) leaves the thread waiting for
+ever. As elsewhere, no new calls may be made on a client being freed.
+
+## Answering from other threads
+
 A server can do the same for its answers. With
 `ProtobufCGrpc2ServerOptions.thread_safe` set (and an I/O system with `post`),
 handlers are still invoked on the loop thread, but the response closure they

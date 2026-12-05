@@ -28,6 +28,7 @@
 #include <protobuf-c/protobuf-c.h>
 
 #include "protobuf-c-grpc2-io.h"
+#include "protobuf-c-grpc2-status.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -68,7 +69,7 @@ typedef struct ProtobufCGrpc2CallInfo {
  * the call to `done`; they need only live that long.
  */
 typedef void (*ProtobufCGrpc2CredentialsDone)(
-	void *done_data, int status, const char *message,
+	void *done_data, ProtobufCGrpc2Status status, const char *message,
 	const ProtobufCGrpc2Header *headers, size_t n_headers);
 
 typedef struct ProtobufCGrpc2CallCredentials ProtobufCGrpc2CallCredentials;
@@ -106,7 +107,8 @@ struct ProtobufCGrpc2CallCredentials {
  * Any other status (UNAUTHENTICATED, PERMISSION_DENIED...) ends the call with
  * that status and `message`; the handler is never invoked.
  */
-typedef void (*ProtobufCGrpc2AuthDone)(void *done_data, int status,
+typedef void (*ProtobufCGrpc2AuthDone)(void *done_data,
+				       ProtobufCGrpc2Status status,
 				       const char *message,
 				       const char *principal);
 

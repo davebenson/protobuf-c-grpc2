@@ -333,7 +333,7 @@ watchdog_cb(void *unused)
 }
 
 static void
-on_done(const ProtobufCMethodDescriptor *m, int status, const char *msg, void *ud)
+on_done(const ProtobufCMethodDescriptor *m, ProtobufCGrpc2Status status, const char *msg, void *ud)
 {
 	Case *cs = ud;
 	(void) m; (void) msg;
@@ -358,7 +358,7 @@ on_reply(const Example__HelloReply *r, void *ud)
 static char basic_seen[256];
 
 static void
-basic_done(void *data, int status, const char *message,
+basic_done(void *data, ProtobufCGrpc2Status status, const char *message,
 	   const ProtobufCGrpc2Header *headers, size_t n)
 {
 	(void) data; (void) message;

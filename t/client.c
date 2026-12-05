@@ -82,7 +82,7 @@ start_server(void)
 }
 
 static void
-on_call_done(const ProtobufCMethodDescriptor *m, int status, const char *msg,
+on_call_done(const ProtobufCMethodDescriptor *m, ProtobufCGrpc2Status status, const char *msg,
 	     void *ud)
 {
 	(void) m; (void) msg; (void) ud;
@@ -192,7 +192,7 @@ static int free_test_done;
 static int free_test_status = -1;
 
 static void
-free_test_call_done(const ProtobufCMethodDescriptor *m, int status,
+free_test_call_done(const ProtobufCMethodDescriptor *m, ProtobufCGrpc2Status status,
 		    const char *msg, void *ud)
 {
 	(void) m; (void) msg; (void) ud;

@@ -17,7 +17,7 @@ static char last_message[64], last_principal[64];
 static int principal_given;
 
 static void
-verdict(void *data, int status, const char *message, const char *principal)
+verdict(void *data, ProtobufCGrpc2Status status, const char *message, const char *principal)
 {
 	(void) data;
 	n_done++;

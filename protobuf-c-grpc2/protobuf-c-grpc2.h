@@ -39,6 +39,7 @@
 
 #include <protobuf-c/protobuf-c.h>
 
+#include "protobuf-c-grpc2-status.h"
 #include "protobuf-c-grpc2-io.h"
 #include "protobuf-c-grpc2-stats.h"
 #include "protobuf-c-grpc2-auth.h"
@@ -47,29 +48,8 @@
 extern "C" {
 #endif
 
-/** gRPC status codes. */
-enum {
-	PROTOBUF_C_GRPC2_OK = 0,
-	PROTOBUF_C_GRPC2_CANCELLED = 1,
-	PROTOBUF_C_GRPC2_UNKNOWN = 2,
-	PROTOBUF_C_GRPC2_INVALID_ARGUMENT = 3,
-	PROTOBUF_C_GRPC2_DEADLINE_EXCEEDED = 4,
-	PROTOBUF_C_GRPC2_NOT_FOUND = 5,
-	PROTOBUF_C_GRPC2_ALREADY_EXISTS = 6,
-	PROTOBUF_C_GRPC2_PERMISSION_DENIED = 7,
-	PROTOBUF_C_GRPC2_RESOURCE_EXHAUSTED = 8,
-	PROTOBUF_C_GRPC2_FAILED_PRECONDITION = 9,
-	PROTOBUF_C_GRPC2_ABORTED = 10,
-	PROTOBUF_C_GRPC2_OUT_OF_RANGE = 11,
-	PROTOBUF_C_GRPC2_UNIMPLEMENTED = 12,
-	PROTOBUF_C_GRPC2_INTERNAL = 13,
-	PROTOBUF_C_GRPC2_UNAVAILABLE = 14,
-	PROTOBUF_C_GRPC2_DATA_LOSS = 15,
-	PROTOBUF_C_GRPC2_UNAUTHENTICATED = 16
-};
-
 /** Upper-case name of a status code, e.g. "NOT_FOUND". */
-const char *protobuf_c_grpc2_status_name(int status);
+const char *protobuf_c_grpc2_status_name(ProtobufCGrpc2Status status);
 
 /** A set of services that connections can serve. */
 typedef struct ProtobufCGrpc2Server ProtobufCGrpc2Server;
@@ -83,7 +63,8 @@ typedef struct ProtobufCGrpc2Conn ProtobufCGrpc2Conn;
  * named no known method (or was not gRPC).
  */
 typedef void (*ProtobufCGrpc2CallDoneFn)(const ProtobufCMethodDescriptor *method,
-					 int status, const char *message,
+					 ProtobufCGrpc2Status status,
+					 const char *message,
 					 void *user_data);
 
 /*
@@ -488,6 +469,91 @@ ProtobufCService *protobuf_c_grpc2_client_get_service(
  * immediately.
  */
 void protobuf_c_grpc2_client_free(ProtobufCGrpc2Client *client);
+
+/* ------------------------------------------------------------------ */
+/* Per-call settings and status */
+
+/**
+ * The final status of one call. `message` may be NULL, and is only valid
+ * during the callback.
+ */
+typedef void (*ProtobufCGrpc2StatusFn)(ProtobufCGrpc2Status status,
+				       const char *message,
+				       void *status_data);
+
+/**
+ * A service handle with settings of its own, which the program allocates
+ * (on the stack, say) and need not clear. Initialise it from a handle of
+ * protobuf_c_grpc2_client_get_service() (or _conn_client_service()), set the
+ * fields, and call through `service` with the generated callers:
+ *
+ *   ProtobufCGrpc2ClientCaller caller;
+ *   protobuf_c_grpc2_client_caller_init(&caller, handle);
+ *   caller.status_fn = on_status;
+ *   caller.status_data = state;
+ *   example__greeter__say_hello(&caller.service, &req, on_reply, state);
+ *
+ * A call takes what it needs from the caller as it is made, so the caller may
+ * go away (or be changed) while the call is in flight. Several threads may use
+ * one caller (of a `thread_safe` client) as long as none changes it.
+ */
+typedef struct ProtobufCGrpc2ClientCaller {
+	ProtobufCService service;	/* call through this */
+	size_t struct_size;
+	/** Timeout (ms, 0 = none); starts as that of the handle. */
+	uint64_t timeout_ms;
+	/**
+	 * Optional. Called exactly once for every call made through this
+	 * caller, after the last invocation of its response closure, calls
+	 * that could not be started included. It runs where the closure does.
+	 */
+	ProtobufCGrpc2StatusFn status_fn;
+	void *status_data;
+	ProtobufCService *handle;	/* private */
+} ProtobufCGrpc2ClientCaller;
+
+/**
+ * Returns -1, leaving `caller` unusable, if `handle` is not a client's service
+ * handle. The handle must outlive the caller's use.
+ */
+#define protobuf_c_grpc2_client_caller_init(caller, handle) \
+	protobuf_c_grpc2_client_caller_init_sized((caller), sizeof *(caller), \
+						  (handle))
+int protobuf_c_grpc2_client_caller_init_sized(
+	ProtobufCGrpc2ClientCaller *caller, size_t struct_size,
+	ProtobufCService *handle);
+
+/** What protobuf_c_grpc2_client_call_sync() returns. */
+typedef struct ProtobufCGrpc2SyncCallResult {
+	ProtobufCGrpc2Status status;
+	char *status_message;		/* may be NULL */
+	ProtobufCMessage *response;	/* NULL unless status is OK */
+	void (*destroy)(ProtobufCMessage *response);
+} ProtobufCGrpc2SyncCallResult;
+
+/**
+ * Make a unary call and wait for it. For a thread other than the loop thread
+ * of a `thread_safe` client: elsewhere (where waiting would deadlock, or
+ * nothing could deliver the answer) it returns FAILED_PRECONDITION at once.
+ * `service` is a client's service handle, or the `service` of a
+ * ProtobufCGrpc2ClientCaller (whose timeout applies, and whose status_fn is
+ * called, on the loop thread, before this returns). A method that streams, an
+ * index out of range or a request of the wrong type gives INVALID_ARGUMENT.
+ *
+ * The loop must be kept running while any thread waits: it is the loop that
+ * enforces timeouts, so otherwise this may never return.
+ *
+ * Free the result with protobuf_c_grpc2_sync_call_result_clear(). The
+ * response is a single allocation (protobuf_c_message_copy_contiguous()), so
+ * do not free parts of it or pass it to protobuf_c_message_free_unpacked().
+ */
+ProtobufCGrpc2SyncCallResult protobuf_c_grpc2_client_call_sync(
+	ProtobufCService *service, unsigned method_index,
+	const ProtobufCMessage *input);
+
+/** Free the message and the response; the result may be cleared again. */
+void protobuf_c_grpc2_sync_call_result_clear(
+	ProtobufCGrpc2SyncCallResult *result);
 
 /* ------------------------------------------------------------------ */
 /* Statistics (see protobuf-c-grpc2-stats.h) */

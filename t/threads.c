@@ -140,7 +140,7 @@ watchdog_cb(void *unused)
 }
 
 static void
-on_done(const ProtobufCMethodDescriptor *m, int status, const char *msg,
+on_done(const ProtobufCMethodDescriptor *m, ProtobufCGrpc2Status status, const char *msg,
 	void *ud)
 {
 	(void) m; (void) msg; (void) ud;

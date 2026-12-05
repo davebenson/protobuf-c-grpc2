@@ -598,7 +598,7 @@ static uint32_t seen_reset_code;
 static int got_reply;
 
 static void
-cb_done(const ProtobufCMethodDescriptor *m, int status, const char *msg, void *ud)
+cb_done(const ProtobufCMethodDescriptor *m, ProtobufCGrpc2Status status, const char *msg, void *ud)
 {
 	(void) m; (void) ud;
 	last_status = status;

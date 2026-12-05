@@ -276,7 +276,7 @@ basic_finish(BasicPending *p, int status, const char *message,
 }
 
 static void
-basic_authorized(void *data, int status, const char *message,
+basic_authorized(void *data, ProtobufCGrpc2Status status, const char *message,
 		 const char *principal)
 {
 	BasicPending *p = data;

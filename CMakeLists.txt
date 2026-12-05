@@ -21,6 +21,15 @@ project(protobuf-c-grpc2 VERSION 0.1.0 LANGUAGES C)
 include(GNUInstallDirs)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(PROTOBUF_C REQUIRED IMPORTED_TARGET libprotobuf-c)
+include(CheckSymbolExists)
+set(CMAKE_REQUIRED_INCLUDES ${PROTOBUF_C_INCLUDE_DIRS})
+set(CMAKE_REQUIRED_LIBRARIES PkgConfig::PROTOBUF_C)
+check_symbol_exists(protobuf_c_message_copy_contiguous protobuf-c/protobuf-c.h HAVE_COPY_CONTIGUOUS)
+unset(CMAKE_REQUIRED_INCLUDES)
+unset(CMAKE_REQUIRED_LIBRARIES)
+if(NOT HAVE_COPY_CONTIGUOUS)
+  message(FATAL_ERROR "protobuf-c is too old: protobuf_c_message_copy_contiguous() and streaming support are needed (the protobuf2 branch)")
+endif()
 pkg_check_modules(NGHTTP2V2 REQUIRED IMPORTED_TARGET libnghttp2v2)
 # the text and base64 helpers (basic authentication); the OAuth credentials
 # also read JSON with it
@@ -163,6 +172,7 @@ install(FILES
   protobuf-c-grpc2/protobuf-c-grpc2.h
   protobuf-c-grpc2/protobuf-c-grpc2-io.h
   protobuf-c-grpc2/protobuf-c-grpc2-auth.h
+  protobuf-c-grpc2/protobuf-c-grpc2-status.h
   protobuf-c-grpc2/protobuf-c-grpc2-stats.h
   protobuf-c-grpc2/grpc2-reflection.pb-c.h
   DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/protobuf-c-grpc2)
@@ -595,6 +605,18 @@ if(BUILD_TESTS)
       add_test(NAME threads-server-${backend}
         COMMAND test-threads-server-${backend})
       set_tests_properties(threads-server-${backend} PROPERTIES TIMEOUT 60)
+
+      add_executable(test-sync-${backend} t/sync.c
+        t/loop-backend-${backend}.c
+        ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.pb-c.c)
+      target_include_directories(test-sync-${backend} PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/t
+        ${CMAKE_CURRENT_BINARY_DIR}/examples)
+      target_link_libraries(test-sync-${backend}
+        protobuf-c-grpc2-${lib})
+      add_test(NAME sync-${backend}
+        COMMAND test-sync-${backend})
+      set_tests_properties(sync-${backend} PROPERTIES TIMEOUT 60)
     endif()
 
     add_executable(test-auth-${backend} t/auth.c

@@ -528,6 +528,8 @@ typedef struct {
 	uint64_t timeout_ms;
 	ProtobufCClosure closure;
 	void *closure_data;
+	ProtobufCGrpc2StatusFn status_fn;	/* OP_CALL */
+	void *status_data;
 	ForeignSink *sink;		/* OP_SEND, OP_END; OP_CALL if streaming */
 	const ProtobufCMessageDescriptor *desc;	/* of the packed message */
 	uint8_t *data;
@@ -544,8 +546,14 @@ op_run(void *arg)
 
 	if (op->has_message) {
 		m = protobuf_c_message_unpack(op->desc, NULL, op->len, op->data);
-		if (m == NULL && op->kind == OP_CALL && op->closure != NULL)
-			op->closure(NULL, op->closure_data);
+		if (m == NULL && op->kind == OP_CALL) {
+			if (op->closure != NULL)
+				op->closure(NULL, op->closure_data);
+			if (op->status_fn != NULL)
+				op->status_fn(PROTOBUF_C_GRPC2_INTERNAL,
+					      "cannot send request",
+					      op->status_data);
+		}
 	}
 	switch (op->kind) {
 	case OP_CALL:
@@ -554,7 +562,8 @@ op_run(void *arg)
 				protobuf_c_grpc2__client_invoke_local(
 					op->service, op->timeout_ms,
 					op->index_and_flags, m, op->closure,
-					op->closure_data);
+					op->closure_data, op->status_fn,
+					op->status_data);
 			if (op->sink != NULL)
 				op->sink->real = real;
 			else if (real != NULL)
@@ -654,8 +663,12 @@ protobuf_c_grpc2__client_invoke_foreign(ProtobufCGrpc2Client *c,
 					uint64_t timeout_ms,
 					const ProtobufCMessage *input,
 					ProtobufCClosure closure,
-					void *closure_data)
+					void *closure_data,
+					ProtobufCGrpc2StatusFn status_fn,
+					void *status_data)
 {
+	int status = PROTOBUF_C_GRPC2_RESOURCE_EXHAUSTED;
+	const char *why = "out of memory";
 	unsigned index = index_and_flags & ~PROTOBUF_C_STREAMING_MASK;
 	const ProtobufCMethodDescriptor *m = &service->descriptor->methods[index];
 	ForeignSink *sink = NULL;
@@ -668,6 +681,8 @@ protobuf_c_grpc2__client_invoke_foreign(ProtobufCGrpc2Client *c,
 	op->timeout_ms = timeout_ms;
 	op->closure = closure;
 	op->closure_data = closure_data;
+	op->status_fn = status_fn;
+	op->status_data = status_data;
 	if (index_and_flags & PROTOBUF_C_INPUT_STREAMING) {
 		sink = calloc(1, sizeof(*sink));
 		if (sink == NULL)
@@ -677,8 +692,11 @@ protobuf_c_grpc2__client_invoke_foreign(ProtobufCGrpc2Client *c,
 		sink->client = c;
 		op->sink = sink;
 	}
-	if (op_post(c, op) != 0)
+	if (op_post(c, op) != 0) {
+		status = PROTOBUF_C_GRPC2_UNAVAILABLE;
+		why = "the client is closing";
 		goto fail;
+	}
 	return sink != NULL ? &sink->base : NULL;
 fail:
 	if (op != NULL) {
@@ -690,5 +708,131 @@ fail:
 	 * calling thread, as the loop cannot be asked */
 	if (closure != NULL)
 		closure(NULL, closure_data);
+	if (status_fn != NULL)
+		status_fn((ProtobufCGrpc2Status) status, why, status_data);
 	return NULL;
+}
+
+/* ------------------------------------------------------------------ */
+/* the waiting call */
+
+typedef struct {
+	pthread_mutex_t mu;
+	pthread_cond_t cond;
+	bool done;
+	ProtobufCGrpc2SyncCallResult result;
+	ProtobufCGrpc2StatusFn status_fn;	/* the caller's own */
+	void *status_data;
+} SyncCall;
+
+static void
+sync_destroy(ProtobufCMessage *response)
+{
+	free(response);		/* one allocation, by the default allocator */
+}
+
+static void
+sync_response(const ProtobufCMessage *msg, void *data)
+{
+	SyncCall *s = data;
+
+	if (msg != NULL)
+		s->result.response =
+			protobuf_c_message_copy_contiguous(msg, NULL);
+	if (s->result.response != NULL)
+		s->result.destroy = sync_destroy;
+}
+
+static void
+sync_status(ProtobufCGrpc2Status status, const char *message, void *data)
+{
+	SyncCall *s = data;
+
+	if (s->status_fn != NULL)
+		s->status_fn(status, message, s->status_data);
+	if (status == PROTOBUF_C_GRPC2_OK && s->result.response == NULL) {
+		status = PROTOBUF_C_GRPC2_INTERNAL;
+		message = "no response";
+	}
+	s->result.status = status;
+	s->result.status_message = dup_or_null(message);
+	if (status != PROTOBUF_C_GRPC2_OK && s->result.response != NULL) {
+		sync_destroy(s->result.response);
+		s->result.response = NULL;
+		s->result.destroy = NULL;
+	}
+	pthread_mutex_lock(&s->mu);
+	s->done = true;
+	pthread_cond_signal(&s->cond);
+	pthread_mutex_unlock(&s->mu);
+	/* `s` is the waiting thread's, and may be gone now */
+}
+
+static ProtobufCGrpc2SyncCallResult
+sync_refused(ProtobufCGrpc2Status status, const char *message)
+{
+	ProtobufCGrpc2SyncCallResult r;
+
+	memset(&r, 0, sizeof r);
+	r.status = status;
+	r.status_message = dup_or_null(message);
+	return r;
+}
+
+ProtobufCGrpc2SyncCallResult
+protobuf_c_grpc2_client_call_sync(ProtobufCService *service,
+				  unsigned method_index,
+				  const ProtobufCMessage *input)
+{
+	ProtobufCGrpc2__Target t;
+	const ProtobufCMethodDescriptor *m;
+	SyncCall s;
+
+	if (protobuf_c_grpc2__resolve(service, &t) != 0)
+		return sync_refused(PROTOBUF_C_GRPC2_INVALID_ARGUMENT,
+				    "not a client service");
+	if (method_index >= service->descriptor->n_methods)
+		return sync_refused(PROTOBUF_C_GRPC2_INVALID_ARGUMENT,
+				    "no such method");
+	m = &service->descriptor->methods[method_index];
+	if ((m->flags & PROTOBUF_C_STREAMING_MASK) != 0)
+		return sync_refused(PROTOBUF_C_GRPC2_INVALID_ARGUMENT,
+				    "a streaming method");
+	if (input == NULL || input->descriptor != m->input)
+		return sync_refused(PROTOBUF_C_GRPC2_INVALID_ARGUMENT,
+				    "wrong request type");
+	if (t.client == NULL || !protobuf_c_grpc2__client_is_foreign(t.client))
+		return sync_refused(PROTOBUF_C_GRPC2_FAILED_PRECONDITION,
+				    "needs a thread_safe client and a thread "
+				    "other than its loop's");
+	memset(&s, 0, sizeof s);
+	if (pthread_mutex_init(&s.mu, NULL) != 0)
+		return sync_refused(PROTOBUF_C_GRPC2_RESOURCE_EXHAUSTED, NULL);
+	if (pthread_cond_init(&s.cond, NULL) != 0) {
+		pthread_mutex_destroy(&s.mu);
+		return sync_refused(PROTOBUF_C_GRPC2_RESOURCE_EXHAUSTED, NULL);
+	}
+	s.status_fn = t.status_fn;
+	s.status_data = t.status_data;
+	t.status_fn = sync_status;
+	t.status_data = &s;
+	protobuf_c_grpc2__invoke(&t, method_index, input, sync_response, &s);
+	pthread_mutex_lock(&s.mu);
+	while (!s.done)
+		pthread_cond_wait(&s.cond, &s.mu);
+	pthread_mutex_unlock(&s.mu);
+	pthread_cond_destroy(&s.cond);
+	pthread_mutex_destroy(&s.mu);
+	return s.result;
+}
+
+void
+protobuf_c_grpc2_sync_call_result_clear(ProtobufCGrpc2SyncCallResult *result)
+{
+	if (result->response != NULL && result->destroy != NULL)
+		result->destroy(result->response);
+	result->response = NULL;
+	result->destroy = NULL;
+	free(result->status_message);
+	result->status_message = NULL;
 }

@@ -11,8 +11,9 @@ supported.
 ## Requirements
 
 * **protobuf-c with streaming support** (the `ProtobufCService::invoke`
-  streaming extensions and `protoc-gen-c` method flags). This is not yet in
-  a protobuf-c release; it is on the `streaming-support` branch of
+  streaming extensions and `protoc-gen-c` method flags) **and
+  `protobuf_c_message_copy_contiguous()`**. Neither is in a protobuf-c release
+  yet; both are on the `protobuf2` branch of
   <https://github.com/davebenson/protobuf-c>.
 * **nghttp2 version 2** (`libnghttp2v2`, pkg-config `libnghttp2v2`).
 * **protobuf-c-text-formats** (`libprotobuf-c-text-formats`), for base64
@@ -142,6 +143,26 @@ deadline is cancelled and completes with `PROTOBUF_C_GRPC2_DEADLINE_EXCEEDED`
 and `max_timeout_ms` as a cap); a malformed `grpc-timeout` is ignored. The
 handler is not yet told that its call timed out: it can keep running and its
 later responses are dropped.
+
+## Per-call status, and waiting calls
+
+A `ProtobufCGrpc2ClientCaller` is a service handle with settings of its own,
+which you allocate yourself and need not clear. It gives calls a timeout and a
+status callback, and works with the generated callers:
+
+    ProtobufCGrpc2ClientCaller caller;
+    protobuf_c_grpc2_client_caller_init(&caller, svc);
+    caller.timeout_ms = 500;
+    caller.status_fn = on_status;       /* (status, message, status_data) */
+    caller.status_data = state;
+    example__greeter__say_hello(&caller.service, &req, on_reply, state);
+
+`status_fn` runs exactly once for every call, after the last invocation of the
+response closure, calls that could not be started included. A call copies what
+it needs, so the caller may go out of scope while the call is in flight.
+
+A thread other than the loop's can also simply wait for a unary call; see
+[THREADS.md](THREADS.md).
 
 ## Threads
 

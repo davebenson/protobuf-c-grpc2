@@ -60,7 +60,7 @@ call(Conn *c)
 }
 
 static void
-on_done(const ProtobufCMethodDescriptor *method, int status,
+on_done(const ProtobufCMethodDescriptor *method, ProtobufCGrpc2Status status,
 	const char *message, void *user_data)
 {
 	Conn *c = user_data;

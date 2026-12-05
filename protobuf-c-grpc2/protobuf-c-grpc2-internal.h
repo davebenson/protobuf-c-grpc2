@@ -161,12 +161,32 @@ ProtobufCInputStream *protobuf_c_grpc2__client_invoke_foreign(
 	ProtobufCGrpc2Client *client, ProtobufCService *service,
 	unsigned index_and_flags, uint64_t timeout_ms,
 	const ProtobufCMessage *input, ProtobufCClosure closure,
-	void *closure_data);
+	void *closure_data, ProtobufCGrpc2StatusFn status_fn,
+	void *status_data);
 /* What client_invoke does on the loop thread, with the timeout to use. */
 ProtobufCInputStream *protobuf_c_grpc2__client_invoke_local(
 	ProtobufCService *service, uint64_t timeout_ms,
 	unsigned index_and_flags, const ProtobufCMessage *input,
-	ProtobufCClosure closure, void *closure_data);
+	ProtobufCClosure closure, void *closure_data,
+	ProtobufCGrpc2StatusFn status_fn, void *status_data);
+
+/* A client service handle, or a caller around one, taken apart. */
+typedef struct {
+	ProtobufCService *handle;	/* the client service handle */
+	ProtobufCGrpc2Client *client;	/* NULL: a handle of a connection */
+	uint64_t timeout_ms;
+	ProtobufCGrpc2StatusFn status_fn;
+	void *status_data;
+} ProtobufCGrpc2__Target;
+
+/* -1 if `service` is neither */
+int protobuf_c_grpc2__resolve(ProtobufCService *service,
+			      ProtobufCGrpc2__Target *target);
+/* Start a call, on this thread or by way of the loop as need be. */
+ProtobufCInputStream *protobuf_c_grpc2__invoke(
+	const ProtobufCGrpc2__Target *target, unsigned index_and_flags,
+	const ProtobufCMessage *input, ProtobufCClosure closure,
+	void *closure_data);
 
 /* the client's stats updater (the base of it) */
 ProtobufCGrpc2StatsUpdater *protobuf_c_grpc2__client_stats_updater(

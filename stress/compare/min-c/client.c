@@ -20,7 +20,7 @@ on_address(const Stress__Address *a, void *closure_data)
 }
 
 static void
-on_done(const ProtobufCMethodDescriptor *method, int code,
+on_done(const ProtobufCMethodDescriptor *method, ProtobufCGrpc2Status code,
 	const char *message, void *user_data)
 {
 	(void) method;
