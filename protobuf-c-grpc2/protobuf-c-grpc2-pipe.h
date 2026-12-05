@@ -59,6 +59,18 @@ int protobuf_c_grpc2_pipe(ProtobufCPullStream *source,
 			  ProtobufCPushStream *sink,
 			  ProtobufCGrpc2ScheduleFn schedule, void *data);
 
+/**
+ * The same all at once, for a source and sink that are both ready to go as
+ * fast as asked: such as a call that waits and a file, in a program with no
+ * loop to come back to. Everything in `source` is written to `sink`, which is
+ * then finished, and `source` closed, before this returns; how it went is for
+ * the sink's consumer to say. If the sink calls cancel(), it stops there. A
+ * source that says BLOCKED, and pause(), are not waited for: the first fails
+ * the sink, and the second is ignored.
+ */
+void protobuf_c_grpc2_copy(ProtobufCPullStream *source,
+			   ProtobufCPushStream *sink);
+
 #ifdef __cplusplus
 }
 #endif

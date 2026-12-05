@@ -38,7 +38,7 @@ EXTRA_DIST = CMakeLists.txt \
 	t/loopback.proto t/loopback.c t/endpoints.c t/client.c t/protocol.c \
 	t/bulk.c t/poll.c t/dispatch.c t/loop-backend.h t/loop-backend-uv.c t/loop-backend-poll.c t/uring.c t/loop-backend-uring.c t/epoll.c t/loop-backend-epoll.c t/password.c t/oauth.c t/oauth-curl.c oauth/token-response.proto \
 	t/loop-backend-dispatch.c t/loop-backend-dispatch-embed.c \
-	t/threads.c t/threads-server.c t/idmap.c t/sync.c t/syncclient.c t/flow-threads.c t/pipe.c t/cancel.c t/keepalive.c t/auth.c t/stats.c t/basic-auth.c t/mtls.c t/glib.c t/glib-iterate.h t/loop-backend-glib.c \
+	t/threads.c t/threads-server.c t/idmap.c t/sync.c t/syncclient.c t/flow-threads.c t/pipe.c t/file.c t/cancel.c t/keepalive.c t/auth.c t/stats.c t/basic-auth.c t/mtls.c t/glib.c t/glib-iterate.h t/loop-backend-glib.c \
 	t/test-assert.h t/stream-helpers.h t/free-port.h t/tls-backend.h t/tls-backend-openssl.c t/tls-backend-gnutls.c t/tls-test-certs.h t/tls-interop.c \
 	examples/greeter.proto examples/libuv-server.c \
 	examples/libuv-client.c examples/smoke-test.sh examples/background-rpc.c \
@@ -71,6 +71,7 @@ libprotobuf_c_grpc2_la_SOURCES = \
 	protobuf-c-grpc2/protobuf-c-grpc2-client.c \
 	protobuf-c-grpc2/protobuf-c-grpc2-sync.c \
 	protobuf-c-grpc2/protobuf-c-grpc2-pipe.c \
+	protobuf-c-grpc2/protobuf-c-grpc2-file.c \
 	protobuf-c-grpc2/protobuf-c-grpc2-auth.c \
 	protobuf-c-grpc2/protobuf-c-grpc2-stats.c \
 	protobuf-c-grpc2/protobuf-c-grpc2-idmap.c \
@@ -82,6 +83,7 @@ grpc2include_HEADERS += \
 	protobuf-c-grpc2/protobuf-c-grpc2.h \
 	protobuf-c-grpc2/protobuf-c-grpc2-io.h \
 	protobuf-c-grpc2/protobuf-c-grpc2-pipe.h \
+	protobuf-c-grpc2/protobuf-c-grpc2-file.h \
 	protobuf-c-grpc2/protobuf-c-grpc2-auth.h \
 	protobuf-c-grpc2/protobuf-c-grpc2-stats.h \
 	protobuf-c-grpc2/grpc2-reflection.pb-c.h
@@ -223,6 +225,12 @@ t_test_protocol_LDADD = libprotobuf-c-grpc2.la $(PROTOBUF_C_LIBS) $(NGHTTP2V2_LI
 check_PROGRAMS += t/test-idmap
 TESTS += t/test-idmap
 t_test_idmap_SOURCES = t/idmap.c
+
+check_PROGRAMS += t/test-file
+TESTS += t/test-file
+t_test_file_SOURCES = t/file.c t/loopback.pb-c.c
+nodist_t_test_file_SOURCES = t/loopback.pb-c.h
+t_test_file_LDADD = libprotobuf-c-grpc2.la $(PROTOBUF_C_LIBS)
 
 check_PROGRAMS += t/test-pipe
 TESTS += t/test-pipe

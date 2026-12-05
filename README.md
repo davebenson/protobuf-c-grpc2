@@ -285,6 +285,36 @@ A `ProtobufCPullStream` (a file reader, say) can be sent as either kind of
 stream with `protobuf_c_grpc2_pipe()` (`protobuf-c-grpc2-pipe.h`), which reads
 it only as fast as it can be sent.
 
+### Files of messages
+
+`protobuf-c-grpc2-file.h` reads and writes files of messages as streams:
+varint-delimited, TFRecord or JSON lines. A server that sends and receives
+them:
+
+    static void
+    files_download(Files_Service *s, const Name *name,
+                   ProtobufCPushStream *responses)
+    {
+        protobuf_c_grpc2_pipe(
+            protobuf_c_grpc2_file_reader(path_of(name), &record__descriptor,
+                                         NULL),
+            responses, protobuf_c_grpc2_schedule_post, io);
+    }
+
+    static void
+    files_upload(Files_Service *s, ProtobufCPushStream *requests,
+                 Summary_Closure closure, void *closure_data)
+    {
+        /* on_saved() answers: the file is in place, or untouched */
+        protobuf_c_grpc2_file_writer(requests, path, NULL, on_saved, ...);
+    }
+
+(Check the results of those calls, and never make a path from a name a client
+sent without checking it.) A client uploads a file with a reader and
+`protobuf_c_grpc2_sync_call_streaming_input()`, or `protobuf_c_grpc2_pipe()`,
+and downloads one with a writer, using `protobuf_c_grpc2_copy()` for a call
+that waits.
+
 ## Examples
 
 `examples/` has a libuv server and client for a small Greeter service:

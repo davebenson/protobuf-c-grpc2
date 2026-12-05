@@ -166,3 +166,57 @@ protobuf_c_grpc2_pipe(ProtobufCPullStream *source, ProtobufCPushStream *sink,
 	sink->producer_data = p;
 	return 0;
 }
+
+/* ------------------------------------------------------------------ */
+/* all at once */
+
+static void
+copy_cancel(ProtobufCPushStream *sink)
+{
+	*(bool *) sink->producer_data = true;
+}
+
+void
+protobuf_c_grpc2_copy(ProtobufCPullStream *source, ProtobufCPushStream *sink)
+{
+	ProtobufCError error = {
+		PROTOBUF_C_ERROR_CANCELLED, "cancelled"
+	};
+	ProtobufCError failure;
+	bool cancelled = false;
+	bool ended = false;
+
+	sink->cancel = copy_cancel;
+	sink->producer_data = &cancelled;
+	while (!cancelled && !ended) {
+		ProtobufCMessage *message;
+		ProtobufCPullResult r = protobuf_c_pull_stream_get_message(
+			source, &message, &failure);
+
+		if (r == PROTOBUF_C_PULL_MESSAGE) {
+			bool sent = protobuf_c_push_stream_message(sink,
+								   message);
+
+			protobuf_c_pull_stream_free_message(source, message);
+			if (sent)
+				continue;
+			error.code = PROTOBUF_C_ERROR_INTERNAL;
+			error.message = "wrong message type";
+		} else if (r == PROTOBUF_C_PULL_END) {
+			ended = true;
+			continue;
+		} else if (r == PROTOBUF_C_PULL_ERROR) {
+			error = failure;
+		} else {
+			error.code = PROTOBUF_C_ERROR_FAILED_PRECONDITION;
+			error.message = "the source would block";
+		}
+		break;
+	}
+	/* the error may be the source's, so the sink hears it first */
+	if (ended)
+		protobuf_c_push_stream_end(sink);
+	else
+		protobuf_c_push_stream_error(sink, &error);
+	protobuf_c_pull_stream_close(source);
+}

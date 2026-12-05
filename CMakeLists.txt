@@ -152,6 +152,7 @@ add_library(protobuf-c-grpc2
   protobuf-c-grpc2/protobuf-c-grpc2-client.c
   protobuf-c-grpc2/protobuf-c-grpc2-sync.c
   protobuf-c-grpc2/protobuf-c-grpc2-pipe.c
+  protobuf-c-grpc2/protobuf-c-grpc2-file.c
   protobuf-c-grpc2/protobuf-c-grpc2-auth.c
   protobuf-c-grpc2/protobuf-c-grpc2-stats.c
   protobuf-c-grpc2/protobuf-c-grpc2-idmap.c
@@ -175,6 +176,7 @@ install(FILES
   protobuf-c-grpc2/protobuf-c-grpc2.h
   protobuf-c-grpc2/protobuf-c-grpc2-io.h
   protobuf-c-grpc2/protobuf-c-grpc2-pipe.h
+  protobuf-c-grpc2/protobuf-c-grpc2-file.h
   protobuf-c-grpc2/protobuf-c-grpc2-auth.h
   protobuf-c-grpc2/protobuf-c-grpc2-stats.h
   protobuf-c-grpc2/grpc2-reflection.pb-c.h
@@ -459,6 +461,13 @@ if(BUILD_TESTS)
   target_link_libraries(test-pipe protobuf-c-grpc2)
   add_test(NAME pipe COMMAND test-pipe)
   set_tests_properties(pipe PROPERTIES TIMEOUT 60)
+
+  add_executable(test-file t/file.c
+    ${CMAKE_CURRENT_BINARY_DIR}/t/loopback.pb-c.c)
+  target_include_directories(test-file PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
+  target_link_libraries(test-file protobuf-c-grpc2)
+  add_test(NAME file COMMAND test-file)
+  set_tests_properties(file PROPERTIES TIMEOUT 60)
 
   add_executable(test-idmap t/idmap.c)
   target_include_directories(test-idmap PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
