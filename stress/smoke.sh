@@ -15,7 +15,9 @@ if [ $# -eq 0 ]; then
 	done
 fi
 [ $# -gt 0 ] || { echo "smoke.sh: no stress binaries" >&2; exit 77; }
-port=${STRESS_PORT:-50161}
+# below the range Linux takes the ports of outgoing connections from (32768 up):
+# one of those would make a server fail to listen
+port=${STRESS_PORT:-23161}
 here=$(dirname "$0")
 book=$here/addresses.tsv
 rust=${STRESS_RUST:-$here/rust/target/release/stress-rust}

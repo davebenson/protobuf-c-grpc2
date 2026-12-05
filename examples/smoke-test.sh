@@ -57,7 +57,8 @@ run_case() {
 	echo "smoke-test: $label ok"
 }
 
-base=$((20000 + $$ % 20000))
+# (below the ports Linux gives outgoing connections, 32768 up)
+base=$((20000 + $$ % 12000))
 run_case cleartext $base -- || exit 1
 
 if command -v openssl >/dev/null 2>&1 &&
