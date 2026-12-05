@@ -30,8 +30,6 @@
 
 #include <protobuf-c/protobuf-c.h>
 
-#include "protobuf-c-grpc2-status.h"
-
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -147,9 +145,9 @@ struct ProtobufCGrpc2StatsUpdater {
 	void (*method_input)(ProtobufCGrpc2StatsUpdater *self, void *method);
 	/** The call sent a message. */
 	void (*method_output)(ProtobufCGrpc2StatsUpdater *self, void *method);
-	/** The call is over, with a gRPC status (PROTOBUF_C_GRPC2_OK, ...). */
+	/** The call is over, with a gRPC status (PROTOBUF_C_ERROR_OK, ...). */
 	void (*method_end)(ProtobufCGrpc2StatsUpdater *self, void *method,
-			   ProtobufCGrpc2Status status);
+			   ProtobufCErrorCode status);
 	/**
 	 * A service is registered with the server, or the client hands out a
 	 * handle for it: a chance to set up for its methods before the first
@@ -180,7 +178,7 @@ struct ProtobufCGrpc2StatsUpdater {
 	 * number in the call). `method` and `status` are as for `method_end`.
 	 */
 	void (*method_finished_duration)(ProtobufCGrpc2StatsUpdater *self,
-					 void *method, ProtobufCGrpc2Status status,
+					 void *method, ProtobufCErrorCode status,
 					 uint64_t duration_ns);
 };
 

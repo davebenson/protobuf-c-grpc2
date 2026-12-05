@@ -11,26 +11,55 @@ static ProtobufCGrpc2EpollLoop *loop;
 static int status = 1;
 
 static void
-on_address(const Stress__Address *a, void *closure_data)
+on_address(ProtobufCPushStream *responses, const ProtobufCMessage *message)
 {
-	(void) closure_data;
-	if (a != NULL)
-		printf("%s %s, %s, %s %s %s, %s\n", a->first_name, a->last_name,
-		       a->street, a->city, a->state, a->zip, a->phone);
+	const Stress__Address *a = (const Stress__Address *) message;
+
+	(void) responses;
+	printf("%s %s, %s, %s %s %s, %s\n", a->first_name, a->last_name,
+	       a->street, a->city, a->state, a->zip, a->phone);
+}
+
+/* The records arrive on a stream: how it finishes is for on_done(). */
+static void
+on_address_end(ProtobufCPushStream *responses)
+{
+	(void) responses;
+}
+
+static void
+on_address_error(ProtobufCPushStream *responses, const ProtobufCError *error)
+{
+	(void) responses; (void) error;
+}
+
+static ProtobufCPushStream *
+address_stream(void *data)
+{
+	ProtobufCPushStream *s = protobuf_c_push_stream_alloc(
+		&stress__address__descriptor, NULL);
+
+	if (s == NULL)
+		abort();
+	s->message = on_address;
+	s->end = on_address_end;
+	s->error = on_address_error;
+	s->reader_data = data;
+	return s;
 }
 
 static void
 on_done(const ProtobufCMethodDescriptor *method,
 	const ProtobufCGrpc2CallStatus *call_status, void *user_data)
 {
-	ProtobufCGrpc2Status code = call_status->code;
+	ProtobufCErrorCode code = call_status->code;
 	const char *message = call_status->message;
 
 	(void) method;
 	(void) user_data;
-	if (code != PROTOBUF_C_GRPC2_OK)
+	if (code != PROTOBUF_C_ERROR_OK)
 		fprintf(stderr, "lookup failed: %s\n", message ? message : "");
-	status = code != PROTOBUF_C_GRPC2_OK;
+	status = code != PROTOBUF_C_ERROR_OK;
 	protobuf_c_grpc2_epoll_loop_stop(loop);
 }
 
@@ -60,7 +89,7 @@ main(int argc, char **argv)
 						      &stress__stress__descriptor);
 	q.first_name = argv[2];
 	q.last_name = argv[3];
-	stress__stress__lookup(service, &q, on_address, NULL);
+	stress__stress__lookup(service, &q, address_stream(NULL));
 	protobuf_c_grpc2_epoll_loop_run(loop);
 	protobuf_c_grpc2_client_free(client);
 	return status;

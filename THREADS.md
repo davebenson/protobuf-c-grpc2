@@ -16,12 +16,13 @@ The thread that creates the client is taken to be the loop thread. A call made
 from there goes straight through. A call from another thread packs the request
 (so the message may be freed or reused as soon as the call returns), posts it
 to the loop with the I/O system's `post` function, which wakes the loop, and
-returns; the loop starts the call. For a call with a request stream the
-`ProtobufCInputStream` is returned at once, and what is sent on it is queued
-behind the call, from any thread. Everything the client reports, namely
-closures, `on_call_done` and the messages of streams, is delivered on the loop
-thread. Failures to start a call arrive through the closure, as always, since
-the caller has already returned.
+returns; the loop starts the call. A request stream is ready to be written as
+soon as the call returns, and what is written is queued behind the call. Its
+`cancel`, if you set one, is called on the loop thread, possibly while you are
+writing, so it should do no more than set an atomic flag. Everything the client
+reports, namely closures, `on_call_done` and the messages of streams, is
+delivered on the loop thread. Failures to start a call arrive through the
+closure or the response stream, as always.
 
 `protobuf_c_grpc2_client_new()`, `_get_service()`, `_free()` and
 `_service_set_timeout_ms()` stay on the loop thread; stop the other threads
@@ -41,7 +42,7 @@ call and wait for it:
 
     ProtobufCGrpc2SyncCallResult r =
         protobuf_c_grpc2_client_call_sync(svc, 0 /* method index */, &req.base);
-    if (r.status->code == PROTOBUF_C_GRPC2_OK)
+    if (r.status->code == PROTOBUF_C_ERROR_OK)
         use((Example__HelloReply *) r.response);
     else
         fprintf(stderr, "%s: %s\n",
@@ -74,17 +75,19 @@ thread pool and answer from there:
     ...
     /* in the handler (loop thread): queue_job(req_copy, closure, closure_data); */
     /* in a worker thread: */
-    closure(&reply, closure_data);   /* packed, posted to the loop, sent there */
-    closure(NULL, closure_data);     /* for a response stream: the end */
+    closure(&reply, NULL, closure_data);   /* packed, posted, sent there */
+    /* or, for a method with a response stream: */
+    protobuf_c_push_stream_message(responses, &reply.base);
+    protobuf_c_push_stream_end(responses);
 
 A response given from another thread is copied, so the message may go as soon
-as the closure returns. The usual rule about closures holds: the final call
-(`NULL`, or the single response of a method without a response stream) is made
-once, and the closure is not used after it; calls to one closure must not
-overlap. The closure stays usable if the connection or the server is freed in
-the meantime (the answer is dropped), and the I/O system is kept until the last
-closure has been finished. A handler that parks a closure forever therefore
-keeps the I/O system alive.
+as the call returns. A closure is called once, and a response stream is finished
+once; calls on one must not overlap. Both stay usable if the connection or the
+server is freed in the meantime (what is written is dropped), and the I/O system
+is kept until the last has been finished: a handler that parks one for ever
+keeps the I/O system alive. A response stream's `cancel` is called on the loop
+thread, possibly while another thread is writing, so it should do no more than
+set an atomic flag.
 
 ## Running RPC in a thread you can ignore
 

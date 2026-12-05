@@ -15,6 +15,7 @@
 #include "greeter.pb-c.h"
 #include "free-port.h"
 #include "loop-backend.h"
+#include "stream-helpers.h"
 
 static TestLoop *loop;
 static ProtobufCGrpc2IoSystem *tio;		/* only for the timers */
@@ -76,12 +77,12 @@ t_output(ProtobufCGrpc2StatsUpdater *u, void *m)
 }
 
 static void
-t_end(ProtobufCGrpc2StatsUpdater *u, void *m, ProtobufCGrpc2Status status)
+t_end(ProtobufCGrpc2StatsUpdater *u, void *m, ProtobufCErrorCode status)
 {
 	Tally *t = (Tally *) u;
 
 	t->n_end++;
-	if (status != PROTOBUF_C_GRPC2_OK)
+	if (status != PROTOBUF_C_ERROR_OK)
 		t->n_failed_end++;
 	t->inner->base.method_end(&t->inner->base, m, status);
 }
@@ -139,7 +140,7 @@ t_closed(ProtobufCGrpc2ServerStatsUpdater *u)
 }
 
 static void
-t_duration(ProtobufCGrpc2StatsUpdater *u, void *m, ProtobufCGrpc2Status status, uint64_t ns)
+t_duration(ProtobufCGrpc2StatsUpdater *u, void *m, ProtobufCErrorCode status, uint64_t ns)
 {
 	Tally *t = (Tally *) u;
 
@@ -252,66 +253,81 @@ greeter_say_hello(Example__Greeter_Service *s, const Example__HelloRequest *req,
 	in_flight_seen++;
 
 	if (strcmp(req->name, "fail") == 0) {
-		cl(NULL, d);
+		cl(NULL, NULL, d);
 		return;
 	}
 	reply.message = (char *) req->name;
-	cl(&reply, d);
+	cl(&reply, NULL, d);
 }
 
 static void
 greeter_say_hello_many(Example__Greeter_Service *s,
 		       const Example__HelloRequest *req,
-		       Example__HelloReply_Closure cl, void *d)
+		       ProtobufCPushStream *responses)
 {
-	Example__HelloReply reply = EXAMPLE__HELLO_REPLY__INIT;
 	int i;
 	(void) s;
+	for (i = 0; i < req->count; i++) {
+		Example__HelloReply reply = EXAMPLE__HELLO_REPLY__INIT;
 
-	reply.message = "again";
-	for (i = 0; i < req->count; i++)
-		cl(&reply, d);
-	cl(NULL, d);
+		reply.message = "again";
+		protobuf_c_push_stream_message(responses, &reply.base);
+	}
+	protobuf_c_push_stream_end(responses);
 }
 
 typedef struct {
-	ProtobufCInputStream base;
 	int total;
 	Example__HelloReply_Closure cl;
 	void *d;
 } SumStream;
 
-static protobuf_c_boolean
-sum_send(ProtobufCInputStream *st, const ProtobufCMessage *m)
+static void
+sum_message(ProtobufCPushStream *st, const ProtobufCMessage *m)
 {
-	SumStream *ss = (SumStream *) st;
+	SumStream *ss = st->reader_data;
 
-	if (m != NULL) {
-		ss->total += ((const Example__HelloRequest *) m)->count;
-	} else {
-		Example__HelloReply reply = EXAMPLE__HELLO_REPLY__INIT;
-
-		reply.message = "sum";
-		ss->cl(&reply, ss->d);
-		free(ss);
-	}
-	return 1;
+	ss->total += ((const Example__HelloRequest *) m)->count;
 }
 
-static ProtobufCInputStream *
-greeter_collect(Example__Greeter_Service *s, const Example__HelloRequest *first,
+static void
+sum_end(ProtobufCPushStream *st)
+{
+	SumStream *ss = st->reader_data;
+	Example__HelloReply reply = EXAMPLE__HELLO_REPLY__INIT;
+
+	reply.message = "sum";
+	ss->cl(&reply, NULL, ss->d);
+}
+
+static void
+sum_error(ProtobufCPushStream *st, const ProtobufCError *error)
+{
+	SumStream *ss = st->reader_data;
+
+	ss->cl(NULL, error, ss->d);
+}
+
+static void
+sum_destroy(ProtobufCPushStream *st)
+{
+	free(st->reader_data);
+}
+
+static void
+greeter_collect(Example__Greeter_Service *s, ProtobufCPushStream *requests,
 		Example__HelloReply_Closure cl, void *d)
 {
 	SumStream *ss = calloc(1, sizeof(*ss));
 	(void) s;
-
-	ss->base.send = sum_send;
-	ss->base.input_descriptor = &example__hello_request__descriptor;
+	test_assert(ss != NULL);
 	ss->cl = cl;
 	ss->d = d;
-	if (first != NULL)
-		sum_send(&ss->base, &first->base);
-	return &ss->base;
+	requests->message = sum_message;
+	requests->end = sum_end;
+	requests->error = sum_error;
+	requests->reader_data = ss;
+	requests->reader_destroy = sum_destroy;
 }
 
 /* ---- more services, to put the client's table through its paces ---- */
@@ -348,9 +364,10 @@ fake_services_init(void)
 static ProtobufCService *fake_svc[N_FAKE];
 
 static void
-fake_closure(const ProtobufCMessage *m, void *data)
+fake_closure(const ProtobufCMessage *m, const ProtobufCError *error,
+	     void *data)
 {
-	(void) m; (void) data;
+	(void) m; (void) error; (void) data;
 }
 
 static void
@@ -359,7 +376,20 @@ call_fake(ProtobufCService *svc)
 	Example__HelloRequest req = EXAMPLE__HELLO_REQUEST__INIT;
 
 	req.name = "nobody";
-	svc->invoke(svc, 0, &req.base, fake_closure, NULL);
+	{
+		ProtobufCInvokeData data = {
+			sizeof data, 0, &req.base, NULL, NULL, fake_closure,
+			NULL
+		};
+
+		svc->invoke(svc, &data);
+	}
+}
+
+static ProtobufCPushStream *
+replies_to(ProtobufCClosure fn, void *data)
+{
+	return test_responses(&example__hello_reply__descriptor, fn, data);
 }
 
 /* ---- the stock updaters, driven by hand ---- */
@@ -385,12 +415,12 @@ check_stock(ProtobufCGrpc2StatsUpdaterFactory *f, bool methods, bool timed)
 		b = u[i]->method_start(u[i], &example__greeter__descriptor, 0);
 		u[i]->method_input(u[i], a);
 		u[i]->method_output(u[i], a);
-		u[i]->method_end(u[i], a, PROTOBUF_C_GRPC2_OK);
+		u[i]->method_end(u[i], a, PROTOBUF_C_ERROR_OK);
 		if (timed)
-			u[i]->method_finished_duration(u[i], a, PROTOBUF_C_GRPC2_OK, 5000);
-		u[i]->method_end(u[i], b, PROTOBUF_C_GRPC2_CANCELLED);
+			u[i]->method_finished_duration(u[i], a, PROTOBUF_C_ERROR_OK, 5000);
+		u[i]->method_end(u[i], b, PROTOBUF_C_ERROR_CANCELLED);
 		if (timed)
-			u[i]->method_finished_duration(u[i], b, PROTOBUF_C_GRPC2_CANCELLED, 9000);
+			u[i]->method_finished_duration(u[i], b, PROTOBUF_C_ERROR_CANCELLED, 9000);
 		s = u[i]->get_stats(u[i]);
 		test_assert(s != NULL);
 		test_assert(s->is_server == (i == 1));
@@ -582,7 +612,7 @@ static void
 on_done(const ProtobufCMethodDescriptor *m,
 	const ProtobufCGrpc2CallStatus *call_status, void *ud)
 {
-	ProtobufCGrpc2Status status = call_status->code;
+	ProtobufCErrorCode status = call_status->code;
 	const char *msg = call_status->message;
 
 	(void) m; (void) status; (void) msg; (void) ud;
@@ -606,11 +636,11 @@ static void
 on_dead_done(const ProtobufCMethodDescriptor *m,
 	const ProtobufCGrpc2CallStatus *call_status, void *ud)
 {
-	ProtobufCGrpc2Status status = call_status->code;
+	ProtobufCErrorCode status = call_status->code;
 	const char *msg = call_status->message;
 
 	(void) m; (void) msg; (void) ud;
-	test_assert(status == PROTOBUF_C_GRPC2_UNAVAILABLE);
+	test_assert(status == PROTOBUF_C_ERROR_UNAVAILABLE);
 	n_dead_done++;
 	if (n_dead_done == 1)
 		tio->timer_start(tio, retry_timer, 20);
@@ -618,8 +648,9 @@ on_dead_done(const ProtobufCMethodDescriptor *m,
 }
 
 static void
-on_reply(const Example__HelloReply *r, void *ud)
+on_reply(const Example__HelloReply *r, const ProtobufCError *error, void *ud)
 {
+	(void) error;
 	(void) r; (void) ud;
 }
 
@@ -632,7 +663,7 @@ main(void)
 	ProtobufCGrpc2ClientOptions co = PROTOBUF_C_GRPC2_CLIENT_OPTIONS_INIT;
 	ProtobufCGrpc2ClientOptions dco = PROTOBUF_C_GRPC2_CLIENT_OPTIONS_INIT;
 	Example__HelloRequest req = EXAMPLE__HELLO_REQUEST__INIT;
-	Example__HelloRequest__InputStream *in;
+	TestUp *in;
 	ProtobufCService *svc;
 	unsigned port = test_free_port(), dead_port = test_free_port();
 	ProtobufCGrpc2Stats *st;
@@ -701,14 +732,15 @@ main(void)
 	test_assert(svc != NULL);
 	req.name = "many";
 	req.count = 3;
-	example__greeter__say_hello_many(svc, &req, on_reply, NULL);
-	in = example__greeter__collect(svc, NULL, on_reply, NULL);
-	test_assert(in != NULL);
+	example__greeter__say_hello_many(svc, &req,
+		replies_to((ProtobufCClosure) on_reply, NULL));
+	in = test_up(&example__hello_request__descriptor);
+	example__greeter__collect(svc, in->stream, on_reply, NULL);
 	for (k = 1; k <= 3; k++) {
 		req.count = k;
-		example__hello_request__input_stream__send(in, &req);
+		test_send(in, &req.base);
 	}
-	example__hello_request__input_stream__send(in, NULL);
+	test_end(in);
 
 	/* calls on the first four fake services, in flight while four more
 	 * services are handed out and called: the table is reshuffled under

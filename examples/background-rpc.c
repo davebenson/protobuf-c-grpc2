@@ -82,29 +82,34 @@ greeter_say_hello(Example__Greeter_Service *s, const Example__HelloRequest *req,
 
 	/* Cheap enough to answer here. For slow work, hand `closure` and a
 	 * copy of the request to a worker thread and let it call
-	 * closure(&reply, closure_data) from there: the server was created
+	 * closure(&reply, NULL, closure_data) from there: the server was created
 	 * with thread_safe, so that is allowed. */
 	snprintf(text, sizeof text, "Hello, %s!", req->name);
 	reply.message = text;
-	closure(&reply, closure_data);
+	closure(&reply, NULL, closure_data);
 }
+
+/* the other two are not implemented here */
+static const ProtobufCError unimplemented = {
+	PROTOBUF_C_ERROR_UNIMPLEMENTED, "not implemented"
+};
 
 static void
 greeter_say_hello_many(Example__Greeter_Service *s,
 		       const Example__HelloRequest *req,
-		       Example__HelloReply_Closure closure, void *closure_data)
+		       ProtobufCPushStream *responses)
 {
 	(void) s; (void) req;
-	closure(NULL, closure_data);		/* not implemented here */
+	protobuf_c_push_stream_error(responses, &unimplemented);
 }
 
-static ProtobufCInputStream *
-greeter_collect(Example__Greeter_Service *s, const Example__HelloRequest *first,
+static void
+greeter_collect(Example__Greeter_Service *s, ProtobufCPushStream *requests,
 		Example__HelloReply_Closure closure, void *closure_data)
 {
-	(void) s; (void) first;
-	closure(NULL, closure_data);
-	return NULL;
+	(void) s;
+	protobuf_c_push_stream_discard(requests);
+	closure(NULL, &unimplemented, closure_data);
 }
 
 /* ---- the RPC thread ---- */
@@ -300,8 +305,9 @@ typedef struct {
 } Waiter;
 
 static void
-on_reply(const Example__HelloReply *reply, void *data)
+on_reply(const Example__HelloReply *reply, const ProtobufCError *error, void *data)
 {
+	(void) error;
 	Waiter *w = data;
 
 	pthread_mutex_lock(&w->mutex);

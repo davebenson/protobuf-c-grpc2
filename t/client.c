@@ -25,25 +25,25 @@ greeter_say_hello(Example__Greeter_Service *s, const Example__HelloRequest *req,
 	(void) s;
 	snprintf(text, sizeof text, "Hello, %s!", req->name);
 	reply.message = text;
-	cl(&reply, d);
+	cl(&reply, NULL, d);
 }
 
 static void
 greeter_say_hello_many(Example__Greeter_Service *s,
 		       const Example__HelloRequest *req,
-		       Example__HelloReply_Closure cl, void *d)
+		       ProtobufCPushStream *responses)
 {
 	(void) s; (void) req;
-	cl(NULL, d);
+	protobuf_c_push_stream_end(responses);
 }
 
-static ProtobufCInputStream *
-greeter_collect(Example__Greeter_Service *s, const Example__HelloRequest *first,
+static void
+greeter_collect(Example__Greeter_Service *s, ProtobufCPushStream *requests,
 		Example__HelloReply_Closure cl, void *d)
 {
-	(void) s; (void) first;
-	cl(NULL, d);
-	return NULL;
+	(void) s;
+	protobuf_c_push_stream_discard(requests);
+	cl(NULL, NULL, d);
 }
 
 /* ---- the test ---- */
@@ -85,7 +85,7 @@ static void
 on_call_done(const ProtobufCMethodDescriptor *m,
 	const ProtobufCGrpc2CallStatus *call_status, void *ud)
 {
-	ProtobufCGrpc2Status status = call_status->code;
+	ProtobufCErrorCode status = call_status->code;
 	const char *msg = call_status->message;
 
 	(void) m; (void) msg; (void) ud;
@@ -101,8 +101,9 @@ on_call_done(const ProtobufCMethodDescriptor *m,
 }
 
 static void
-on_reply(const Example__HelloReply *r, void *d)
+on_reply(const Example__HelloReply *r, const ProtobufCError *error, void *d)
 {
+	(void) error;
 	(void) d;
 	if (r != NULL)
 		snprintf(last_reply, sizeof last_reply, "%s", r->message);
@@ -125,7 +126,7 @@ step_cb(void *unused)
 	switch (phase) {
 	case 0:
 		/* A: nobody is listening, so connecting fails */
-		test_assert(n_done == 1 && last_status[0] == PROTOBUF_C_GRPC2_UNAVAILABLE);
+		test_assert(n_done == 1 && last_status[0] == PROTOBUF_C_ERROR_UNAVAILABLE);
 		{
 			/* B: the client is now backing off: this fails at once */
 			Example__HelloRequest req = EXAMPLE__HELLO_REQUEST__INIT;
@@ -134,7 +135,7 @@ step_cb(void *unused)
 			sync_status = -1;
 			example__greeter__say_hello(svc, &req, on_reply, NULL);
 			probing = 0;
-			test_assert(sync_status == PROTOBUF_C_GRPC2_UNAVAILABLE);
+			test_assert(sync_status == PROTOBUF_C_ERROR_UNAVAILABLE);
 		}
 		puts("client: connect failure and backoff ok");
 		start_server();
@@ -149,8 +150,8 @@ step_cb(void *unused)
 		break;
 	case 2:
 		test_assert(n_done == 3);
-		test_assert(last_status[1] == PROTOBUF_C_GRPC2_OK);
-		test_assert(last_status[2] == PROTOBUF_C_GRPC2_OK);
+		test_assert(last_status[1] == PROTOBUF_C_ERROR_OK);
+		test_assert(last_status[2] == PROTOBUF_C_ERROR_OK);
 		test_assert(strcmp(last_reply, "Hello, c2!") == 0 ||
 		       strcmp(last_reply, "Hello, c!") == 0);
 		puts("client: lazy connect and queued calls ok");
@@ -172,7 +173,7 @@ step_cb(void *unused)
 		phase = 5;
 		break;
 	case 5:
-		test_assert(n_done == 4 && last_status[3] == PROTOBUF_C_GRPC2_OK);
+		test_assert(n_done == 4 && last_status[3] == PROTOBUF_C_ERROR_OK);
 		test_assert(strcmp(last_reply, "Hello, d!") == 0);
 		puts("client: reconnect after server restart ok");
 		protobuf_c_grpc2_client_free(client);
@@ -198,7 +199,7 @@ static void
 free_test_call_done(const ProtobufCMethodDescriptor *m,
 	const ProtobufCGrpc2CallStatus *call_status, void *ud)
 {
-	ProtobufCGrpc2Status status = call_status->code;
+	ProtobufCErrorCode status = call_status->code;
 	const char *msg = call_status->message;
 
 	(void) m; (void) msg; (void) ud;
@@ -227,7 +228,7 @@ test_free_while_connecting(void)
 	example__greeter__say_hello(s, &req, on_reply, NULL);	/* starts connecting */
 	protobuf_c_grpc2_client_free(c);	/* ... which is cancelled */
 	test_loop_run(l);
-	test_assert(free_test_done == 1 && free_test_status == PROTOBUF_C_GRPC2_UNAVAILABLE);
+	test_assert(free_test_done == 1 && free_test_status == PROTOBUF_C_ERROR_UNAVAILABLE);
 	rv = test_loop_close(l);
 	test_assert(rv == 0);
 	puts("client: free while connecting ok");

@@ -24,11 +24,11 @@ pkg_check_modules(PROTOBUF_C REQUIRED IMPORTED_TARGET libprotobuf-c)
 include(CheckSymbolExists)
 set(CMAKE_REQUIRED_INCLUDES ${PROTOBUF_C_INCLUDE_DIRS})
 set(CMAKE_REQUIRED_LIBRARIES PkgConfig::PROTOBUF_C)
-check_symbol_exists(protobuf_c_message_copy_contiguous protobuf-c/protobuf-c.h HAVE_COPY_CONTIGUOUS)
+check_symbol_exists(protobuf_c_push_stream_alloc protobuf-c/protobuf-c-streams.h HAVE_PUSH_STREAM)
 unset(CMAKE_REQUIRED_INCLUDES)
 unset(CMAKE_REQUIRED_LIBRARIES)
-if(NOT HAVE_COPY_CONTIGUOUS)
-  message(FATAL_ERROR "protobuf-c is too old: protobuf_c_message_copy_contiguous() and streaming support are needed (the protobuf2 branch)")
+if(NOT HAVE_PUSH_STREAM)
+  message(FATAL_ERROR "protobuf-c is too old: protobuf-c-streams.h is needed (the protobuf2 branch)")
 endif()
 pkg_check_modules(NGHTTP2V2 REQUIRED IMPORTED_TARGET libnghttp2v2)
 # the text and base64 helpers (basic authentication); the OAuth credentials
@@ -173,7 +173,6 @@ install(FILES
   protobuf-c-grpc2/protobuf-c-grpc2.h
   protobuf-c-grpc2/protobuf-c-grpc2-io.h
   protobuf-c-grpc2/protobuf-c-grpc2-auth.h
-  protobuf-c-grpc2/protobuf-c-grpc2-status.h
   protobuf-c-grpc2/protobuf-c-grpc2-stats.h
   protobuf-c-grpc2/grpc2-reflection.pb-c.h
   DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/protobuf-c-grpc2)

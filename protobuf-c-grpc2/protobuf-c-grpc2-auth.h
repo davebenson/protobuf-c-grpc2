@@ -29,7 +29,6 @@
 #include <protobuf-c/protobuf-c.h>
 
 #include "protobuf-c-grpc2-io.h"
-#include "protobuf-c-grpc2-status.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -68,7 +67,7 @@ typedef struct ProtobufCGrpc2AuthCallInfo {
 
 /**
  * The result of ProtobufCGrpc2CallCredentials::get. `status` is
- * PROTOBUF_C_GRPC2_OK (0) with the `headers` to send with the call, or an
+ * PROTOBUF_C_ERROR_OK (0) with the `headers` to send with the call, or an
  * error status (typically UNAUTHENTICATED or UNAVAILABLE) and a `message`,
  * which fails the call. Header names must be lower case, must not start with
  * ':' or "grpc-", and are not to be content-type, te or user-agent; a bad
@@ -76,7 +75,7 @@ typedef struct ProtobufCGrpc2AuthCallInfo {
  * the call to `done`; they need only live that long.
  */
 typedef void (*ProtobufCGrpc2CredentialsDone)(
-	void *done_data, ProtobufCGrpc2Status status, const char *message,
+	void *done_data, ProtobufCErrorCode status, const char *message,
 	const ProtobufCGrpc2Header *headers, size_t n_headers);
 
 typedef struct ProtobufCGrpc2CallCredentials ProtobufCGrpc2CallCredentials;
@@ -108,14 +107,14 @@ struct ProtobufCGrpc2CallCredentials {
 /* Servers: authenticator */
 
 /**
- * The verdict of ProtobufCGrpc2ServerAuth::check. PROTOBUF_C_GRPC2_OK lets
+ * The verdict of ProtobufCGrpc2ServerAuth::check. PROTOBUF_C_ERROR_OK lets
  * the call proceed; `principal` is then an optional identity (a user name, say)
  * that the handler can read with protobuf_c_grpc2_current_call_principal().
  * Any other status (UNAUTHENTICATED, PERMISSION_DENIED...) ends the call with
  * that status and `message`; the handler is never invoked.
  */
 typedef void (*ProtobufCGrpc2AuthDone)(void *done_data,
-				       ProtobufCGrpc2Status status,
+				       ProtobufCErrorCode status,
 				       const char *message,
 				       const char *principal);
 
@@ -249,7 +248,7 @@ ProtobufCGrpc2ServerAuth *protobuf_c_grpc2_server_auth_new_bearer(
  * authenticator that knows the caller hands it.
  *
  * Answer through `done`, exactly once, now or later (from the loop thread):
- * PROTOBUF_C_GRPC2_OK to allow the call, else PERMISSION_DENIED (or another
+ * PROTOBUF_C_ERROR_OK to allow the call, else PERMISSION_DENIED (or another
  * status) and a message. `principal` may be NULL, or replace the identity the
  * authenticator found. Answering before returning is the fast path and costs
  * nothing extra. `info` is valid only until the function returns, like the

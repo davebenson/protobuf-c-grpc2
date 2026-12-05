@@ -15,6 +15,7 @@
 #include "greeter.pb-c.h"
 #include "free-port.h"
 #include "loop-backend.h"
+#include "stream-helpers.h"
 
 enum { M_SAY_HELLO };
 
@@ -59,18 +60,18 @@ greeter_say_hello(Example__Greeter_Service *s, const Example__HelloRequest *req,
 		return;
 	}
 	if (strcmp(req->name, "none") == 0) {
-		cl(NULL, d);		/* no response: an error */
+		cl(NULL, NULL, d);		/* no response: an error */
 		return;
 	}
 	snprintf(text, sizeof text, "Hello, %s!", req->name);
 	reply.message = text;
-	cl(&reply, d);
+	cl(&reply, NULL, d);
 }
 
 static void
 greeter_say_hello_many(Example__Greeter_Service *s,
 		       const Example__HelloRequest *req,
-		       Example__HelloReply_Closure cl, void *d)
+		       ProtobufCPushStream *responses)
 {
 	int i;
 	(void) s;
@@ -78,44 +79,66 @@ greeter_say_hello_many(Example__Greeter_Service *s,
 		Example__HelloReply reply = EXAMPLE__HELLO_REPLY__INIT;
 
 		reply.message = "again";
-		cl(&reply, d);
+		protobuf_c_push_stream_message(responses, &reply.base);
 	}
-	cl(NULL, d);
+	protobuf_c_push_stream_end(responses);
 }
 
 typedef struct {
-	ProtobufCInputStream base;
 	Example__HelloReply_Closure cl;
 	void *d;
 } Stream;
 
-static protobuf_c_boolean
-stream_send(ProtobufCInputStream *st, const ProtobufCMessage *m)
+static void
+collect_message(ProtobufCPushStream *st, const ProtobufCMessage *m)
 {
-	Stream *ss = (Stream *) st;
-
-	if (m == NULL) {
-		Example__HelloReply reply = EXAMPLE__HELLO_REPLY__INIT;
-
-		reply.message = "collected";
-		ss->cl(&reply, ss->d);
-		free(ss);
-	}
-	return 1;
+	(void) st; (void) m;
 }
 
-static ProtobufCInputStream *
-greeter_collect(Example__Greeter_Service *s, const Example__HelloRequest *first,
+static void
+collect_end(ProtobufCPushStream *st)
+{
+	Example__HelloReply reply = EXAMPLE__HELLO_REPLY__INIT;
+	Stream *ss = st->reader_data;
+
+	reply.message = "collected";
+	ss->cl(&reply, NULL, ss->d);
+}
+
+static void
+collect_error(ProtobufCPushStream *st, const ProtobufCError *error)
+{
+	Stream *ss = st->reader_data;
+
+	ss->cl(NULL, error, ss->d);
+}
+
+static void
+collect_destroy(ProtobufCPushStream *st)
+{
+	free(st->reader_data);
+}
+
+static void
+greeter_collect(Example__Greeter_Service *s, ProtobufCPushStream *requests,
 		Example__HelloReply_Closure cl, void *d)
 {
 	Stream *ss = calloc(1, sizeof(*ss));
-	(void) s; (void) first;
+	(void) s;
 	test_assert(ss != NULL);
-	ss->base.send = stream_send;
-	ss->base.input_descriptor = &example__hello_request__descriptor;
 	ss->cl = cl;
 	ss->d = d;
-	return &ss->base;
+	requests->message = collect_message;
+	requests->end = collect_end;
+	requests->error = collect_error;
+	requests->reader_data = ss;
+	requests->reader_destroy = collect_destroy;
+}
+
+static ProtobufCPushStream *
+replies_to(ProtobufCClosure fn, void *data)
+{
+	return test_responses(&example__hello_reply__descriptor, fn, data);
 }
 
 /* ---- one call's record ---- */
@@ -126,7 +149,7 @@ typedef struct {
 	int when;
 	int begins, replies, ends, statuses;
 	int in_cancel;		/* no callback may happen meanwhile */
-	ProtobufCGrpc2Status code;
+	ProtobufCErrorCode code;
 	ProtobufCGrpc2Client *client;
 	atomic_llong id;
 } Record;
@@ -164,9 +187,11 @@ rec_begin(const ProtobufCGrpc2BeginCallInfo *info, void *d)
 }
 
 static void
-rec_reply(const Example__HelloReply *m, void *d)
+rec_reply(const Example__HelloReply *m, const ProtobufCError *error, void *d)
 {
 	Record *r = d;
+
+	test_assert(m == NULL || error == NULL);
 
 	test_assert(!r->in_cancel && r->begins == 1 && r->statuses == 0);
 	if (m == NULL) {
@@ -205,7 +230,7 @@ caller_for(ProtobufCGrpc2ClientCaller *caller, ProtobufCService *handle,
 }
 
 static void
-check(const Record *r, ProtobufCGrpc2Status code, int replies, int ends)
+check(const Record *r, ProtobufCErrorCode code, int replies, int ends)
 {
 	if (r->code != code || r->replies != replies || r->ends != ends)
 		fprintf(stderr, "cancel: %s, %d replies, %d ends\n",
@@ -231,7 +256,7 @@ static Record r_ok = { .when = CANCEL_NEVER },
 	r_worker = { .when = CANCEL_LATER },
 	r_blocked = { .when = CANCEL_LATER };
 
-static Example__HelloRequest__InputStream *collect_in;
+static TestUp *collect_in;
 
 static int64_t
 creds_call_id(void)
@@ -311,7 +336,7 @@ worker(void *unused)
 	caller_for(&caller, svc, &r_sync);
 	result = protobuf_c_grpc2_client_call_sync(&caller.service, M_SAY_HELLO,
 						   &req.base);
-	test_assert(result.status->code == PROTOBUF_C_GRPC2_CANCELLED);
+	test_assert(result.status->code == PROTOBUF_C_ERROR_CANCELLED);
 	test_assert(result.response == NULL);
 	protobuf_c_grpc2_sync_call_result_clear(&result);
 
@@ -325,7 +350,7 @@ worker(void *unused)
 	caller_for(&caller, svc, &r_blocked);
 	result = protobuf_c_grpc2_client_call_sync(&caller.service, M_SAY_HELLO,
 						   &req.base);
-	test_assert(result.status->code == PROTOBUF_C_GRPC2_CANCELLED);
+	test_assert(result.status->code == PROTOBUF_C_ERROR_CANCELLED);
 	protobuf_c_grpc2_sync_call_result_clear(&result);
 	atomic_store(&worker_done, 1);
 	return NULL;
@@ -347,7 +372,7 @@ finish(void)
 
 	reply.message = "late";
 	for (i = 0; i < n_parked; i++)
-		parked[i].cl(&reply, parked[i].d);
+		parked[i].cl(&reply, NULL, parked[i].d);
 	protobuf_c_grpc2_client_free(client);
 	protobuf_c_grpc2_client_free(stuck);
 	protobuf_c_grpc2_client_free(slow_creds);
@@ -369,10 +394,13 @@ tick_cb(void *unused)
 	if (++ticks == 5) {
 		cancel(&r_later);
 		cancel(&r_collect);
-		test_assert(!example__hello_request__input_stream__send(
-				    collect_in, &(Example__HelloRequest)
-				    EXAMPLE__HELLO_REQUEST__INIT));
-		example__hello_request__input_stream__send(collect_in, NULL);
+		{
+			Example__HelloRequest late = EXAMPLE__HELLO_REQUEST__INIT;
+
+			/* dropped, and the end is no half-close */
+			test_send(collect_in, &late.base);
+		}
+		test_end(collect_in);
 		cancel(&r_stuck);
 		cancel(&r_creds);
 		test_assert(r_later.statuses == 0 && r_stuck.statuses == 0 &&
@@ -383,7 +411,7 @@ tick_cb(void *unused)
 	if (!backoff_tried && r_dead.statuses == 1) {
 		backoff_tried = 1;
 		say_hello(dead_svc, "x", &r_backoff, 0);
-		check(&r_backoff, PROTOBUF_C_GRPC2_UNAVAILABLE, 0, 1);
+		check(&r_backoff, PROTOBUF_C_ERROR_UNAVAILABLE, 0, 1);
 	}
 	if (ticks > 20 && backoff_tried && atomic_load(&worker_done) &&
 	    r_ok.statuses && r_begin.statuses && r_later.statuses &&
@@ -393,7 +421,7 @@ tick_cb(void *unused)
 		/* the credentials arrive after all: nothing must come of it */
 		ProtobufCGrpc2Header h = { "authorization", "Bearer x" };
 
-		held_done(held_done_data, PROTOBUF_C_GRPC2_OK, NULL, &h, 1);
+		held_done(held_done_data, PROTOBUF_C_ERROR_OK, NULL, &h, 1);
 		finish();
 	} else {
 		timer_io->timer_start(timer_io, tick_timer, 10);
@@ -478,12 +506,12 @@ main(void)
 	say_hello(svc, "park", &r_later, 0);
 	req.count = 5;
 	caller_for(&caller, svc, &r_many);
-	example__greeter__say_hello_many(&caller.service, &req, rec_reply,
-					 &r_many);
+	example__greeter__say_hello_many(&caller.service, &req,
+		replies_to((ProtobufCClosure) rec_reply, &r_many));
 	caller_for(&caller, svc, &r_collect);
-	collect_in = example__greeter__collect(&caller.service, NULL, rec_reply,
-					       &r_collect);
-	test_assert(collect_in != NULL);
+	collect_in = test_up(&example__hello_request__descriptor);
+	example__greeter__collect(&caller.service, collect_in->stream,
+				  rec_reply, &r_collect);
 	say_hello(stuck_svc, "x", &r_stuck, 0);
 	say_hello(stuck_svc, "x", &r_stuck_deadline, 30);
 	say_hello(creds_svc, "x", &r_creds, 0);
@@ -493,20 +521,20 @@ main(void)
 	test_loop_run(loop);
 	test_assert(pthread_join(th, NULL) == 0);
 
-	check(&r_ok, PROTOBUF_C_GRPC2_OK, 1, 0);
-	check(&r_begin, PROTOBUF_C_GRPC2_CANCELLED, 0, 1);
-	check(&r_later, PROTOBUF_C_GRPC2_CANCELLED, 0, 1);
-	check(&r_many, PROTOBUF_C_GRPC2_CANCELLED, 2, 1);
-	check(&r_collect, PROTOBUF_C_GRPC2_CANCELLED, 0, 1);
-	check(&r_stuck, PROTOBUF_C_GRPC2_CANCELLED, 0, 1);
-	check(&r_stuck_deadline, PROTOBUF_C_GRPC2_DEADLINE_EXCEEDED, 0, 1);
-	check(&r_creds, PROTOBUF_C_GRPC2_CANCELLED, 0, 1);
-	check(&r_dead, PROTOBUF_C_GRPC2_UNAVAILABLE, 0, 1);
-	check(&r_foreign, PROTOBUF_C_GRPC2_CANCELLED, 0, 1);
+	check(&r_ok, PROTOBUF_C_ERROR_OK, 1, 0);
+	check(&r_begin, PROTOBUF_C_ERROR_CANCELLED, 0, 1);
+	check(&r_later, PROTOBUF_C_ERROR_CANCELLED, 0, 1);
+	check(&r_many, PROTOBUF_C_ERROR_CANCELLED, 2, 1);
+	check(&r_collect, PROTOBUF_C_ERROR_CANCELLED, 0, 1);
+	check(&r_stuck, PROTOBUF_C_ERROR_CANCELLED, 0, 1);
+	check(&r_stuck_deadline, PROTOBUF_C_ERROR_DEADLINE_EXCEEDED, 0, 1);
+	check(&r_creds, PROTOBUF_C_ERROR_CANCELLED, 0, 1);
+	check(&r_dead, PROTOBUF_C_ERROR_UNAVAILABLE, 0, 1);
+	check(&r_foreign, PROTOBUF_C_ERROR_CANCELLED, 0, 1);
 	/* the waiting call has a closure of its own */
-	check(&r_sync, PROTOBUF_C_GRPC2_CANCELLED, 0, 0);
-	check(&r_worker, PROTOBUF_C_GRPC2_CANCELLED, 0, 1);
-	check(&r_blocked, PROTOBUF_C_GRPC2_CANCELLED, 0, 0);
+	check(&r_sync, PROTOBUF_C_ERROR_CANCELLED, 0, 0);
+	check(&r_worker, PROTOBUF_C_ERROR_CANCELLED, 0, 1);
+	check(&r_blocked, PROTOBUF_C_ERROR_CANCELLED, 0, 0);
 	/* an ID kept after its call is over is harmless */
 	test_assert(atomic_load(&r_ok.id) > 0 &&
 		    atomic_load(&r_ok.id) != atomic_load(&r_later.id));

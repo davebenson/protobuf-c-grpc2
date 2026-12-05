@@ -43,12 +43,12 @@ finish_cb(uv_timer_t *t)
 }
 
 /* Called once for every finished call, whatever its type. This is also
- * where errors show up: closures only see a NULL message. */
+ * where this program reports errors. */
 static void
 on_call_done(const ProtobufCMethodDescriptor *method,
 	const ProtobufCGrpc2CallStatus *call_status, void *user_data)
 {
-	ProtobufCGrpc2Status status = call_status->code;
+	ProtobufCErrorCode status = call_status->code;
 	const char *message = call_status->message;
 
 	(void) user_data;
@@ -56,20 +56,42 @@ on_call_done(const ProtobufCMethodDescriptor *method,
 	printf("client: %s finished: %s%s%s\n", method->name,
 	       protobuf_c_grpc2_status_name(status), message ? " - " : "",
 	       message ? message : "");
-	if (status != PROTOBUF_C_GRPC2_OK)
+	if (status != PROTOBUF_C_ERROR_OK)
 		calls_failed++;
 	if (--calls_pending == 0)
 		uv_timer_start(&finish_timer, finish_cb, 0, 0);
 }
 
+/* A unary call's outcome: the reply, or why there is none. */
 static void
-on_reply(const Example__HelloReply *reply, void *closure_data)
+on_reply(const Example__HelloReply *reply, const ProtobufCError *error,
+	 void *closure_data)
 {
 	const char *what = closure_data;
 
-	if (reply == NULL)		/* end of stream (or failure) */
-		return;
-	printf("client: %s reply: %s\n", what, reply->message);
+	(void) error;		/* on_call_done() reports it */
+	if (reply != NULL)
+		printf("client: %s reply: %s\n", what, reply->message);
+}
+
+/* The reader's part of a stream of replies. */
+static void
+many_message(ProtobufCPushStream *replies, const ProtobufCMessage *message)
+{
+	on_reply((const Example__HelloReply *) message, NULL,
+		 replies->reader_data);
+}
+
+static void
+many_end(ProtobufCPushStream *replies)
+{
+	(void) replies;
+}
+
+static void
+many_error(ProtobufCPushStream *replies, const ProtobufCError *error)
+{
+	(void) replies; (void) error;
 }
 
 static void
@@ -78,7 +100,7 @@ start_calls(void)
 	Example__HelloRequest req = EXAMPLE__HELLO_REQUEST__INIT;
 	ProtobufCService *greeter = protobuf_c_grpc2_client_get_service(
 		client, &example__greeter__descriptor);
-	Example__HelloRequest__InputStream *in;
+	ProtobufCPushStream *requests, *replies;
 	static const char *const friends[] = { "alice", "bob", "carol" };
 	size_t i;
 
@@ -89,19 +111,26 @@ start_calls(void)
 	req.name = (char *) name;
 	example__greeter__say_hello(greeter, &req, on_reply, "SayHello");
 
+	/* server streaming: we make the stream the replies are written to */
 	req.count = 3;
-	example__greeter__say_hello_many(greeter, &req, on_reply, "SayHelloMany");
+	replies = protobuf_c_push_stream_alloc(&example__hello_reply__descriptor,
+					       NULL);
+	replies->message = many_message;
+	replies->end = many_end;
+	replies->error = many_error;
+	replies->reader_data = "SayHelloMany";
+	example__greeter__say_hello_many(greeter, &req, replies);
 
-	/* client streaming: returns the stream to send requests on */
-	in = example__greeter__collect(greeter, NULL, on_reply, "Collect");
-	for (i = 0; in != NULL && i < sizeof friends / sizeof friends[0]; i++) {
+	/* client streaming: we make the stream, the call reads it */
+	requests = protobuf_c_push_stream_alloc(
+		&example__hello_request__descriptor, NULL);
+	example__greeter__collect(greeter, requests, on_reply, "Collect");
+	for (i = 0; i < sizeof friends / sizeof friends[0]; i++) {
 		req.name = (char *) friends[i];
-		example__hello_request__input_stream__send(in, &req);
+		protobuf_c_push_stream_message(requests, &req.base);
 	}
-	if (in != NULL) {
-		/* end of requests; this also releases the stream */
-		example__hello_request__input_stream__send(in, NULL);
-	}
+	/* end of requests; this also frees the stream */
+	protobuf_c_push_stream_end(requests);
 }
 
 int

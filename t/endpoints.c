@@ -19,6 +19,7 @@
 #include "loop-backend.h"
 #include "tls-backend.h"
 #include "free-port.h"
+#include "stream-helpers.h"
 
 /* ---- the service ---- */
 
@@ -32,24 +33,31 @@ greeter_say_hello(Example__Greeter_Service *s, const Example__HelloRequest *req,
 	(void) s;
 	snprintf(text, n, "Hello, %s!", req->name);
 	reply.message = text;
-	cl(&reply, d);
+	cl(&reply, NULL, d);
 	free(text);
 }
 
-static Example__HelloReply_Closure slow_closure;
-static void *slow_closure_data;
+static ProtobufCPushStream *slow_responses;
+static int slow_cancels;
+
+static void
+slow_cancel(ProtobufCPushStream *s)
+{
+	(void) s;
+	slow_cancels++;
+}
 
 static void
 greeter_say_hello_many(Example__Greeter_Service *s,
 		       const Example__HelloRequest *req,
-		       Example__HelloReply_Closure cl, void *d)
+		       ProtobufCPushStream *responses)
 {
 	int i;
 	(void) s;
 	if (strcmp(req->name, "slow") == 0) {
 		/* never answers by itself: only the deadline can end this call */
-		slow_closure = cl;
-		slow_closure_data = d;
+		responses->cancel = slow_cancel;
+		slow_responses = responses;
 		return;
 	}
 	for (i = 1; i <= req->count; i++) {
@@ -57,48 +65,65 @@ greeter_say_hello_many(Example__Greeter_Service *s,
 		char text[64];
 		snprintf(text, sizeof text, "#%d", i);
 		reply.message = text;
-		cl(&reply, d);
+		protobuf_c_push_stream_message(responses, &reply.base);
 	}
-	cl(NULL, d);
+	protobuf_c_push_stream_end(responses);
 }
 
 typedef struct {
-	ProtobufCInputStream base;
 	int total;
 	Example__HelloReply_Closure cl;
 	void *d;
 } SumStream;
 
-static protobuf_c_boolean
-sum_send(ProtobufCInputStream *st, const ProtobufCMessage *m)
+static void
+sum_message(ProtobufCPushStream *st, const ProtobufCMessage *m)
 {
-	SumStream *ss = (SumStream *) st;
-	if (m != NULL) {
-		ss->total += ((const Example__HelloRequest *) m)->count;
-	} else {
-		Example__HelloReply reply = EXAMPLE__HELLO_REPLY__INIT;
-		char text[64];
-		snprintf(text, sizeof text, "total=%d", ss->total);
-		reply.message = text;
-		ss->cl(&reply, ss->d);
-		free(ss);		/* the end of the stream releases it */
-	}
-	return 1;
+	SumStream *ss = st->reader_data;
+
+	ss->total += ((const Example__HelloRequest *) m)->count;
 }
 
-static ProtobufCInputStream *
-greeter_collect(Example__Greeter_Service *s, const Example__HelloRequest *first,
+static void
+sum_end(ProtobufCPushStream *st)
+{
+	SumStream *ss = st->reader_data;
+	Example__HelloReply reply = EXAMPLE__HELLO_REPLY__INIT;
+	char text[64];
+
+	snprintf(text, sizeof text, "total=%d", ss->total);
+	reply.message = text;
+	ss->cl(&reply, NULL, ss->d);
+}
+
+static void
+sum_error(ProtobufCPushStream *st, const ProtobufCError *error)
+{
+	SumStream *ss = st->reader_data;
+
+	ss->cl(NULL, error, ss->d);
+}
+
+static void
+sum_destroy(ProtobufCPushStream *st)
+{
+	free(st->reader_data);
+}
+
+static void
+greeter_collect(Example__Greeter_Service *s, ProtobufCPushStream *requests,
 		Example__HelloReply_Closure cl, void *d)
 {
 	SumStream *ss = calloc(1, sizeof(*ss));
 	(void) s;
-	ss->base.send = sum_send;
-	ss->base.input_descriptor = &example__hello_request__descriptor;
+	test_assert(ss != NULL);
 	ss->cl = cl;
 	ss->d = d;
-	if (first != NULL)
-		sum_send(&ss->base, &first->base);
-	return &ss->base;
+	requests->message = sum_message;
+	requests->end = sum_end;
+	requests->error = sum_error;
+	requests->reader_data = ss;
+	requests->reader_destroy = sum_destroy;
 }
 
 /* ---- the run ---- */
@@ -123,7 +148,7 @@ static void
 on_call_done(const ProtobufCMethodDescriptor *m,
 	const ProtobufCGrpc2CallStatus *call_status, void *ud)
 {
-	ProtobufCGrpc2Status status = call_status->code;
+	ProtobufCErrorCode status = call_status->code;
 	const char *msg = call_status->message;
 
 	(void) m; (void) msg; (void) ud;
@@ -131,22 +156,30 @@ on_call_done(const ProtobufCMethodDescriptor *m,
 		fast_fail_status = status;
 		return;
 	}
-	if (status == PROTOBUF_C_GRPC2_OK)
+	if (status == PROTOBUF_C_ERROR_OK)
 		n_ok++;
 	else
 		n_failed++;
-	if (status == PROTOBUF_C_GRPC2_DEADLINE_EXCEEDED)
+	if (status == PROTOBUF_C_ERROR_DEADLINE_EXCEEDED)
 		n_deadline++;
 	if (--pending == 0)
 		timer_io->timer_start(timer_io, finish_timer, 0);
 }
 
 static void
-on_reply(const Example__HelloReply *r, void *d)
+on_reply(const Example__HelloReply *r, const ProtobufCError *error, void *d)
 {
+	(void) error;
 	(void) d;
 	if (r != NULL && reply_count < 8)
 		snprintf(replies[reply_count++], sizeof replies[0], "%.150s", r->message);
+}
+
+static ProtobufCPushStream *
+replies_stream(void)
+{
+	return test_responses(&example__hello_reply__descriptor,
+			      (ProtobufCClosure) on_reply, NULL);
 }
 
 static void
@@ -162,7 +195,7 @@ finish_cb(void *unused)
 		probing = 1;
 		example__greeter__say_hello(svc, &req, on_reply, NULL);
 		probing = 0;
-		test_assert(fast_fail_status == PROTOBUF_C_GRPC2_UNAVAILABLE);
+		test_assert(fast_fail_status == PROTOBUF_C_ERROR_UNAVAILABLE);
 	}
 	protobuf_c_grpc2_client_free(client);
 	client = NULL;
@@ -179,21 +212,21 @@ start_calls(void)
 {
 	ProtobufCService *svc2;
 	Example__HelloRequest req = EXAMPLE__HELLO_REQUEST__INIT;
-	Example__HelloRequest__InputStream *in;
+	TestUp *in;
 	int i;
 
 	pending = 4;
 	req.name = "tls";
 	example__greeter__say_hello(svc, &req, on_reply, NULL);
 	req.count = 2;
-	example__greeter__say_hello_many(svc, &req, on_reply, NULL);
-	in = example__greeter__collect(svc, NULL, on_reply, NULL);
-	test_assert(in != NULL);
+	example__greeter__say_hello_many(svc, &req, replies_stream());
+	in = test_up(&example__hello_request__descriptor);
+	example__greeter__collect(svc, in->stream, on_reply, NULL);
 	for (i = 1; i <= 4; i++) {
 		req.count = i;
-		example__hello_request__input_stream__send(in, &req);
+		test_send(in, &req.base);
 	}
-	example__hello_request__input_stream__send(in, NULL);	/* the end */
+	test_end(in);
 
 	/* a call that the server never answers, with a 150 ms deadline: the
 	 * server's own timer (set up by the builder) must end it */
@@ -202,7 +235,7 @@ start_calls(void)
 	test_assert(protobuf_c_grpc2_client_service_set_timeout_ms(svc2, 150) == 0);
 	req.name = "slow";
 	req.count = 1;
-	example__greeter__say_hello_many(svc2, &req, on_reply, NULL);
+	example__greeter__say_hello_many(svc2, &req, replies_stream());
 }
 
 /*
@@ -283,7 +316,8 @@ run(int mode)
 
 	mode_ = mode;
 	n_ok = n_failed = n_deadline = reply_count = 0;
-	slow_closure = NULL;
+	slow_responses = NULL;
+	slow_cancels = 0;
 	loop = test_loop_new();
 	test_assert(loop != NULL);
 
@@ -351,7 +385,7 @@ run(int mode)
 	} else {
 		int i, found_hello = 0, found_total = 0, found_2 = 0;
 		test_assert(n_ok == 3 && n_failed == 1 && n_deadline == 1);
-		test_assert(slow_closure != NULL);
+		test_assert(slow_responses != NULL && slow_cancels == 1);
 		test_assert(reply_count == 4);
 		for (i = 0; i < reply_count; i++) {
 			found_hello |= strcmp(replies[i], "Hello, tls!") == 0;
@@ -361,8 +395,8 @@ run(int mode)
 		test_assert(found_hello && found_2 && found_total);
 	}
 	test_assert(server == NULL && client == NULL);
-	if (slow_closure != NULL)
-		slow_closure(NULL, slow_closure_data);	/* ends it; frees the call */
+	if (slow_responses != NULL)
+		protobuf_c_push_stream_end(slow_responses);	/* frees the call */
 	rv = test_loop_close(loop);		/* fails if anything leaked */
 	test_assert(rv == 0);
 }

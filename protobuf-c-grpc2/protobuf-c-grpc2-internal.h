@@ -135,11 +135,32 @@ void protobuf_c_grpc2__server_shared_unref(ServerShared *shared);
 /* The closure to give a handler instead of the call's own, for a thread_safe
  * server: NULL (and the call carries on) if it cannot be allocated. */
 void *protobuf_c_grpc2__safe_closure_new(ServerShared *shared, struct Call *call,
-					 const ProtobufCMessageDescriptor *output,
-					 bool output_streaming);
-void protobuf_c_grpc2__safe_closure(const ProtobufCMessage *msg, void *data);
-/* protobuf-c-grpc2.c: the call's own response closure, for the loop thread */
-void protobuf_c_grpc2__server_respond(struct Call *call, const ProtobufCMessage *msg);
+					 const ProtobufCMessageDescriptor *output);
+void protobuf_c_grpc2__safe_closure(const ProtobufCMessage *msg,
+				    const ProtobufCError *error, void *data);
+
+/* A server call's stream of responses: what stands between the handler, which
+ * writes it, and the call. `shared` is NULL unless the server is thread_safe,
+ * and then the handler may write from any thread. */
+typedef struct ResponseStream ResponseStream;
+/* NULL if out of memory; `*stream` is the one to give the handler. */
+ResponseStream *protobuf_c_grpc2__responses_new(
+	ServerShared *shared, struct Call *call,
+	const ProtobufCMessageDescriptor *output, ProtobufCPushStream **stream);
+/* Tell the handler, if it has not finished the stream, that no more is wanted.
+ * Loop thread only. */
+void protobuf_c_grpc2__responses_cancel(ResponseStream *rs);
+
+/* protobuf-c-grpc2.c, for the loop thread: the outcome of a call with one
+ * response; and for a stream of responses, one of them, and its finish
+ * (`error` is NULL for end()). */
+void protobuf_c_grpc2__server_respond(struct Call *call,
+				      const ProtobufCMessage *msg,
+				      const ProtobufCError *error);
+void protobuf_c_grpc2__server_stream_message(struct Call *call,
+					     const ProtobufCMessage *msg);
+void protobuf_c_grpc2__server_stream_done(struct Call *call,
+					  const ProtobufCError *error);
 void protobuf_c_grpc2__server_io_free(ProtobufCGrpc2Server *server);
 
 /* ---- clients (client.c, used by protobuf-c-grpc2.c) ---- */
@@ -191,30 +212,31 @@ void protobuf_c_grpc2__call_cancel(struct Call *call);
 /* -1 if `service` is neither */
 int protobuf_c_grpc2__resolve(ProtobufCService *service,
 			      ProtobufCGrpc2__Target *target);
-/* Start a call, on this thread or by way of the loop as need be. */
-ProtobufCInputStream *protobuf_c_grpc2__invoke(
-	const ProtobufCGrpc2__Target *target, unsigned index_and_flags,
-	const ProtobufCMessage *input, ProtobufCClosure closure,
-	void *closure_data);
+/* Start a call, on this thread or by way of the loop as need be. `data` is
+ * what invoke() was given. */
+void protobuf_c_grpc2__invoke(const ProtobufCGrpc2__Target *target,
+			      const ProtobufCInvokeData *data);
 
 /* A thread_safe client, called from a thread other than its home thread. */
 int protobuf_c_grpc2__client_is_foreign(const ProtobufCGrpc2Client *client);
-ProtobufCInputStream *protobuf_c_grpc2__client_invoke_foreign(
-	const ProtobufCGrpc2__Target *target, unsigned index_and_flags,
-	const ProtobufCMessage *input, ProtobufCClosure closure,
-	void *closure_data);
-/* What client_invoke does on the loop thread. */
-ProtobufCInputStream *protobuf_c_grpc2__client_invoke_local(
-	const ProtobufCGrpc2__Target *target, unsigned index_and_flags,
-	const ProtobufCMessage *input, ProtobufCClosure closure,
-	void *closure_data);
+void protobuf_c_grpc2__client_invoke_foreign(
+	const ProtobufCGrpc2__Target *target, const ProtobufCInvokeData *data);
+/* What client_invoke does on the loop thread. For a call made on another
+ * thread the streams have been wired up there already, and `foreign` says so. */
+void protobuf_c_grpc2__client_invoke_local(
+	const ProtobufCGrpc2__Target *target, const ProtobufCInvokeData *data,
+	bool foreign);
 
-/* A call that never got under way: tell all who are to be told. */
+/* A call that never got under way: tell all who are to be told. The caller
+ * has seen to a stream of requests (see protobuf_c_grpc2__refuse_requests). */
 void protobuf_c_grpc2__fail_unstarted(
 	const ProtobufCGrpc2__Target *target,
 	ProtobufCGrpc2CallDoneFn on_call_done, void *user_data,
-	const ProtobufCMethodDescriptor *method, ProtobufCClosure closure,
-	void *closure_data, int code, const char *message);
+	const ProtobufCMethodDescriptor *method,
+	const ProtobufCInvokeData *data, int code, const char *message);
+/* A stream of requests of a call that will not happen: whatever is written to
+ * it is dropped. NULL is ignored. */
+void protobuf_c_grpc2__refuse_requests(ProtobufCPushStream *requests);
 
 /* Deadlines (and cancellations) of calls on a connection that has no stream
  * under it yet: ns until the next, or -1; and act on those that are due. */

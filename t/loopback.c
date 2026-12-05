@@ -9,19 +9,23 @@
 
 #include "protobuf-c-grpc2/protobuf-c-grpc2.h"
 #include "t/loopback.pb-c.h"
+#include "t/stream-helpers.h"
 
 /* ---- server implementation ---- */
 
+/* One call of a method that streams, on the server. */
 typedef struct {
-	ProtobufCInputStream base;
 	int sum;
-	int echo;
-	int destroyed;
-	ProtobufCClosure closure;
+	int mode;			/* 0: sum; 1: echo; 2: echo one */
+	ProtobufCPushStream *responses;	/* of a bidirectional method */
+	Loopback__Rsp_Closure closure;	/* else */
 	void *closure_data;
+	int answered;
 } ServerStream;
 
 static int server_streams_destroyed;
+static int server_ends, server_errors;	/* how the requests finished */
+static ProtobufCErrorCode server_error_code;
 
 static void
 impl_unary(Loopback__Counter_Service *s, const Loopback__Req *in,
@@ -31,123 +35,180 @@ impl_unary(Loopback__Counter_Service *s, const Loopback__Req *in,
 	(void) s;
 	rsp.n = in->n + 1;
 	rsp.text = in->text;
-	cl(&rsp, d);
+	cl(&rsp, NULL, d);
 }
 
 static void
 impl_down(Loopback__Counter_Service *s, const Loopback__Req *in,
-	  Loopback__Rsp_Closure cl, void *d)
+	  ProtobufCPushStream *responses)
 {
 	int i;
 	(void) s;
 	for (i = in->n; i > 0; i--) {
 		Loopback__Rsp rsp = LOOPBACK__RSP__INIT;
 		rsp.n = i;
-		cl(&rsp, d);
+		protobuf_c_push_stream_message(responses, &rsp.base);
 	}
-	cl(NULL, d);
+	protobuf_c_push_stream_end(responses);
 }
 
-/* NULL ends the stream: answer, and release it. */
-static protobuf_c_boolean
-ss_send(ProtobufCInputStream *st, const ProtobufCMessage *m)
+static void
+ss_message(ProtobufCPushStream *st, const ProtobufCMessage *m)
 {
-	ServerStream *ss = (ServerStream *) st;
-	if (m != NULL) {
-		const Loopback__Req *r = (const Loopback__Req *) m;
-		ss->sum += r->n;
-		if (ss->echo) {
-			Loopback__Rsp rsp = LOOPBACK__RSP__INIT;
-			rsp.n = r->n * 10;
-			ss->closure(&rsp.base, ss->closure_data);
-		}
-		if (ss->echo == 2)	/* finishes the call from inside send() */
-			ss->closure(NULL, ss->closure_data);
-		return 1;
+	ServerStream *ss = st->reader_data;
+	const Loopback__Req *r = (const Loopback__Req *) m;
+
+	ss->sum += r->n;
+	if (ss->mode != 0 && !ss->answered) {
+		Loopback__Rsp rsp = LOOPBACK__RSP__INIT;
+		rsp.n = r->n * 10;
+		protobuf_c_push_stream_message(ss->responses, &rsp.base);
 	}
-	if (ss->echo == 2) {
-		/* the call is over already */
-	} else if (ss->echo) {
-		ss->closure(NULL, ss->closure_data);
+	if (ss->mode == 2 && !ss->answered) {
+		/* finishes the call from inside message() */
+		ss->answered = 1;
+		protobuf_c_push_stream_end(ss->responses);
+	}
+}
+
+static void
+ss_end(ProtobufCPushStream *st)
+{
+	ServerStream *ss = st->reader_data;
+
+	server_ends++;
+	if (ss->answered)
+		return;
+	ss->answered = 1;
+	if (ss->mode != 0) {
+		protobuf_c_push_stream_end(ss->responses);
 	} else {
 		Loopback__Rsp rsp = LOOPBACK__RSP__INIT;
 		rsp.n = ss->sum;
-		ss->closure(&rsp.base, ss->closure_data);
+		ss->closure(&rsp, NULL, ss->closure_data);
 	}
-	server_streams_destroyed++;
-	free(st);
-	return 1;
 }
 
-static ProtobufCInputStream *
-new_server_stream(const Loopback__Req *in, ProtobufCClosure cl, void *d, int echo)
+static void
+ss_error(ProtobufCPushStream *st, const ProtobufCError *error)
+{
+	ServerStream *ss = st->reader_data;
+
+	server_errors++;
+	server_error_code = error->code;
+	if (ss->answered)
+		return;
+	ss->answered = 1;
+	if (ss->mode != 0)
+		protobuf_c_push_stream_error(ss->responses, error);
+	else
+		ss->closure(NULL, error, ss->closure_data);
+}
+
+static void
+ss_destroy(ProtobufCPushStream *st)
+{
+	server_streams_destroyed++;
+	free(st->reader_data);
+}
+
+static ServerStream *
+new_server_stream(ProtobufCPushStream *requests, int mode)
 {
 	ServerStream *ss = calloc(1, sizeof(*ss));
-	ss->base.send = ss_send;
-	ss->base.input_descriptor = &loopback__req__descriptor;
-	ss->closure = cl;
-	ss->closure_data = d;
-	ss->echo = echo;
-	if (in != NULL)
-		ss_send(&ss->base, &in->base);
-	return &ss->base;
+
+	test_assert(ss != NULL);
+	ss->mode = mode;
+	requests->message = ss_message;
+	requests->end = ss_end;
+	requests->error = ss_error;
+	requests->reader_data = ss;
+	requests->reader_destroy = ss_destroy;
+	return ss;
 }
 
-static ProtobufCInputStream *
-impl_up(Loopback__Counter_Service *s, const Loopback__Req *in,
+static void
+impl_up(Loopback__Counter_Service *s, ProtobufCPushStream *requests,
 	Loopback__Rsp_Closure cl, void *d)
 {
+	ServerStream *ss = new_server_stream(requests, 0);
+
 	(void) s;
-	return new_server_stream(in, (ProtobufCClosure) cl, d, 0);
+	ss->closure = cl;
+	ss->closure_data = d;
 }
 
-static ProtobufCInputStream *
-impl_both(Loopback__Counter_Service *s, const Loopback__Req *in,
-	  Loopback__Rsp_Closure cl, void *d)
+static void
+impl_both(Loopback__Counter_Service *s, ProtobufCPushStream *requests,
+	  ProtobufCPushStream *responses)
 {
 	(void) s;
-	return new_server_stream(in, (ProtobufCClosure) cl, d, 1);
+	new_server_stream(requests, 1)->responses = responses;
 }
 
 static void
 impl_fail(Loopback__Counter_Service *s, const Loopback__Req *in,
 	  Loopback__Rsp_Closure cl, void *d)
 {
-	(void) s; (void) in;
-	cl(NULL, d);
+	static const ProtobufCError error = {
+		PROTOBUF_C_ERROR_NOT_FOUND, "no such thing"
+	};
+
+	(void) s;
+	if (in->n < 0)
+		cl(NULL, &error, d);	/* a status of the handler's */
+	else
+		cl(NULL, NULL, d);	/* none given: UNKNOWN */
 }
 
-/* Hold: stash the response closure so it can be called after the call died. */
-static ProtobufCClosure held_closure;
-static void *held_closure_data;
+/* Hold: keep the responses, so they can be written after the call died. */
+static ProtobufCPushStream *held_responses;
+static int held_cancels;
 
-static ProtobufCInputStream *
-impl_hold(Loopback__Counter_Service *s, const Loopback__Req *in,
-	  Loopback__Rsp_Closure cl, void *d)
+static void
+held_cancel(ProtobufCPushStream *s)
 {
-	(void) s; (void) in;
-	held_closure = (ProtobufCClosure) cl;
-	held_closure_data = d;
-	return new_server_stream(NULL, (ProtobufCClosure) cl, d, 0);
+	(void) s;
+	held_cancels++;
+}
+
+static void
+hold_nothing(ProtobufCPushStream *st, const ProtobufCMessage *m)
+{
+	(void) st; (void) m;
+}
+
+static void
+impl_hold(Loopback__Counter_Service *s, ProtobufCPushStream *requests,
+	  ProtobufCPushStream *responses)
+{
+	(void) s;
+	/* the requests are ignored altogether */
+	protobuf_c_push_stream_discard(requests);
+	requests->message = hold_nothing;
+	responses->cancel = held_cancel;
+	held_responses = responses;
 }
 
 /* Reject: fail immediately, before consuming any of the input stream. */
-static ProtobufCInputStream *
-impl_reject(Loopback__Counter_Service *s, const Loopback__Req *in,
+static void
+impl_reject(Loopback__Counter_Service *s, ProtobufCPushStream *requests,
 	    Loopback__Rsp_Closure cl, void *d)
 {
-	(void) s; (void) in;
-	cl(NULL, d);
-	return new_server_stream(NULL, (ProtobufCClosure) cl, d, 0);
+	ServerStream *ss = new_server_stream(requests, 0);
+
+	(void) s;
+	ss->answered = 1;
+	cl(NULL, NULL, d);
 }
 
-/* Early: echoes the first message and finishes the call from inside send(). */
-static ProtobufCInputStream *
-impl_early(Loopback__Counter_Service *s, const Loopback__Req *in,
-	   Loopback__Rsp_Closure cl, void *d)
+/* Early: echoes the first message and finishes the call from inside it. */
+static void
+impl_early(Loopback__Counter_Service *s, ProtobufCPushStream *requests,
+	   ProtobufCPushStream *responses)
 {
 	(void) s;
-	return new_server_stream(in, (ProtobufCClosure) cl, d, 2);
+	new_server_stream(requests, 2)->responses = responses;
 }
 
 /* ---- pump ---- */
@@ -183,6 +244,7 @@ pump(ProtobufCGrpc2Conn *a, ProtobufCGrpc2Conn *b)
 static int rsp_n[64];
 static int rsp_count;
 static int rsp_end;
+static int rsp_code = -1;	/* of the error delivered, if any */
 static int last_status = -1;
 static char last_message[128];
 static int server_status = -1;
@@ -192,28 +254,47 @@ static void
 reset(void)
 {
 	rsp_count = rsp_end = 0;
+	rsp_code = -1;
+	server_ends = server_errors = 0;
 	last_status = -1;
 	last_message[0] = 0;
 	server_status = -1;
 	server_done_count = 0;
 }
 
+/* a unary outcome, or what happens to a stream of responses */
 static void
-on_rsp(const Loopback__Rsp *r, void *d)
+on_rsp(const Loopback__Rsp *r, const ProtobufCError *error, void *d)
 {
 	(void) d;
 	if (r == NULL) {
 		rsp_end++;
+		if (error != NULL)
+			rsp_code = error->code;
 		return;
 	}
+	test_assert(error == NULL);
 	rsp_n[rsp_count++] = r->n;
+}
+
+static ProtobufCPushStream *
+responses(void)
+{
+	return test_responses(&loopback__rsp__descriptor,
+			      (ProtobufCClosure) on_rsp, NULL);
+}
+
+static TestUp *
+new_up(void)
+{
+	return test_up(&loopback__req__descriptor);
 }
 
 static void
 on_server_done(const ProtobufCMethodDescriptor *m,
 	const ProtobufCGrpc2CallStatus *call_status, void *ud)
 {
-	ProtobufCGrpc2Status status = call_status->code;
+	ProtobufCErrorCode status = call_status->code;
 	const char *message = call_status->message;
 
 	(void) m; (void) message; (void) ud;
@@ -225,7 +306,7 @@ static void
 on_done(const ProtobufCMethodDescriptor *m,
 	const ProtobufCGrpc2CallStatus *call_status, void *ud)
 {
-	ProtobufCGrpc2Status status = call_status->code;
+	ProtobufCErrorCode status = call_status->code;
 	const char *message = call_status->message;
 
 	(void) m; (void) ud;
@@ -256,7 +337,7 @@ check_still_works(ProtobufCGrpc2Conn *cc, ProtobufCGrpc2Conn *sc, ProtobufCServi
 	req.n = 1;
 	loopback__counter__unary(client, &req, on_rsp, NULL);
 	pump(cc, sc);
-	test_assert(rsp_count == 1 && rsp_n[0] == 2 && last_status == PROTOBUF_C_GRPC2_OK);
+	test_assert(rsp_count == 1 && rsp_n[0] == 2 && last_status == PROTOBUF_C_ERROR_OK);
 }
 
 static void
@@ -267,7 +348,7 @@ test_teardown_and_cancel(ProtobufCGrpc2Server *server, const ProtobufCGrpc2ConnO
 	ProtobufCGrpc2Conn *cc2, *sc2;
 	ProtobufCService *client2;
 	Loopback__Req req = LOOPBACK__REQ__INIT;
-	Loopback__Req__InputStream *in;
+	TestUp *in;
 	Loopback__Rsp late = LOOPBACK__RSP__INIT;
 	int destroyed_before;
 
@@ -277,59 +358,67 @@ test_teardown_and_cancel(ProtobufCGrpc2Server *server, const ProtobufCGrpc2ConnO
 	req.n = 1;
 	loopback__counter__unary(client2, &req, on_rsp, NULL);
 	protobuf_c_grpc2_conn_free(cc2);
-	test_assert(rsp_count == 0 && rsp_end == 1 && last_status == PROTOBUF_C_GRPC2_UNAVAILABLE);
+	test_assert(rsp_count == 0 && rsp_end == 1 && last_status == PROTOBUF_C_ERROR_UNAVAILABLE);
 	protobuf_c_grpc2_conn_free(sc2);
 	puts("teardown: client freed, unary in flight ok");
 
 	/* 2. client freed while the application still holds an input stream */
 	new_pair(server, copts, sopts, &cc2, &sc2, &client2);
 	reset();
-	in = loopback__counter__up(client2, NULL, on_rsp, NULL);
+	in = new_up();
+	loopback__counter__up(client2, in->stream, on_rsp, NULL);
 	req.n = 5;
-	test_assert(loopback__req__input_stream__send(in, &req));
+	test_assert(test_send(in, &req.base));
 	pump(cc2, sc2);
 	protobuf_c_grpc2_conn_free(cc2);
-	test_assert(rsp_end == 1 && last_status == PROTOBUF_C_GRPC2_UNAVAILABLE);
-	test_assert(!loopback__req__input_stream__send(in, &req));	/* conn is gone */
-	test_assert(!loopback__req__input_stream__send(in, NULL));	/* releases it */
+	test_assert(rsp_end == 1 && last_status == PROTOBUF_C_ERROR_UNAVAILABLE);
+	test_assert(server_ends == 0);
+	test_assert(!test_send(in, &req.base));	/* conn is gone */
+	test_assert(!test_end(in));	/* releases it */
 	destroyed_before = server_streams_destroyed;
-	protobuf_c_grpc2_conn_free(sc2);	/* destroys the server's input stream */
+	protobuf_c_grpc2_conn_free(sc2);	/* fails the server's requests */
 	test_assert(server_streams_destroyed == destroyed_before + 1);
+	/* an upload that was cut off is never mistaken for a whole one */
+	test_assert(server_ends == 0 && server_errors == 1);
 	puts("teardown: client freed, input stream held ok");
 
 	/* 3. server freed with bidirectional calls in flight */
 	new_pair(server, copts, sopts, &cc2, &sc2, &client2);
 	reset();
 	destroyed_before = server_streams_destroyed;
-	in = loopback__counter__both(client2, NULL, on_rsp, NULL);
+	in = new_up();
+	loopback__counter__both(client2, in->stream, responses());
 	req.n = 1;
-	loopback__req__input_stream__send(in, &req);
+	test_send(in, &req.base);
 	pump(cc2, sc2);
 	test_assert(rsp_count == 1);
 	protobuf_c_grpc2_conn_free(sc2);
 	test_assert(server_streams_destroyed == destroyed_before + 1);
-	test_assert(server_done_count == 0 || server_status != PROTOBUF_C_GRPC2_OK);
+	test_assert(server_ends == 0 && server_errors == 1);
+	test_assert(server_done_count == 0 || server_status != PROTOBUF_C_ERROR_OK);
 	/* the client notices when it next talks to the dead server; here we
 	 * just free it, which completes the call */
 	protobuf_c_grpc2_conn_free(cc2);
-	test_assert(rsp_end == 1 && last_status == PROTOBUF_C_GRPC2_UNAVAILABLE);
-	test_assert(!loopback__req__input_stream__send(in, NULL));	/* releases it */
+	test_assert(rsp_end == 1 && last_status == PROTOBUF_C_ERROR_UNAVAILABLE);
+	test_assert(!test_end(in));	/* releases it */
 	puts("teardown: server freed, bidi in flight ok");
 
 	/* 4. the end of the request stream releases the server's stream */
 	reset();
 	destroyed_before = server_streams_destroyed;
-	in = loopback__counter__both(client, NULL, on_rsp, NULL);
+	in = new_up();
+	loopback__counter__both(client, in->stream, responses());
 	req.n = 3;
-	loopback__req__input_stream__send(in, &req);
+	test_send(in, &req.base);
 	pump(cc, sc);
 	test_assert(rsp_count == 1 && rsp_n[0] == 30);
 	test_assert(server_streams_destroyed == destroyed_before);
-	test_assert(loopback__req__input_stream__send(in, NULL));
+	test_assert(test_end(in));
 	pump(cc, sc);
-	test_assert(rsp_end == 1 && last_status == PROTOBUF_C_GRPC2_OK);
+	test_assert(rsp_end == 1 && last_status == PROTOBUF_C_ERROR_OK);
+	test_assert(rsp_code == -1 && server_ends == 1 && server_errors == 0);
 	test_assert(server_streams_destroyed == destroyed_before + 1);
-	test_assert(server_done_count == 1 && server_status == PROTOBUF_C_GRPC2_OK);
+	test_assert(server_done_count == 1 && server_status == PROTOBUF_C_ERROR_OK);
 	check_still_works(cc, sc, client);
 	puts("end of stream releases both ends ok");
 
@@ -337,28 +426,30 @@ test_teardown_and_cancel(ProtobufCGrpc2Server *server, const ProtobufCGrpc2ConnO
 	 * is ended once that returns, not under its feet */
 	reset();
 	destroyed_before = server_streams_destroyed;
-	in = loopback__counter__early(client, NULL, on_rsp, NULL);
+	in = new_up();
+	loopback__counter__early(client, in->stream, responses());
 	req.n = 4;
-	loopback__req__input_stream__send(in, &req);
+	test_send(in, &req.base);
 	pump(cc, sc);
 	test_assert(rsp_count == 1 && rsp_n[0] == 40 && rsp_end == 1);
-	test_assert(last_status == PROTOBUF_C_GRPC2_OK);
+	test_assert(last_status == PROTOBUF_C_ERROR_OK);
 	test_assert(server_streams_destroyed == destroyed_before + 1);
-	test_assert(!loopback__req__input_stream__send(in, NULL));	/* call is over */
+	test_assert(!test_end(in));	/* call is over */
 	check_still_works(cc, sc, client);
 	puts("handler finishes inside send ok");
 
 	/* 6. server rejects before the client has finished sending */
 	reset();
 	destroyed_before = server_streams_destroyed;
-	in = loopback__counter__reject(client, NULL, on_rsp, NULL);
+	in = new_up();
+	loopback__counter__reject(client, in->stream, on_rsp, NULL);
 	pump(cc, sc);
-	test_assert(rsp_end == 1 && rsp_count == 0 && last_status == PROTOBUF_C_GRPC2_UNKNOWN);
+	test_assert(rsp_end == 1 && rsp_count == 0 && last_status == PROTOBUF_C_ERROR_UNKNOWN);
 	req.n = 1;
-	loopback__req__input_stream__send(in, &req);	/* may or may not be accepted */
+	test_send(in, &req.base);	/* may or may not be accepted */
 	pump(cc, sc);
-	test_assert(!loopback__req__input_stream__send(in, &req));
-	loopback__req__input_stream__send(in, NULL);	/* releases it */
+	test_assert(!test_send(in, &req.base));
+	test_end(in);	/* releases it */
 	pump(cc, sc);
 	test_assert(server_streams_destroyed == destroyed_before + 1);
 	test_assert(rsp_end == 1);			/* closure not called again */
@@ -368,23 +459,65 @@ test_teardown_and_cancel(ProtobufCGrpc2Server *server, const ProtobufCGrpc2ConnO
 	/* 7. server connection freed while a handler still holds its closure */
 	new_pair(server, copts, sopts, &cc2, &sc2, &client2);
 	reset();
-	held_closure = NULL;
-	in = loopback__counter__hold(client2, NULL, on_rsp, NULL);
+	held_responses = NULL;
+	held_cancels = 0;
+	in = new_up();
+	loopback__counter__hold(client2, in->stream, responses());
 	pump(cc2, sc2);
-	test_assert(held_closure != NULL);
+	test_assert(held_responses != NULL && held_cancels == 0);
 	protobuf_c_grpc2_conn_free(sc2);
+	test_assert(held_cancels == 1);		/* told to stop */
 	late.n = 5;
-	held_closure(&late.base, held_closure_data);	/* ignored */
-	held_closure(NULL, held_closure_data);		/* final: releases */
+	protobuf_c_push_stream_message(held_responses, &late.base); /* ignored */
+	protobuf_c_push_stream_end(held_responses);	/* releases */
 	protobuf_c_grpc2_conn_free(cc2);
-	loopback__req__input_stream__send(in, NULL);	/* releases it */
-	puts("teardown: stale closure after server freed ok");
+	test_end(in);				/* releases it */
+	puts("teardown: stale responses after server freed ok");
 
-	/* 8. cancelling an output-streaming call is by destroying the conn
+	/* 8. the application gives up on an upload: it fails on both ends */
+	reset();
+	in = new_up();
+	loopback__counter__up(client, in->stream, on_rsp, NULL);
+	req.n = 2;
+	test_send(in, &req.base);
+	pump(cc, sc);
+	test_abort(in);
+	test_assert(rsp_end == 0);		/* not from inside error() */
+	protobuf_c_grpc2_conn_handle_expiry(cc);
+	pump(cc, sc);
+	test_assert(rsp_count == 0 && rsp_end == 1);
+	test_assert(rsp_code == PROTOBUF_C_ERROR_CANCELLED);
+	test_assert(server_ends == 0 && server_errors == 1);
+	test_assert(server_error_code == PROTOBUF_C_ERROR_CANCELLED);
+	check_still_works(cc, sc, client);
+	puts("cancel: upload given up ok");
+
+	/* 8b. the reader of the responses cancels: the handler is told */
+	reset();
+	held_responses = NULL;
+	held_cancels = 0;
+	in = new_up();
+	{
+		ProtobufCPushStream *r = responses();
+
+		loopback__counter__hold(client, in->stream, r);
+		pump(cc, sc);
+		protobuf_c_push_stream_cancel(r);
+	}
+	protobuf_c_grpc2_conn_handle_expiry(cc);
+	pump(cc, sc);
+	test_assert(rsp_end == 1 && rsp_code == PROTOBUF_C_ERROR_CANCELLED);
+	test_assert(held_responses != NULL && held_cancels == 1);
+	protobuf_c_push_stream_end(held_responses);
+	test_assert(!test_end(in));
+	check_still_works(cc, sc, client);
+	puts("cancel: responses cancelled ok");
+
+	/* 9. cancelling an output-streaming call is by destroying the conn
 	 * only; a call that completes normally frees everything */
 	reset();
 	req.n = 3;
-	loopback__counter__down(client, &req, on_rsp, NULL);
+	loopback__counter__down(client, &req, responses());
 	pump(cc, sc);
 	test_assert(rsp_count == 3 && rsp_end == 1);
 	puts("teardown tests ok");
@@ -400,7 +533,7 @@ main(void)
 	ProtobufCGrpc2Conn *cc, *sc;
 	ProtobufCService *client;
 	Loopback__Req req = LOOPBACK__REQ__INIT;
-	Loopback__Req__InputStream *in;
+	TestUp *in;
 	int i;
 
 	copts = (ProtobufCGrpc2ConnOptions) PROTOBUF_C_GRPC2_CONN_OPTIONS_INIT;
@@ -424,69 +557,81 @@ main(void)
 	loopback__counter__unary(client, &req, on_rsp, NULL);
 	pump(cc, sc);
 	test_assert(rsp_count == 1 && rsp_n[0] == 42 && rsp_end == 0);
-	test_assert(last_status == PROTOBUF_C_GRPC2_OK);
+	test_assert(last_status == PROTOBUF_C_ERROR_OK);
 	puts("unary ok");
 
 	/* server streaming */
 	reset();
 	req.n = 5;
-	loopback__counter__down(client, &req, on_rsp, NULL);
+	loopback__counter__down(client, &req, responses());
 	pump(cc, sc);
 	test_assert(rsp_count == 5 && rsp_end == 1);
 	for (i = 0; i < 5; i++)
 		test_assert(rsp_n[i] == 5 - i);
-	test_assert(last_status == PROTOBUF_C_GRPC2_OK);
+	test_assert(last_status == PROTOBUF_C_ERROR_OK);
 	puts("server streaming ok");
 
 	/* client streaming; no first message */
 	reset();
-	in = loopback__counter__up(client, NULL, on_rsp, NULL);
+	in = new_up();
+	loopback__counter__up(client, in->stream, on_rsp, NULL);
 	test_assert(in != NULL);
 	for (i = 1; i <= 3; i++) {
 		req.n = i;
-		test_assert(loopback__req__input_stream__send(in, &req));
+		test_assert(test_send(in, &req.base));
 	}
 	pump(cc, sc);
 	test_assert(rsp_count == 0);
-	test_assert(loopback__req__input_stream__send(in, NULL));	/* the end */
+	test_assert(test_end(in));	/* the end */
 	pump(cc, sc);
 	test_assert(rsp_count == 1 && rsp_n[0] == 6);
-	test_assert(last_status == PROTOBUF_C_GRPC2_OK);
+	test_assert(last_status == PROTOBUF_C_ERROR_OK);
 	puts("client streaming ok");
 
 	/* client streaming; first message given to invoke */
 	reset();
 	req.n = 100;
-	in = loopback__counter__up(client, &req, on_rsp, NULL);
+	in = new_up();
+	loopback__counter__up(client, in->stream, on_rsp, NULL);
+	test_send(in, &req.base);
 	req.n = 1;
-	loopback__req__input_stream__send(in, &req);
-	loopback__req__input_stream__send(in, NULL);
+	test_send(in, &req.base);
+	test_end(in);
 	pump(cc, sc);
 	test_assert(rsp_count == 1 && rsp_n[0] == 101);
-	puts("client streaming (first message) ok");
+	puts("client streaming (message before the first pump) ok");
 
 	/* bidirectional: server answers while client is still sending */
 	reset();
-	in = loopback__counter__both(client, NULL, on_rsp, NULL);
+	in = new_up();
+	loopback__counter__both(client, in->stream, responses());
 	req.n = 1;
-	loopback__req__input_stream__send(in, &req);
+	test_send(in, &req.base);
 	pump(cc, sc);
 	test_assert(rsp_count == 1 && rsp_n[0] == 10 && rsp_end == 0);
 	req.n = 2;
-	loopback__req__input_stream__send(in, &req);
+	test_send(in, &req.base);
 	pump(cc, sc);
 	test_assert(rsp_count == 2 && rsp_n[1] == 20 && rsp_end == 0);
-	loopback__req__input_stream__send(in, NULL);
+	test_end(in);
 	pump(cc, sc);
-	test_assert(rsp_end == 1 && last_status == PROTOBUF_C_GRPC2_OK);
+	test_assert(rsp_end == 1 && last_status == PROTOBUF_C_ERROR_OK);
 	puts("bidirectional ok");
 
-	/* failure: closure gets NULL, status reported out of band */
+	/* failure: the closure gets an error */
 	reset();
 	loopback__counter__fail(client, &req, on_rsp, NULL);
 	pump(cc, sc);
 	test_assert(rsp_count == 0 && rsp_end == 1);
-	test_assert(last_status == PROTOBUF_C_GRPC2_UNKNOWN);
+	test_assert(last_status == PROTOBUF_C_ERROR_UNKNOWN);
+	test_assert(rsp_code == PROTOBUF_C_ERROR_UNKNOWN);
+	reset();
+	req.n = -1;
+	loopback__counter__fail(client, &req, on_rsp, NULL);
+	pump(cc, sc);
+	test_assert(rsp_end == 1 && rsp_code == PROTOBUF_C_ERROR_NOT_FOUND);
+	test_assert(last_status == PROTOBUF_C_ERROR_NOT_FOUND);
+	test_assert(strcmp(last_message, "no such thing") == 0);
 	puts("failure ok");
 
 	/* big message (multiple DATA frames and flow control) */
@@ -500,7 +645,7 @@ main(void)
 		req.text = text;
 		loopback__counter__unary(client, &req, on_rsp, NULL);
 		pump(cc, sc);
-		test_assert(rsp_count == 1 && rsp_n[0] == 8 && last_status == PROTOBUF_C_GRPC2_OK);
+		test_assert(rsp_count == 1 && rsp_n[0] == 8 && last_status == PROTOBUF_C_ERROR_OK);
 		free(text);
 		req.text = NULL;
 	}

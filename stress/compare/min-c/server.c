@@ -41,7 +41,7 @@ load_book(const char *path)
 
 static void
 lookup(Stress__Stress_Service *service, const Stress__Query *q,
-       Stress__Address_Closure closure, void *closure_data)
+       ProtobufCPushStream *responses)
 {
 	size_t i;
 
@@ -60,9 +60,9 @@ lookup(Stress__Stress_Service *service, const Stress__Query *q,
 		a.state = r[4];
 		a.zip = r[5];
 		a.phone = r[6];
-		closure(&a, closure_data);
+		protobuf_c_push_stream_message(responses, &a.base);
 	}
-	closure(NULL, closure_data);
+	protobuf_c_push_stream_end(responses);
 }
 
 /* the other methods of the service are not served */

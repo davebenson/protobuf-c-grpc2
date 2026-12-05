@@ -23,9 +23,9 @@ PKG_INSTALLDIR
 PKG_CHECK_MODULES([PROTOBUF_C], [libprotobuf-c])
 save_CPPFLAGS="$CPPFLAGS"
 CPPFLAGS="$CPPFLAGS $PROTOBUF_C_CFLAGS"
-AC_CHECK_DECL([protobuf_c_message_copy_contiguous], [],
-  [AC_MSG_ERROR([protobuf-c is too old: protobuf_c_message_copy_contiguous() and streaming support are needed (the protobuf2 branch)])],
-  [[#include <protobuf-c/protobuf-c.h>]])
+AC_CHECK_DECL([protobuf_c_push_stream_alloc], [],
+  [AC_MSG_ERROR([protobuf-c is too old: protobuf-c-streams.h is needed (the protobuf2 branch)])],
+  [[#include <protobuf-c/protobuf-c-streams.h>]])
 CPPFLAGS="$save_CPPFLAGS"
 PKG_CHECK_MODULES([NGHTTP2V2], [libnghttp2v2])
 # the text and base64 helpers (basic authentication); the OAuth credentials

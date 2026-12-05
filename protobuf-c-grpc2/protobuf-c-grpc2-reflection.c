@@ -25,10 +25,8 @@ struct ProtobufCGrpc2Reflection {
 
 /* One reflection call. */
 typedef struct {
-	ProtobufCInputStream base;
 	ProtobufCGrpc2Server *server;
-	ProtobufCClosure closure;
-	void *closure_data;
+	ProtobufCPushStream *responses;
 	PbcGrpc2__FileDescriptorSet *files;	/* made at the first need */
 } Stream;
 
@@ -164,7 +162,7 @@ respond(Stream *s, const Request *request, Response *response)
 {
 	response->valid_host = request->host;
 	response->original_request = (Request *) request;
-	s->closure(&response->base, s->closure_data);
+	protobuf_c_push_stream_message(s->responses, &response->base);
 }
 
 static void
@@ -194,7 +192,7 @@ list_services(Stream *s, const Request *request)
 	items = malloc((n ? n : 1) * sizeof *items);
 	list.service = malloc((n ? n : 1) * sizeof *list.service);
 	if (items == NULL || list.service == NULL) {
-		respond_error(s, request, PROTOBUF_C_GRPC2_RESOURCE_EXHAUSTED,
+		respond_error(s, request, PROTOBUF_C_ERROR_RESOURCE_EXHAUSTED,
 			      "out of memory");
 	} else {
 		for (i = 0; i < n; i++) {
@@ -288,7 +286,7 @@ send_file(Stream *s, const Request *request, size_t index)
 		}
 	}
 	if (failed) {
-		respond_error(s, request, PROTOBUF_C_GRPC2_RESOURCE_EXHAUSTED,
+		respond_error(s, request, PROTOBUF_C_ERROR_RESOURCE_EXHAUSTED,
 			      "out of memory");
 	} else {
 		response.message_response_case =
@@ -318,18 +316,18 @@ answer(Stream *s, const Request *request)
 	case PBC_GRPC2__REFLECTION__SERVER_REFLECTION_REQUEST__MESSAGE_REQUEST_ALL_EXTENSION_NUMBERS_OF_TYPE:
 		break;
 	case PBC_GRPC2__REFLECTION__SERVER_REFLECTION_REQUEST__MESSAGE_REQUEST_FILE_CONTAINING_EXTENSION:
-		respond_error(s, request, PROTOBUF_C_GRPC2_NOT_FOUND,
+		respond_error(s, request, PROTOBUF_C_ERROR_NOT_FOUND,
 			      "extensions are not described");
 		return;
 	default:
-		respond_error(s, request, PROTOBUF_C_GRPC2_INVALID_ARGUMENT,
+		respond_error(s, request, PROTOBUF_C_ERROR_INVALID_ARGUMENT,
 			      "empty or unknown request");
 		return;
 	}
 
 	set = stream_files(s);
 	if (set == NULL) {
-		respond_error(s, request, PROTOBUF_C_GRPC2_INTERNAL,
+		respond_error(s, request, PROTOBUF_C_ERROR_INTERNAL,
 			      "the services cannot be described");
 		return;
 	}
@@ -339,7 +337,7 @@ answer(Stream *s, const Request *request)
 		if (i < set->n_file)
 			send_file(s, request, i);
 		else
-			respond_error(s, request, PROTOBUF_C_GRPC2_NOT_FOUND,
+			respond_error(s, request, PROTOBUF_C_ERROR_NOT_FOUND,
 				      "no such file");
 		return;
 	}
@@ -378,73 +376,84 @@ answer(Stream *s, const Request *request)
 			return;
 		}
 	}
-	respond_error(s, request, PROTOBUF_C_GRPC2_NOT_FOUND, "no such symbol");
+	respond_error(s, request, PROTOBUF_C_ERROR_NOT_FOUND, "no such symbol");
 }
 
 /* ------------------------------------------------------------------ */
 /* The service */
 
-static protobuf_c_boolean
-stream_send(ProtobufCInputStream *stream, const ProtobufCMessage *message)
-{
-	Stream *s = (Stream *) stream;
+/* One call: the requests are read here, and answered on `responses`. */
 
-	if (message != NULL) {
-		answer(s, (const Request *) message);
-		return 1;
-	}
-	s->closure(NULL, s->closure_data);
-	protobuf_c_grpc2_descriptor_free(s->files);
-	free(s);
-	return 1;
+static void
+stream_message(ProtobufCPushStream *stream, const ProtobufCMessage *message)
+{
+	answer(stream->reader_data, (const Request *) message);
 }
 
-static ProtobufCInputStream *
-reflection_invoke(ProtobufCService *service, unsigned method_index,
-		  const ProtobufCMessage *input, ProtobufCClosure closure,
-		  void *closure_data, ProtobufCGrpc2Reflection *r)
+static void
+stream_end(ProtobufCPushStream *stream)
+{
+	Stream *s = stream->reader_data;
+
+	protobuf_c_push_stream_end(s->responses);
+}
+
+static void
+stream_error(ProtobufCPushStream *stream, const ProtobufCError *error)
+{
+	Stream *s = stream->reader_data;
+
+	protobuf_c_push_stream_error(s->responses, error);
+}
+
+static void
+stream_destroy(ProtobufCPushStream *stream)
+{
+	Stream *s = stream->reader_data;
+
+	protobuf_c_grpc2_descriptor_free(s->files);
+	free(s);
+}
+
+static void
+reflection_invoke(const ProtobufCInvokeData *data, ProtobufCGrpc2Reflection *r)
 {
 	Stream *s = calloc(1, sizeof *s);
 
-	(void) service;
-	(void) method_index;	/* there is one method */
 	if (s == NULL) {
-		closure(NULL, closure_data);
-		return NULL;
+		ProtobufCError error = {
+			PROTOBUF_C_ERROR_RESOURCE_EXHAUSTED, "out of memory"
+		};
+
+		protobuf_c_push_stream_discard(data->requests);
+		protobuf_c_push_stream_error(data->responses, &error);
+		return;
 	}
-	s->base.send = stream_send;
-	s->base.input_descriptor =
-		&pbc_grpc2__reflection__server_reflection_request__descriptor;
 	s->server = r->server;
-	s->closure = closure;
-	s->closure_data = closure_data;
-	if (input != NULL)
-		answer(s, (const Request *) input);
-	return &s->base;
+	s->responses = data->responses;
+	data->requests->message = stream_message;
+	data->requests->end = stream_end;
+	data->requests->error = stream_error;
+	data->requests->reader_data = s;
+	data->requests->reader_destroy = stream_destroy;
 }
 
-static ProtobufCInputStream *
-v1_invoke(ProtobufCService *service, unsigned method_index,
-	  const ProtobufCMessage *input, ProtobufCClosure closure,
-	  void *closure_data)
+static void
+v1_invoke(ProtobufCService *service, const ProtobufCInvokeData *data)
 {
 	ProtobufCGrpc2Reflection *r = (ProtobufCGrpc2Reflection *)
 		((char *) service - offsetof(ProtobufCGrpc2Reflection, v1));
 
-	return reflection_invoke(service, method_index, input, closure,
-				 closure_data, r);
+	reflection_invoke(data, r);
 }
 
-static ProtobufCInputStream *
-v1alpha_invoke(ProtobufCService *service, unsigned method_index,
-	       const ProtobufCMessage *input, ProtobufCClosure closure,
-	       void *closure_data)
+static void
+v1alpha_invoke(ProtobufCService *service, const ProtobufCInvokeData *data)
 {
 	ProtobufCGrpc2Reflection *r = (ProtobufCGrpc2Reflection *)
 		((char *) service - offsetof(ProtobufCGrpc2Reflection, v1alpha));
 
-	return reflection_invoke(service, method_index, input, closure,
-				 closure_data, r);
+	reflection_invoke(data, r);
 }
 
 static void

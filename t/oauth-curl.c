@@ -99,7 +99,7 @@ typedef struct {
 } Got;
 
 static void
-got_done(void *data, ProtobufCGrpc2Status status, const char *message,
+got_done(void *data, ProtobufCErrorCode status, const char *message,
 	 const ProtobufCGrpc2Header *h, size_t n)
 {
 	Got *g = data;
@@ -193,7 +193,7 @@ main(void)
 	o.transport = protobuf_c_grpc2_token_transport_new_curl(&to);
 	c = protobuf_c_grpc2_call_credentials_new_oauth(&o);
 	run_one(c, &g);
-	test_assert(g.status == PROTOBUF_C_GRPC2_UNAUTHENTICATED &&
+	test_assert(g.status == PROTOBUF_C_ERROR_UNAUTHENTICATED &&
 	       strstr(g.message, "invalid_client") != NULL);
 	test_assert(n_seen == 2);
 	c->destroy(c);
@@ -204,7 +204,7 @@ main(void)
 	o.transport = protobuf_c_grpc2_token_transport_new_curl(&to);
 	c = protobuf_c_grpc2_call_credentials_new_oauth(&o);
 	run_one(c, &g);
-	test_assert(g.status == PROTOBUF_C_GRPC2_UNAVAILABLE);
+	test_assert(g.status == PROTOBUF_C_ERROR_UNAVAILABLE);
 	c->destroy(c);
 
 	io->timer_free(io, keepalive);

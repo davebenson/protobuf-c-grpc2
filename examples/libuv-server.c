@@ -35,7 +35,7 @@ greeter_say_hello(Example__Greeter_Service *service, const Example__HelloRequest
 
 	snprintf(text, sizeof text, "Hello, %s!", req->name);
 	reply.message = text;
-	closure(&reply, closure_data);	/* a unary reply ends the call */
+	closure(&reply, NULL, closure_data);	/* a unary reply ends the call */
 }
 
 /* ---- SayHelloMany: server streaming, driven by a timer ---- */
@@ -44,8 +44,8 @@ typedef struct {
 	uv_timer_t timer;
 	char *name;
 	int sent, total;
-	Example__HelloReply_Closure closure;
-	void *closure_data;
+	int cancelled;
+	ProtobufCPushStream *responses;
 } ManyState;
 
 static void
@@ -61,32 +61,46 @@ many_tick(uv_timer_t *t)
 {
 	ManyState *st = (ManyState *) t;
 
-	if (st->sent < st->total) {
+	if (st->cancelled) {		/* the call is over: stop */
+		ProtobufCError error = { PROTOBUF_C_ERROR_CANCELLED, NULL };
+
+		protobuf_c_push_stream_error(st->responses, &error);
+	} else if (st->sent < st->total) {
 		Example__HelloReply reply = EXAMPLE__HELLO_REPLY__INIT;
 		char text[256];
 		snprintf(text, sizeof text, "Hello #%d, %s!", ++st->sent, st->name);
 		reply.message = text;
-		st->closure(&reply, st->closure_data);
+		protobuf_c_push_stream_message(st->responses, &reply.base);
 		return;
+	} else {
+		protobuf_c_push_stream_end(st->responses);
 	}
-	/* NULL ends the stream. If the client went away meanwhile, grpc2
-	 * ignores everything we send but still needs this final call. */
-	st->closure(NULL, st->closure_data);
 	uv_close((uv_handle_t *) &st->timer, many_closed);
+}
+
+/* grpc2 calls this if the call ends first (the client went away, say). The
+ * stream must still be finished, but not from in here: the timer does it. */
+static void
+many_cancel(ProtobufCPushStream *responses)
+{
+	ManyState *st = responses->writer_data;
+
+	st->cancelled = 1;
 }
 
 static void
 greeter_say_hello_many(Example__Greeter_Service *service,
 	       const Example__HelloRequest *req,
-	       Example__HelloReply_Closure closure, void *closure_data)
+	       ProtobufCPushStream *responses)
 {
 	ManyState *st = calloc(1, sizeof(*st));
 	(void) service;
 
 	st->name = strdup(req->name);
 	st->total = req->count;
-	st->closure = closure;
-	st->closure_data = closure_data;
+	st->responses = responses;
+	responses->cancel = many_cancel;
+	responses->writer_data = st;
 	uv_timer_init(uv_default_loop(), &st->timer);
 	uv_timer_start(&st->timer, many_tick, 200, 200);
 }
@@ -94,53 +108,70 @@ greeter_say_hello_many(Example__Greeter_Service *service,
 /* ---- Collect: client streaming ---- */
 
 typedef struct {
-	ProtobufCInputStream base;	/* must be first */
 	char *names;			/* "a, b, c" */
 	Example__HelloReply_Closure closure;
 	void *closure_data;
-} CollectStream;
+} Collect;
 
-/* A NULL message is the end of the request stream: it releases the stream. */
-static protobuf_c_boolean
-collect_send(ProtobufCInputStream *stream, const ProtobufCMessage *msg)
+static void
+collect_message(ProtobufCPushStream *requests, const ProtobufCMessage *msg)
 {
-	CollectStream *cs = (CollectStream *) stream;
+	Collect *cs = requests->reader_data;
+	const Example__HelloRequest *req = (const Example__HelloRequest *) msg;
+	size_t old = cs->names ? strlen(cs->names) : 0;
+	size_t len = old + strlen(req->name) + 3;
 
-	if (msg != NULL) {
-		const Example__HelloRequest *req = (const Example__HelloRequest *) msg;
-		size_t old = cs->names ? strlen(cs->names) : 0;
-		size_t len = old + strlen(req->name) + 3;
-		cs->names = realloc(cs->names, len);
-		snprintf(cs->names + old, len - old, "%s%s", old ? ", " : "",
-			 req->name);
-	} else {
-		/* end of the request stream: send the one reply */
-		Example__HelloReply reply = EXAMPLE__HELLO_REPLY__INIT;
-		char text[1024];
-		snprintf(text, sizeof text, "Hello, %s!",
-			 cs->names ? cs->names : "nobody");
-		reply.message = text;
-		cs->closure(&reply, cs->closure_data);
-		free(cs->names);
-		free(cs);
-	}
-	return 1;
+	cs->names = realloc(cs->names, len);
+	snprintf(cs->names + old, len - old, "%s%s", old ? ", " : "",
+		 req->name);
 }
 
-static ProtobufCInputStream *
-greeter_collect(Example__Greeter_Service *service, const Example__HelloRequest *first,
+/* The client sent all it meant to: send the one reply. */
+static void
+collect_end(ProtobufCPushStream *requests)
+{
+	Collect *cs = requests->reader_data;
+	Example__HelloReply reply = EXAMPLE__HELLO_REPLY__INIT;
+	char text[1024];
+
+	snprintf(text, sizeof text, "Hello, %s!",
+		 cs->names ? cs->names : "nobody");
+	reply.message = text;
+	cs->closure(&reply, NULL, cs->closure_data);
+}
+
+/* The requests were cut off: do not act on the part that arrived. */
+static void
+collect_error(ProtobufCPushStream *requests, const ProtobufCError *error)
+{
+	Collect *cs = requests->reader_data;
+
+	cs->closure(NULL, error, cs->closure_data);
+}
+
+static void
+collect_destroy(ProtobufCPushStream *requests)
+{
+	Collect *cs = requests->reader_data;
+
+	free(cs->names);
+	free(cs);
+}
+
+static void
+greeter_collect(Example__Greeter_Service *service, ProtobufCPushStream *requests,
 	Example__HelloReply_Closure closure, void *closure_data)
 {
-	CollectStream *cs = calloc(1, sizeof(*cs));
+	Collect *cs = calloc(1, sizeof(*cs));
 	(void) service;
 
-	cs->base.send = collect_send;
-	cs->base.input_descriptor = &example__hello_request__descriptor;
 	cs->closure = closure;
 	cs->closure_data = closure_data;
-	if (first != NULL)			/* the optional first message */
-		collect_send(&cs->base, &first->base);
-	return &cs->base;
+	requests->message = collect_message;
+	requests->end = collect_end;
+	requests->error = collect_error;
+	requests->reader_data = cs;
+	requests->reader_destroy = collect_destroy;
 }
 
 /* ---- assembling the server ---- */
@@ -149,7 +180,7 @@ static void
 on_call_done(const ProtobufCMethodDescriptor *method,
 	const ProtobufCGrpc2CallStatus *call_status, void *user_data)
 {
-	ProtobufCGrpc2Status status = call_status->code;
+	ProtobufCErrorCode status = call_status->code;
 	const char *message = call_status->message;
 
 	(void) user_data;

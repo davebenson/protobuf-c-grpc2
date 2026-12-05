@@ -13,6 +13,7 @@
 #include "protobuf-c-grpc2-descriptors.h"
 #include "main.pb-c.h"
 #include "test-assert.h"
+#include "t/stream-helpers.h"
 
 typedef PbcGrpc2__FileDescriptorSet Set;
 typedef PbcGrpc2__FileDescriptorProto File;
@@ -345,13 +346,14 @@ static Response *last;
 static int ended;
 
 static void
-on_response(const ProtobufCMessage *m, void *data)
+on_response(const ProtobufCMessage *m, const ProtobufCError *error, void *data)
 {
 	uint8_t *packed;
 	size_t len;
 
 	(void) data;
 	if (m == NULL) {
+		test_assert(error == NULL);
 		ended++;
 		return;
 	}
@@ -416,7 +418,8 @@ test_service(const ProtobufCServiceDescriptor *descriptor, const char *name)
 	ProtobufCGrpc2Conn *sc, *cc;
 	ProtobufCServiceDescriptor d = *descriptor;
 	ProtobufCService *client;
-	ProtobufCInputStream *in;
+	TestUp *in;
+	ProtobufCInvokeData invoke;
 	Request req = PBC_GRPC2__REFLECTION__SERVER_REFLECTION_REQUEST__INIT;
 	size_t i;
 	int found = 0;
@@ -431,17 +434,20 @@ test_service(const ProtobufCServiceDescriptor *descriptor, const char *name)
 	cc = protobuf_c_grpc2_conn_client_new(NULL);
 	d.name = name;
 	client = protobuf_c_grpc2_conn_client_service(cc, &d);
-	in = client->invoke(client,
-			    PROTOBUF_C_INPUT_STREAMING |
-			    PROTOBUF_C_OUTPUT_STREAMING,
-			    NULL, on_response, NULL);
-	test_assert(in != NULL);
+	in = test_up(&pbc_grpc2__reflection__server_reflection_request__descriptor);
+	memset(&invoke, 0, sizeof invoke);
+	invoke.struct_size = sizeof invoke;
+	invoke.requests = in->stream;
+	invoke.responses = test_responses(
+		&pbc_grpc2__reflection__server_reflection_response__descriptor,
+		on_response, NULL);
+	client->invoke(client, &invoke);
 	ended = 0;
 
 #define ASK(which, field, value) do { \
 		req.message_request_case = which; \
 		req.field = value; \
-		test_assert(in->send(in, &req.base)); \
+		test_assert(test_send(in, &req.base)); \
 		pump(cc, sc); \
 		test_assert(last != NULL); \
 	} while (0)
@@ -469,7 +475,7 @@ test_service(const ProtobufCServiceDescriptor *descriptor, const char *name)
 	test_assert(first_file_has("ErrorResponse"));
 	ASK(4, file_containing_symbol, "rc.deep.Nothing");
 	test_assert(last->message_response_case == 7 &&
-		    last->error_response->error_code == PROTOBUF_C_GRPC2_NOT_FOUND);
+		    last->error_response->error_code == PROTOBUF_C_ERROR_NOT_FOUND);
 	test_assert(same_str(last->original_request->file_containing_symbol,
 			     "rc.deep.Nothing"));
 	ASK(3, file_by_filename, "pbc_grpc2/rc.deep/p3.proto");
@@ -479,7 +485,7 @@ test_service(const ProtobufCServiceDescriptor *descriptor, const char *name)
 	ASK(6, all_extension_numbers_of_type, "rc.deep.Req");
 	test_assert(last->message_response_case == 5);
 
-	test_assert(in->send(in, NULL));
+	test_assert(test_end(in));
 	pump(cc, sc);
 	test_assert(ended == 1);
 

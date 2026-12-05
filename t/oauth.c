@@ -84,7 +84,7 @@ typedef struct {
 } Got;
 
 static void
-got_done(void *data, ProtobufCGrpc2Status status, const char *message,
+got_done(void *data, ProtobufCErrorCode status, const char *message,
 	 const ProtobufCGrpc2Header *h, size_t n)
 {
 	Got *g = data;
@@ -225,7 +225,7 @@ test_client_credentials(void)
 		sleep_ms(500);			/* it has expired now, as has the
 						 * back off (1 s was too long) */
 		get(c2, &e);
-		test_assert(e.calls == 4 && e.status == PROTOBUF_C_GRPC2_UNAVAILABLE);
+		test_assert(e.calls == 4 && e.status == PROTOBUF_C_ERROR_UNAVAILABLE);
 		c2->destroy(c2);
 		test_assert(f2->destroyed);
 		free(f2);
@@ -249,41 +249,41 @@ test_failures(void)
 	f->auto_status = 401;
 	f->auto_body = "{\"error\":\"invalid_client\",\"error_description\":\"no\"}";
 	get(c, &g);
-	test_assert(g.calls == 1 && g.status == PROTOBUF_C_GRPC2_UNAUTHENTICATED);
+	test_assert(g.calls == 1 && g.status == PROTOBUF_C_ERROR_UNAUTHENTICATED);
 	test_assert(strstr(g.message, "invalid_client") != NULL);
 	test_assert(strstr(g.message, "s:ecret") == NULL);
 	get(c, &g);			/* within the back off: no request */
 	test_assert(f->n_requests == 1 && g.calls == 2 &&
-	       g.status == PROTOBUF_C_GRPC2_UNAUTHENTICATED);
+	       g.status == PROTOBUF_C_ERROR_UNAUTHENTICATED);
 	sleep_ms(350);
 	f->auto_status = 400;
 	f->auto_body = "{\"error\":\"invalid_scope\"}";
 	get(c, &g);
-	test_assert(f->n_requests == 2 && g.status == PROTOBUF_C_GRPC2_PERMISSION_DENIED);
+	test_assert(f->n_requests == 2 && g.status == PROTOBUF_C_ERROR_PERMISSION_DENIED);
 	sleep_ms(350);
 	f->auto_status = 503;
 	f->auto_body = "<html>oops</html>";
 	get(c, &g);
-	test_assert(g.status == PROTOBUF_C_GRPC2_UNAVAILABLE);
+	test_assert(g.status == PROTOBUF_C_ERROR_UNAVAILABLE);
 	sleep_ms(350);
 	f->auto_status = 0;
 	f->auto_body = "connection refused";
 	get(c, &g);
-	test_assert(g.status == PROTOBUF_C_GRPC2_UNAVAILABLE);
+	test_assert(g.status == PROTOBUF_C_ERROR_UNAVAILABLE);
 	test_assert(strstr(g.message, "connection refused") != NULL);
 	sleep_ms(350);
 	f->auto_status = 200;
 	f->auto_body = "{\"access_token\":\"x\",\"token_type\":\"mac\"}";
 	get(c, &g);
-	test_assert(g.status == PROTOBUF_C_GRPC2_UNAUTHENTICATED);
+	test_assert(g.status == PROTOBUF_C_ERROR_UNAUTHENTICATED);
 	sleep_ms(350);
 	f->auto_body = "{\"token_type\":\"Bearer\"}";
 	get(c, &g);
-	test_assert(g.status == PROTOBUF_C_GRPC2_UNAVAILABLE);
+	test_assert(g.status == PROTOBUF_C_ERROR_UNAVAILABLE);
 	sleep_ms(350);
 	f->auto_body = "not json";
 	get(c, &g);
-	test_assert(g.status == PROTOBUF_C_GRPC2_UNAVAILABLE);
+	test_assert(g.status == PROTOBUF_C_ERROR_UNAVAILABLE);
 	sleep_ms(350);
 	/* an error that is not a string (some servers send an object), and
 	 * members of other types that we do not use */
@@ -291,7 +291,7 @@ test_failures(void)
 	f->auto_status = 400;
 	f->auto_body = "{\"error\":{\"message\":\"nested\"},\"scope\":[1,2]}";
 	get(c, &g);
-	test_assert(g.status == PROTOBUF_C_GRPC2_UNAUTHENTICATED &&
+	test_assert(g.status == PROTOBUF_C_ERROR_UNAUTHENTICATED &&
 	       strstr(g.message, "HTTP status 400") != NULL);
 	/* a member we use with the wrong type: unreadable, and the message says
 	 * where, without quoting the value */
@@ -299,7 +299,7 @@ test_failures(void)
 	f->auto_status = 200;
 	f->auto_body = "{\"access_token\":12345678,\"token_type\":\"Bearer\"}";
 	get(c, &g);
-	test_assert(g.status == PROTOBUF_C_GRPC2_UNAVAILABLE &&
+	test_assert(g.status == PROTOBUF_C_ERROR_UNAVAILABLE &&
 	       strstr(g.message, "cannot be read") != NULL &&
 	       strstr(g.message, "access_token") != NULL &&
 	       strstr(g.message, "12345678") == NULL);
@@ -307,11 +307,11 @@ test_failures(void)
 	sleep_ms(350);
 	f->auto_body = "{\"access_token\":\"a\",\"token_type\":\"Bearer\"} {}";
 	get(c, &g);
-	test_assert(g.status == PROTOBUF_C_GRPC2_UNAVAILABLE);
+	test_assert(g.status == PROTOBUF_C_ERROR_UNAVAILABLE);
 	sleep_ms(350);
 	f->auto_body = "";
 	get(c, &g);
-	test_assert(g.status == PROTOBUF_C_GRPC2_UNAVAILABLE);
+	test_assert(g.status == PROTOBUF_C_ERROR_UNAVAILABLE);
 	sleep_ms(350);
 	/* it recovers, with a default lifetime when none is given */
 	f->auto_body = "{\"access_token\":\"good\",\"token_type\":\"Bearer\"}";
@@ -395,11 +395,11 @@ test_refresh_token(void)
 	sleep_ms(450);				/* a3 has expired */
 	get(c, &g);
 	test_assert(f->n_requests == 4);		/* no new request */
-	test_assert(g.status == PROTOBUF_C_GRPC2_UNAUTHENTICATED &&
+	test_assert(g.status == PROTOBUF_C_ERROR_UNAUTHENTICATED &&
 	       strstr(g.message, "invalid_grant") != NULL);
 	sleep_ms(150);
 	get(c, &g);
-	test_assert(f->n_requests == 4 && g.status == PROTOBUF_C_GRPC2_UNAUTHENTICATED);
+	test_assert(f->n_requests == 4 && g.status == PROTOBUF_C_ERROR_UNAUTHENTICATED);
 	c->destroy(c);
 	free(f);
 }

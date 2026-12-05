@@ -17,7 +17,7 @@ anything is parsed or any handler runs. `header_names` lists the request
 headers it wants to see (default `authorization`), and `check()` gets them
 with the call's `info` (whose `peer` carries the identity of a TLS client that
 presented a verified certificate: see [Mutual TLS and peer identity](TRANSPORTS.md#mutual-tls-and-peer-identity)). A
-verdict of `PROTOBUF_C_GRPC2_OK` lets the call through, with an optional
+verdict of `PROTOBUF_C_ERROR_OK` lets the call through, with an optional
 *principal* (a user name, say) that the handler reads with
 `protobuf_c_grpc2_current_call_principal()`, valid only during its `invoke`
 call. Any other status (`UNAUTHENTICATED`, `PERMISSION_DENIED`...) ends the
@@ -68,9 +68,9 @@ verdict:
                        ProtobufCGrpc2AuthDone done, void *done_data)
     {
         if (token_is_valid(token))
-            done(done_data, PROTOBUF_C_GRPC2_OK, NULL, "alice");   /* the principal */
+            done(done_data, PROTOBUF_C_ERROR_OK, NULL, "alice");   /* the principal */
         else
-            done(done_data, PROTOBUF_C_GRPC2_UNAUTHENTICATED, "bad token", NULL);
+            done(done_data, PROTOBUF_C_ERROR_UNAUTHENTICATED, "bad token", NULL);
     }
     ProtobufCGrpc2BearerAuthOptions ba = PROTOBUF_C_GRPC2_BEARER_AUTH_OPTIONS_INIT;
     ba.verify = verify;

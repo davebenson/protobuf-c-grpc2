@@ -15,6 +15,7 @@
 #include "greeter.pb-c.h"
 #include "free-port.h"
 #include "loop-backend.h"
+#include "stream-helpers.h"
 
 /* ---- timers for "later" ---- */
 
@@ -72,60 +73,75 @@ greeter_say_hello(Example__Greeter_Service *s, const Example__HelloRequest *req,
 	handler_calls++;
 	snprintf(text, sizeof text, "Hello, %s as %s", req->name, principal_or_dash());
 	reply.message = text;
-	cl(&reply, d);
+	cl(&reply, NULL, d);
 }
 
 static void
 greeter_say_hello_many(Example__Greeter_Service *s,
 		       const Example__HelloRequest *req,
-		       Example__HelloReply_Closure cl, void *d)
+		       ProtobufCPushStream *responses)
 {
 	(void) s; (void) req;
-	cl(NULL, d);
+	protobuf_c_push_stream_end(responses);
 }
 
 typedef struct {
-	ProtobufCInputStream base;
 	int total;
 	char who[32];
 	Example__HelloReply_Closure cl;
 	void *d;
 } SumStream;
 
-static protobuf_c_boolean
-sum_send(ProtobufCInputStream *st, const ProtobufCMessage *m)
+static void
+sum_message(ProtobufCPushStream *st, const ProtobufCMessage *m)
 {
-	SumStream *ss = (SumStream *) st;
+	SumStream *ss = st->reader_data;
 
-	if (m != NULL) {
-		ss->total += ((const Example__HelloRequest *) m)->count;
-	} else {
-		Example__HelloReply reply = EXAMPLE__HELLO_REPLY__INIT;
-		char text[96];
-
-		snprintf(text, sizeof text, "total=%d as %s", ss->total, ss->who);
-		reply.message = text;
-		ss->cl(&reply, ss->d);
-		free(ss);
-	}
-	return 1;
+	ss->total += ((const Example__HelloRequest *) m)->count;
 }
 
-static ProtobufCInputStream *
-greeter_collect(Example__Greeter_Service *s, const Example__HelloRequest *first,
+static void
+sum_end(ProtobufCPushStream *st)
+{
+	SumStream *ss = st->reader_data;
+	Example__HelloReply reply = EXAMPLE__HELLO_REPLY__INIT;
+	char text[96];
+
+	snprintf(text, sizeof text, "total=%d as %s", ss->total, ss->who);
+	reply.message = text;
+	ss->cl(&reply, NULL, ss->d);
+}
+
+static void
+sum_error(ProtobufCPushStream *st, const ProtobufCError *error)
+{
+	SumStream *ss = st->reader_data;
+
+	ss->cl(NULL, error, ss->d);
+}
+
+static void
+sum_destroy(ProtobufCPushStream *st)
+{
+	free(st->reader_data);
+}
+
+static void
+greeter_collect(Example__Greeter_Service *s, ProtobufCPushStream *requests,
 		Example__HelloReply_Closure cl, void *d)
 {
 	SumStream *ss = calloc(1, sizeof(*ss));
 	(void) s;
+	test_assert(ss != NULL);
 	handler_calls++;
-	ss->base.send = sum_send;
-	ss->base.input_descriptor = &example__hello_request__descriptor;
 	snprintf(ss->who, sizeof ss->who, "%s", principal_or_dash());
 	ss->cl = cl;
 	ss->d = d;
-	if (first != NULL)
-		sum_send(&ss->base, &first->base);
-	return &ss->base;
+	requests->message = sum_message;
+	requests->end = sum_end;
+	requests->error = sum_error;
+	requests->reader_data = ss;
+	requests->reader_destroy = sum_destroy;
 }
 
 /* ---- the server's side: a bearer verifier ---- */
@@ -157,11 +173,11 @@ verify(void *ud, const char *token, const ProtobufCGrpc2AuthCallInfo *info,
 	verify_calls++;
 	test_assert(info->method != NULL && info->service != NULL);
 	if (strcmp(token, "fast") == 0) {			/* at once */
-		done(done_data, PROTOBUF_C_GRPC2_OK, NULL, "alice");
+		done(done_data, PROTOBUF_C_ERROR_OK, NULL, "alice");
 		return;
 	}
 	if (strcmp(token, "bad") == 0) {			/* at once */
-		done(done_data, PROTOBUF_C_GRPC2_UNAUTHENTICATED, "bad token", NULL);
+		done(done_data, PROTOBUF_C_ERROR_UNAUTHENTICATED, "bad token", NULL);
 		return;
 	}
 	/* "slow" and "slowbad": later, so that the request data that follows
@@ -170,10 +186,10 @@ verify(void *ud, const char *token, const ProtobufCGrpc2AuthCallInfo *info,
 	v->done = done;
 	v->done_data = done_data;
 	if (strcmp(token, "slow") == 0) {
-		v->status = PROTOBUF_C_GRPC2_OK;
+		v->status = PROTOBUF_C_ERROR_OK;
 		v->principal = "bob";
 	} else {
-		v->status = PROTOBUF_C_GRPC2_PERMISSION_DENIED;
+		v->status = PROTOBUF_C_ERROR_PERMISSION_DENIED;
 	}
 	later(40, verdict_fire, v);
 }
@@ -208,10 +224,10 @@ cred_answer_fire(void *p)
 	if (a->mode == CR_STALL)
 		usleep(150 * 1000);
 	if (a->mode == CR_FAIL_LATER)
-		a->done(a->done_data, PROTOBUF_C_GRPC2_UNAVAILABLE,
+		a->done(a->done_data, PROTOBUF_C_ERROR_UNAVAILABLE,
 			"token service down", NULL, 0);
 	else
-		a->done(a->done_data, PROTOBUF_C_GRPC2_OK, NULL, &h, 1);
+		a->done(a->done_data, PROTOBUF_C_ERROR_OK, NULL, &h, 1);
 	if (a->mode == CR_LATE) {
 		late_fired = 1;
 		maybe_finish();
@@ -231,14 +247,14 @@ creds_get(ProtobufCGrpc2CallCredentials *self, ProtobufCGrpc2IoSystem *io,
 	test_assert(io != NULL && info->method != NULL);
 	switch (cr->mode) {
 	case CR_FAST:
-		done(done_data, PROTOBUF_C_GRPC2_OK, NULL, &h, 1);
+		done(done_data, PROTOBUF_C_ERROR_OK, NULL, &h, 1);
 		return;
 	case CR_BLOCK:		/* answers at once, but too late */
 		usleep(150 * 1000);
-		done(done_data, PROTOBUF_C_GRPC2_OK, NULL, &h, 1);
+		done(done_data, PROTOBUF_C_ERROR_OK, NULL, &h, 1);
 		return;
 	case CR_FAIL_NOW:
-		done(done_data, PROTOBUF_C_GRPC2_UNAVAILABLE, "no token", NULL, 0);
+		done(done_data, PROTOBUF_C_ERROR_UNAVAILABLE, "no token", NULL, 0);
 		return;
 	}
 	a = calloc(1, sizeof(*a));
@@ -276,19 +292,19 @@ typedef struct {
 } Case;
 
 static Case cases[] = {
-	{ "fast ok",           1, "fast",    0, 0, 0,   PROTOBUF_C_GRPC2_OK, "Hello, c0 as alice" },
-	{ "slow ok",           1, "slow",    0, 0, 0,   PROTOBUF_C_GRPC2_OK, "Hello, c1 as bob" },
-	{ "slow, held data",   1, "slow",    0, 1, 0,   PROTOBUF_C_GRPC2_OK, "total=6 as bob" },
-	{ "rejected at once",  1, "bad",     0, 0, 0,   PROTOBUF_C_GRPC2_UNAUTHENTICATED, NULL },
-	{ "rejected later",    1, "slowbad", 0, 1, 0,   PROTOBUF_C_GRPC2_PERMISSION_DENIED, NULL },
-	{ "no credentials",    1, NULL,      0, 0, 0,   PROTOBUF_C_GRPC2_UNAUTHENTICATED, NULL },
-	{ "creds: later",      0, NULL,  CR_SLOW, 0, 0, PROTOBUF_C_GRPC2_OK, "Hello, c6 as alice" },
-	{ "creds: at once",    0, NULL,  CR_FAST, 1, 0, PROTOBUF_C_GRPC2_OK, "total=6 as alice" },
-	{ "creds fail at once",0, NULL,  CR_FAIL_NOW, 0, 0, PROTOBUF_C_GRPC2_UNAVAILABLE, NULL },
-	{ "creds fail later",  0, NULL,  CR_FAIL_LATER, 1, 0, PROTOBUF_C_GRPC2_UNAVAILABLE, NULL },
-	{ "creds after deadline", 0, NULL, CR_LATE, 0, 100, PROTOBUF_C_GRPC2_DEADLINE_EXCEEDED, NULL },
-	{ "creds block past deadline", 0, NULL, CR_BLOCK, 0, 100, PROTOBUF_C_GRPC2_DEADLINE_EXCEEDED, NULL },
-	{ "creds stall past deadline", 0, NULL, CR_STALL, 0, 100, PROTOBUF_C_GRPC2_DEADLINE_EXCEEDED, NULL },
+	{ "fast ok",           1, "fast",    0, 0, 0,   PROTOBUF_C_ERROR_OK, "Hello, c0 as alice" },
+	{ "slow ok",           1, "slow",    0, 0, 0,   PROTOBUF_C_ERROR_OK, "Hello, c1 as bob" },
+	{ "slow, held data",   1, "slow",    0, 1, 0,   PROTOBUF_C_ERROR_OK, "total=6 as bob" },
+	{ "rejected at once",  1, "bad",     0, 0, 0,   PROTOBUF_C_ERROR_UNAUTHENTICATED, NULL },
+	{ "rejected later",    1, "slowbad", 0, 1, 0,   PROTOBUF_C_ERROR_PERMISSION_DENIED, NULL },
+	{ "no credentials",    1, NULL,      0, 0, 0,   PROTOBUF_C_ERROR_UNAUTHENTICATED, NULL },
+	{ "creds: later",      0, NULL,  CR_SLOW, 0, 0, PROTOBUF_C_ERROR_OK, "Hello, c6 as alice" },
+	{ "creds: at once",    0, NULL,  CR_FAST, 1, 0, PROTOBUF_C_ERROR_OK, "total=6 as alice" },
+	{ "creds fail at once",0, NULL,  CR_FAIL_NOW, 0, 0, PROTOBUF_C_ERROR_UNAVAILABLE, NULL },
+	{ "creds fail later",  0, NULL,  CR_FAIL_LATER, 1, 0, PROTOBUF_C_ERROR_UNAVAILABLE, NULL },
+	{ "creds after deadline", 0, NULL, CR_LATE, 0, 100, PROTOBUF_C_ERROR_DEADLINE_EXCEEDED, NULL },
+	{ "creds block past deadline", 0, NULL, CR_BLOCK, 0, 100, PROTOBUF_C_ERROR_DEADLINE_EXCEEDED, NULL },
+	{ "creds stall past deadline", 0, NULL, CR_STALL, 0, 100, PROTOBUF_C_ERROR_DEADLINE_EXCEEDED, NULL },
 };
 #define N_CASES (sizeof cases / sizeof cases[0])
 
@@ -336,7 +352,7 @@ static void
 on_done(const ProtobufCMethodDescriptor *m,
 	const ProtobufCGrpc2CallStatus *call_status, void *ud)
 {
-	ProtobufCGrpc2Status status = call_status->code;
+	ProtobufCErrorCode status = call_status->code;
 	const char *msg = call_status->message;
 
 	Case *cs = ud;
@@ -349,8 +365,9 @@ on_done(const ProtobufCMethodDescriptor *m,
 }
 
 static void
-on_reply(const Example__HelloReply *r, void *ud)
+on_reply(const Example__HelloReply *r, const ProtobufCError *error, void *ud)
 {
+	(void) error;
 	Case *cs = ud;
 
 	if (r != NULL)
@@ -362,11 +379,11 @@ on_reply(const Example__HelloReply *r, void *ud)
 static char basic_seen[256];
 
 static void
-basic_done(void *data, ProtobufCGrpc2Status status, const char *message,
+basic_done(void *data, ProtobufCErrorCode status, const char *message,
 	   const ProtobufCGrpc2Header *headers, size_t n)
 {
 	(void) data; (void) message;
-	test_assert(status == PROTOBUF_C_GRPC2_OK && n == 1);
+	test_assert(status == PROTOBUF_C_ERROR_OK && n == 1);
 	test_assert(strcmp(headers[0].name, "authorization") == 0);
 	snprintf(basic_seen, sizeof basic_seen, "%s", headers[0].value);
 }
@@ -489,17 +506,16 @@ main(void)
 		if (!cs->streaming) {
 			example__greeter__say_hello(svc, &req, on_reply, cs);
 		} else {
-			Example__HelloRequest__InputStream *in =
-				example__greeter__collect(svc, NULL, on_reply, cs);
+			TestUp *in = test_up(&example__hello_request__descriptor);
 			int k;
 
-			test_assert(in != NULL);
+			example__greeter__collect(svc, in->stream, on_reply, cs);
 			/* sent before any credentials or verdict can have come */
 			for (k = 1; k <= 3; k++) {
 				req.count = k;
-				example__hello_request__input_stream__send(in, &req);
+				test_send(in, &req.base);
 			}
-			example__hello_request__input_stream__send(in, NULL);
+			test_end(in);
 		}
 	}
 

@@ -16,6 +16,7 @@
 #include "greeter.pb-c.h"
 #include "free-port.h"
 #include "loop-backend.h"
+#include "stream-helpers.h"
 
 #define N_THREADS 4
 #define N_ROUNDS 25
@@ -31,13 +32,13 @@ greeter_say_hello(Example__Greeter_Service *s, const Example__HelloRequest *req,
 	(void) s;
 	snprintf(text, sizeof text, "Hello, %s!", req->name);
 	reply.message = text;
-	cl(&reply, d);
+	cl(&reply, NULL, d);
 }
 
 static void
 greeter_say_hello_many(Example__Greeter_Service *s,
 		       const Example__HelloRequest *req,
-		       Example__HelloReply_Closure cl, void *d)
+		       ProtobufCPushStream *responses)
 {
 	int i;
 	(void) s;
@@ -46,48 +47,65 @@ greeter_say_hello_many(Example__Greeter_Service *s,
 		char text[64];
 		snprintf(text, sizeof text, "#%d", i);
 		reply.message = text;
-		cl(&reply, d);
+		protobuf_c_push_stream_message(responses, &reply.base);
 	}
-	cl(NULL, d);
+	protobuf_c_push_stream_end(responses);
 }
 
 typedef struct {
-	ProtobufCInputStream base;
 	int total;
 	Example__HelloReply_Closure cl;
 	void *d;
 } SumStream;
 
-static protobuf_c_boolean
-sum_send(ProtobufCInputStream *st, const ProtobufCMessage *m)
+static void
+sum_message(ProtobufCPushStream *st, const ProtobufCMessage *m)
 {
-	SumStream *ss = (SumStream *) st;
-	if (m != NULL) {
-		ss->total += ((const Example__HelloRequest *) m)->count;
-	} else {
-		Example__HelloReply reply = EXAMPLE__HELLO_REPLY__INIT;
-		char text[64];
-		snprintf(text, sizeof text, "total=%d", ss->total);
-		reply.message = text;
-		ss->cl(&reply, ss->d);
-		free(ss);
-	}
-	return 1;
+	SumStream *ss = st->reader_data;
+
+	ss->total += ((const Example__HelloRequest *) m)->count;
 }
 
-static ProtobufCInputStream *
-greeter_collect(Example__Greeter_Service *s, const Example__HelloRequest *first,
+static void
+sum_end(ProtobufCPushStream *st)
+{
+	SumStream *ss = st->reader_data;
+	Example__HelloReply reply = EXAMPLE__HELLO_REPLY__INIT;
+	char text[64];
+
+	snprintf(text, sizeof text, "total=%d", ss->total);
+	reply.message = text;
+	ss->cl(&reply, NULL, ss->d);
+}
+
+static void
+sum_error(ProtobufCPushStream *st, const ProtobufCError *error)
+{
+	SumStream *ss = st->reader_data;
+
+	ss->cl(NULL, error, ss->d);
+}
+
+static void
+sum_destroy(ProtobufCPushStream *st)
+{
+	free(st->reader_data);
+}
+
+static void
+greeter_collect(Example__Greeter_Service *s, ProtobufCPushStream *requests,
 		Example__HelloReply_Closure cl, void *d)
 {
 	SumStream *ss = calloc(1, sizeof(*ss));
 	(void) s;
-	ss->base.send = sum_send;
-	ss->base.input_descriptor = &example__hello_request__descriptor;
+	test_assert(ss != NULL);
 	ss->cl = cl;
 	ss->d = d;
-	if (first != NULL)
-		sum_send(&ss->base, &first->base);
-	return &ss->base;
+	requests->message = sum_message;
+	requests->end = sum_end;
+	requests->error = sum_error;
+	requests->reader_data = ss;
+	requests->reader_destroy = sum_destroy;
 }
 
 /* ---- the test ---- */
@@ -143,13 +161,13 @@ static void
 on_done(const ProtobufCMethodDescriptor *m,
 	const ProtobufCGrpc2CallStatus *call_status, void *ud)
 {
-	ProtobufCGrpc2Status status = call_status->code;
+	ProtobufCErrorCode status = call_status->code;
 	const char *msg = call_status->message;
 
 	(void) m; (void) msg; (void) ud;
 	in_main_thread();
 	atomic_fetch_sub(&outstanding, 1);
-	if (status != PROTOBUF_C_GRPC2_OK) {
+	if (status != PROTOBUF_C_ERROR_OK) {
 		if (n_failed++ < 3)
 			fprintf(stderr, "call failed: %s %s (%s)\n", protobuf_c_grpc2_status_name(status), msg ? msg : "", m ? m->name : "?");
 	}
@@ -159,8 +177,9 @@ on_done(const ProtobufCMethodDescriptor *m,
 
 /* the reply closures: text is checked against what the worker sent */
 static void
-on_hello(const Example__HelloReply *r, void *d)
+on_hello(const Example__HelloReply *r, const ProtobufCError *error, void *d)
 {
+	(void) error;
 	in_main_thread();
 	if (r == NULL)
 		return;
@@ -171,8 +190,9 @@ on_hello(const Example__HelloReply *r, void *d)
 
 static int many_seen;
 static void
-on_many(const Example__HelloReply *r, void *d)
+on_many(const Example__HelloReply *r, const ProtobufCError *error, void *d)
 {
+	(void) error;
 	in_main_thread();
 	(void) d;
 	if (r == NULL) {
@@ -183,8 +203,9 @@ on_many(const Example__HelloReply *r, void *d)
 }
 
 static void
-on_sum(const Example__HelloReply *r, void *d)
+on_sum(const Example__HelloReply *r, const ProtobufCError *error, void *d)
 {
+	(void) error;
 	in_main_thread();
 	(void) d;
 	if (r == NULL)
@@ -192,6 +213,12 @@ on_sum(const Example__HelloReply *r, void *d)
 	n_sum++;
 	if (strcmp(r->message, "total=10") != 0)
 		n_bad++;
+}
+
+static ProtobufCPushStream *
+replies_to(ProtobufCClosure fn, void *data)
+{
+	return test_responses(&example__hello_reply__descriptor, fn, data);
 }
 
 static ProtobufCService *svc;	/* obtained on the loop thread */
@@ -204,7 +231,7 @@ worker(void *arg)
 
 	for (i = 0; i < N_ROUNDS; i++) {
 		Example__HelloRequest req = EXAMPLE__HELLO_REQUEST__INIT;
-		Example__HelloRequest__InputStream *in;
+		TestUp *in;
 		char name[32];
 
 		while (atomic_load(&outstanding) > MAX_OUTSTANDING - 3)
@@ -214,14 +241,15 @@ worker(void *arg)
 		req.name = name;		/* copied: the stack is reused */
 		example__greeter__say_hello(svc, &req, on_hello, (void *) 1);
 		req.count = 3;
-		example__greeter__say_hello_many(svc, &req, on_many, NULL);
-		in = example__greeter__collect(svc, NULL, on_sum, NULL);
-		test_assert(in != NULL);
+		example__greeter__say_hello_many(svc, &req,
+			replies_to((ProtobufCClosure) on_many, NULL));
+		in = test_up(&example__hello_request__descriptor);
+		example__greeter__collect(svc, in->stream, on_sum, NULL);
 		for (k = 1; k <= 4; k++) {
 			req.count = k;
-			example__hello_request__input_stream__send(in, &req);
+			test_send(in, &req.base);
 		}
-		example__hello_request__input_stream__send(in, NULL);
+		test_end(in);
 		memset(name, 'x', sizeof name - 1);	/* must not matter now */
 	}
 	return NULL;

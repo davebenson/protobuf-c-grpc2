@@ -1587,12 +1587,6 @@ struct  PbcGrpc2__GeneratedCodeInfo
 , 0,NULL }
 
 
-typedef struct {
-  ProtobufCInputStream base;
-} PbcGrpc2__FileDescriptorSet__InputStream;
-protobuf_c_boolean pbc_grpc2__file_descriptor_set__input_stream__send
-                     (PbcGrpc2__FileDescriptorSet__InputStream *stream,
-                      const PbcGrpc2__FileDescriptorSet *message);
 /* PbcGrpc2__FileDescriptorSet methods */
 void   pbc_grpc2__file_descriptor_set__init
                      (PbcGrpc2__FileDescriptorSet         *message);
@@ -1612,12 +1606,6 @@ PbcGrpc2__FileDescriptorSet *
 void   pbc_grpc2__file_descriptor_set__free_unpacked
                      (PbcGrpc2__FileDescriptorSet *message,
                       ProtobufCAllocator *allocator);
-typedef struct {
-  ProtobufCInputStream base;
-} PbcGrpc2__FileDescriptorProto__InputStream;
-protobuf_c_boolean pbc_grpc2__file_descriptor_proto__input_stream__send
-                     (PbcGrpc2__FileDescriptorProto__InputStream *stream,
-                      const PbcGrpc2__FileDescriptorProto *message);
 /* PbcGrpc2__FileDescriptorProto methods */
 void   pbc_grpc2__file_descriptor_proto__init
                      (PbcGrpc2__FileDescriptorProto         *message);
@@ -1637,30 +1625,12 @@ PbcGrpc2__FileDescriptorProto *
 void   pbc_grpc2__file_descriptor_proto__free_unpacked
                      (PbcGrpc2__FileDescriptorProto *message,
                       ProtobufCAllocator *allocator);
-typedef struct {
-  ProtobufCInputStream base;
-} PbcGrpc2__DescriptorProto__ExtensionRange__InputStream;
-protobuf_c_boolean pbc_grpc2__descriptor_proto__extension_range__input_stream__send
-                     (PbcGrpc2__DescriptorProto__ExtensionRange__InputStream *stream,
-                      const PbcGrpc2__DescriptorProto__ExtensionRange *message);
 /* PbcGrpc2__DescriptorProto__ExtensionRange methods */
 void   pbc_grpc2__descriptor_proto__extension_range__init
                      (PbcGrpc2__DescriptorProto__ExtensionRange         *message);
-typedef struct {
-  ProtobufCInputStream base;
-} PbcGrpc2__DescriptorProto__ReservedRange__InputStream;
-protobuf_c_boolean pbc_grpc2__descriptor_proto__reserved_range__input_stream__send
-                     (PbcGrpc2__DescriptorProto__ReservedRange__InputStream *stream,
-                      const PbcGrpc2__DescriptorProto__ReservedRange *message);
 /* PbcGrpc2__DescriptorProto__ReservedRange methods */
 void   pbc_grpc2__descriptor_proto__reserved_range__init
                      (PbcGrpc2__DescriptorProto__ReservedRange         *message);
-typedef struct {
-  ProtobufCInputStream base;
-} PbcGrpc2__DescriptorProto__InputStream;
-protobuf_c_boolean pbc_grpc2__descriptor_proto__input_stream__send
-                     (PbcGrpc2__DescriptorProto__InputStream *stream,
-                      const PbcGrpc2__DescriptorProto *message);
 /* PbcGrpc2__DescriptorProto methods */
 void   pbc_grpc2__descriptor_proto__init
                      (PbcGrpc2__DescriptorProto         *message);
@@ -1680,21 +1650,9 @@ PbcGrpc2__DescriptorProto *
 void   pbc_grpc2__descriptor_proto__free_unpacked
                      (PbcGrpc2__DescriptorProto *message,
                       ProtobufCAllocator *allocator);
-typedef struct {
-  ProtobufCInputStream base;
-} PbcGrpc2__ExtensionRangeOptions__Declaration__InputStream;
-protobuf_c_boolean pbc_grpc2__extension_range_options__declaration__input_stream__send
-                     (PbcGrpc2__ExtensionRangeOptions__Declaration__InputStream *stream,
-                      const PbcGrpc2__ExtensionRangeOptions__Declaration *message);
 /* PbcGrpc2__ExtensionRangeOptions__Declaration methods */
 void   pbc_grpc2__extension_range_options__declaration__init
                      (PbcGrpc2__ExtensionRangeOptions__Declaration         *message);
-typedef struct {
-  ProtobufCInputStream base;
-} PbcGrpc2__ExtensionRangeOptions__InputStream;
-protobuf_c_boolean pbc_grpc2__extension_range_options__input_stream__send
-                     (PbcGrpc2__ExtensionRangeOptions__InputStream *stream,
-                      const PbcGrpc2__ExtensionRangeOptions *message);
 /* PbcGrpc2__ExtensionRangeOptions methods */
 void   pbc_grpc2__extension_range_options__init
                      (PbcGrpc2__ExtensionRangeOptions         *message);
@@ -1714,12 +1672,6 @@ PbcGrpc2__ExtensionRangeOptions *
 void   pbc_grpc2__extension_range_options__free_unpacked
                      (PbcGrpc2__ExtensionRangeOptions *message,
                       ProtobufCAllocator *allocator);
-typedef struct {
-  ProtobufCInputStream base;
-} PbcGrpc2__FieldDescriptorProto__InputStream;
-protobuf_c_boolean pbc_grpc2__field_descriptor_proto__input_stream__send
-                     (PbcGrpc2__FieldDescriptorProto__InputStream *stream,
-                      const PbcGrpc2__FieldDescriptorProto *message);
 /* PbcGrpc2__FieldDescriptorProto methods */
 void   pbc_grpc2__field_descriptor_proto__init
                      (PbcGrpc2__FieldDescriptorProto         *message);
@@ -1739,12 +1691,6 @@ PbcGrpc2__FieldDescriptorProto *
 void   pbc_grpc2__field_descriptor_proto__free_unpacked
                      (PbcGrpc2__FieldDescriptorProto *message,
                       ProtobufCAllocator *allocator);
-typedef struct {
-  ProtobufCInputStream base;
-} PbcGrpc2__OneofDescriptorProto__InputStream;
-protobuf_c_boolean pbc_grpc2__oneof_descriptor_proto__input_stream__send
-                     (PbcGrpc2__OneofDescriptorProto__InputStream *stream,
-                      const PbcGrpc2__OneofDescriptorProto *message);
 /* PbcGrpc2__OneofDescriptorProto methods */
 void   pbc_grpc2__oneof_descriptor_proto__init
                      (PbcGrpc2__OneofDescriptorProto         *message);
@@ -1764,21 +1710,9 @@ PbcGrpc2__OneofDescriptorProto *
 void   pbc_grpc2__oneof_descriptor_proto__free_unpacked
                      (PbcGrpc2__OneofDescriptorProto *message,
                       ProtobufCAllocator *allocator);
-typedef struct {
-  ProtobufCInputStream base;
-} PbcGrpc2__EnumDescriptorProto__EnumReservedRange__InputStream;
-protobuf_c_boolean pbc_grpc2__enum_descriptor_proto__enum_reserved_range__input_stream__send
-                     (PbcGrpc2__EnumDescriptorProto__EnumReservedRange__InputStream *stream,
-                      const PbcGrpc2__EnumDescriptorProto__EnumReservedRange *message);
 /* PbcGrpc2__EnumDescriptorProto__EnumReservedRange methods */
 void   pbc_grpc2__enum_descriptor_proto__enum_reserved_range__init
                      (PbcGrpc2__EnumDescriptorProto__EnumReservedRange         *message);
-typedef struct {
-  ProtobufCInputStream base;
-} PbcGrpc2__EnumDescriptorProto__InputStream;
-protobuf_c_boolean pbc_grpc2__enum_descriptor_proto__input_stream__send
-                     (PbcGrpc2__EnumDescriptorProto__InputStream *stream,
-                      const PbcGrpc2__EnumDescriptorProto *message);
 /* PbcGrpc2__EnumDescriptorProto methods */
 void   pbc_grpc2__enum_descriptor_proto__init
                      (PbcGrpc2__EnumDescriptorProto         *message);
@@ -1798,12 +1732,6 @@ PbcGrpc2__EnumDescriptorProto *
 void   pbc_grpc2__enum_descriptor_proto__free_unpacked
                      (PbcGrpc2__EnumDescriptorProto *message,
                       ProtobufCAllocator *allocator);
-typedef struct {
-  ProtobufCInputStream base;
-} PbcGrpc2__EnumValueDescriptorProto__InputStream;
-protobuf_c_boolean pbc_grpc2__enum_value_descriptor_proto__input_stream__send
-                     (PbcGrpc2__EnumValueDescriptorProto__InputStream *stream,
-                      const PbcGrpc2__EnumValueDescriptorProto *message);
 /* PbcGrpc2__EnumValueDescriptorProto methods */
 void   pbc_grpc2__enum_value_descriptor_proto__init
                      (PbcGrpc2__EnumValueDescriptorProto         *message);
@@ -1823,12 +1751,6 @@ PbcGrpc2__EnumValueDescriptorProto *
 void   pbc_grpc2__enum_value_descriptor_proto__free_unpacked
                      (PbcGrpc2__EnumValueDescriptorProto *message,
                       ProtobufCAllocator *allocator);
-typedef struct {
-  ProtobufCInputStream base;
-} PbcGrpc2__ServiceDescriptorProto__InputStream;
-protobuf_c_boolean pbc_grpc2__service_descriptor_proto__input_stream__send
-                     (PbcGrpc2__ServiceDescriptorProto__InputStream *stream,
-                      const PbcGrpc2__ServiceDescriptorProto *message);
 /* PbcGrpc2__ServiceDescriptorProto methods */
 void   pbc_grpc2__service_descriptor_proto__init
                      (PbcGrpc2__ServiceDescriptorProto         *message);
@@ -1848,12 +1770,6 @@ PbcGrpc2__ServiceDescriptorProto *
 void   pbc_grpc2__service_descriptor_proto__free_unpacked
                      (PbcGrpc2__ServiceDescriptorProto *message,
                       ProtobufCAllocator *allocator);
-typedef struct {
-  ProtobufCInputStream base;
-} PbcGrpc2__MethodDescriptorProto__InputStream;
-protobuf_c_boolean pbc_grpc2__method_descriptor_proto__input_stream__send
-                     (PbcGrpc2__MethodDescriptorProto__InputStream *stream,
-                      const PbcGrpc2__MethodDescriptorProto *message);
 /* PbcGrpc2__MethodDescriptorProto methods */
 void   pbc_grpc2__method_descriptor_proto__init
                      (PbcGrpc2__MethodDescriptorProto         *message);
@@ -1873,12 +1789,6 @@ PbcGrpc2__MethodDescriptorProto *
 void   pbc_grpc2__method_descriptor_proto__free_unpacked
                      (PbcGrpc2__MethodDescriptorProto *message,
                       ProtobufCAllocator *allocator);
-typedef struct {
-  ProtobufCInputStream base;
-} PbcGrpc2__FileOptions__InputStream;
-protobuf_c_boolean pbc_grpc2__file_options__input_stream__send
-                     (PbcGrpc2__FileOptions__InputStream *stream,
-                      const PbcGrpc2__FileOptions *message);
 /* PbcGrpc2__FileOptions methods */
 void   pbc_grpc2__file_options__init
                      (PbcGrpc2__FileOptions         *message);
@@ -1898,12 +1808,6 @@ PbcGrpc2__FileOptions *
 void   pbc_grpc2__file_options__free_unpacked
                      (PbcGrpc2__FileOptions *message,
                       ProtobufCAllocator *allocator);
-typedef struct {
-  ProtobufCInputStream base;
-} PbcGrpc2__MessageOptions__InputStream;
-protobuf_c_boolean pbc_grpc2__message_options__input_stream__send
-                     (PbcGrpc2__MessageOptions__InputStream *stream,
-                      const PbcGrpc2__MessageOptions *message);
 /* PbcGrpc2__MessageOptions methods */
 void   pbc_grpc2__message_options__init
                      (PbcGrpc2__MessageOptions         *message);
@@ -1923,21 +1827,9 @@ PbcGrpc2__MessageOptions *
 void   pbc_grpc2__message_options__free_unpacked
                      (PbcGrpc2__MessageOptions *message,
                       ProtobufCAllocator *allocator);
-typedef struct {
-  ProtobufCInputStream base;
-} PbcGrpc2__FieldOptions__EditionDefault__InputStream;
-protobuf_c_boolean pbc_grpc2__field_options__edition_default__input_stream__send
-                     (PbcGrpc2__FieldOptions__EditionDefault__InputStream *stream,
-                      const PbcGrpc2__FieldOptions__EditionDefault *message);
 /* PbcGrpc2__FieldOptions__EditionDefault methods */
 void   pbc_grpc2__field_options__edition_default__init
                      (PbcGrpc2__FieldOptions__EditionDefault         *message);
-typedef struct {
-  ProtobufCInputStream base;
-} PbcGrpc2__FieldOptions__InputStream;
-protobuf_c_boolean pbc_grpc2__field_options__input_stream__send
-                     (PbcGrpc2__FieldOptions__InputStream *stream,
-                      const PbcGrpc2__FieldOptions *message);
 /* PbcGrpc2__FieldOptions methods */
 void   pbc_grpc2__field_options__init
                      (PbcGrpc2__FieldOptions         *message);
@@ -1957,12 +1849,6 @@ PbcGrpc2__FieldOptions *
 void   pbc_grpc2__field_options__free_unpacked
                      (PbcGrpc2__FieldOptions *message,
                       ProtobufCAllocator *allocator);
-typedef struct {
-  ProtobufCInputStream base;
-} PbcGrpc2__OneofOptions__InputStream;
-protobuf_c_boolean pbc_grpc2__oneof_options__input_stream__send
-                     (PbcGrpc2__OneofOptions__InputStream *stream,
-                      const PbcGrpc2__OneofOptions *message);
 /* PbcGrpc2__OneofOptions methods */
 void   pbc_grpc2__oneof_options__init
                      (PbcGrpc2__OneofOptions         *message);
@@ -1982,12 +1868,6 @@ PbcGrpc2__OneofOptions *
 void   pbc_grpc2__oneof_options__free_unpacked
                      (PbcGrpc2__OneofOptions *message,
                       ProtobufCAllocator *allocator);
-typedef struct {
-  ProtobufCInputStream base;
-} PbcGrpc2__EnumOptions__InputStream;
-protobuf_c_boolean pbc_grpc2__enum_options__input_stream__send
-                     (PbcGrpc2__EnumOptions__InputStream *stream,
-                      const PbcGrpc2__EnumOptions *message);
 /* PbcGrpc2__EnumOptions methods */
 void   pbc_grpc2__enum_options__init
                      (PbcGrpc2__EnumOptions         *message);
@@ -2007,12 +1887,6 @@ PbcGrpc2__EnumOptions *
 void   pbc_grpc2__enum_options__free_unpacked
                      (PbcGrpc2__EnumOptions *message,
                       ProtobufCAllocator *allocator);
-typedef struct {
-  ProtobufCInputStream base;
-} PbcGrpc2__EnumValueOptions__InputStream;
-protobuf_c_boolean pbc_grpc2__enum_value_options__input_stream__send
-                     (PbcGrpc2__EnumValueOptions__InputStream *stream,
-                      const PbcGrpc2__EnumValueOptions *message);
 /* PbcGrpc2__EnumValueOptions methods */
 void   pbc_grpc2__enum_value_options__init
                      (PbcGrpc2__EnumValueOptions         *message);
@@ -2032,12 +1906,6 @@ PbcGrpc2__EnumValueOptions *
 void   pbc_grpc2__enum_value_options__free_unpacked
                      (PbcGrpc2__EnumValueOptions *message,
                       ProtobufCAllocator *allocator);
-typedef struct {
-  ProtobufCInputStream base;
-} PbcGrpc2__ServiceOptions__InputStream;
-protobuf_c_boolean pbc_grpc2__service_options__input_stream__send
-                     (PbcGrpc2__ServiceOptions__InputStream *stream,
-                      const PbcGrpc2__ServiceOptions *message);
 /* PbcGrpc2__ServiceOptions methods */
 void   pbc_grpc2__service_options__init
                      (PbcGrpc2__ServiceOptions         *message);
@@ -2057,12 +1925,6 @@ PbcGrpc2__ServiceOptions *
 void   pbc_grpc2__service_options__free_unpacked
                      (PbcGrpc2__ServiceOptions *message,
                       ProtobufCAllocator *allocator);
-typedef struct {
-  ProtobufCInputStream base;
-} PbcGrpc2__MethodOptions__InputStream;
-protobuf_c_boolean pbc_grpc2__method_options__input_stream__send
-                     (PbcGrpc2__MethodOptions__InputStream *stream,
-                      const PbcGrpc2__MethodOptions *message);
 /* PbcGrpc2__MethodOptions methods */
 void   pbc_grpc2__method_options__init
                      (PbcGrpc2__MethodOptions         *message);
@@ -2082,21 +1944,9 @@ PbcGrpc2__MethodOptions *
 void   pbc_grpc2__method_options__free_unpacked
                      (PbcGrpc2__MethodOptions *message,
                       ProtobufCAllocator *allocator);
-typedef struct {
-  ProtobufCInputStream base;
-} PbcGrpc2__UninterpretedOption__NamePart__InputStream;
-protobuf_c_boolean pbc_grpc2__uninterpreted_option__name_part__input_stream__send
-                     (PbcGrpc2__UninterpretedOption__NamePart__InputStream *stream,
-                      const PbcGrpc2__UninterpretedOption__NamePart *message);
 /* PbcGrpc2__UninterpretedOption__NamePart methods */
 void   pbc_grpc2__uninterpreted_option__name_part__init
                      (PbcGrpc2__UninterpretedOption__NamePart         *message);
-typedef struct {
-  ProtobufCInputStream base;
-} PbcGrpc2__UninterpretedOption__InputStream;
-protobuf_c_boolean pbc_grpc2__uninterpreted_option__input_stream__send
-                     (PbcGrpc2__UninterpretedOption__InputStream *stream,
-                      const PbcGrpc2__UninterpretedOption *message);
 /* PbcGrpc2__UninterpretedOption methods */
 void   pbc_grpc2__uninterpreted_option__init
                      (PbcGrpc2__UninterpretedOption         *message);
@@ -2116,12 +1966,6 @@ PbcGrpc2__UninterpretedOption *
 void   pbc_grpc2__uninterpreted_option__free_unpacked
                      (PbcGrpc2__UninterpretedOption *message,
                       ProtobufCAllocator *allocator);
-typedef struct {
-  ProtobufCInputStream base;
-} PbcGrpc2__FeatureSet__InputStream;
-protobuf_c_boolean pbc_grpc2__feature_set__input_stream__send
-                     (PbcGrpc2__FeatureSet__InputStream *stream,
-                      const PbcGrpc2__FeatureSet *message);
 /* PbcGrpc2__FeatureSet methods */
 void   pbc_grpc2__feature_set__init
                      (PbcGrpc2__FeatureSet         *message);
@@ -2141,21 +1985,9 @@ PbcGrpc2__FeatureSet *
 void   pbc_grpc2__feature_set__free_unpacked
                      (PbcGrpc2__FeatureSet *message,
                       ProtobufCAllocator *allocator);
-typedef struct {
-  ProtobufCInputStream base;
-} PbcGrpc2__FeatureSetDefaults__FeatureSetEditionDefault__InputStream;
-protobuf_c_boolean pbc_grpc2__feature_set_defaults__feature_set_edition_default__input_stream__send
-                     (PbcGrpc2__FeatureSetDefaults__FeatureSetEditionDefault__InputStream *stream,
-                      const PbcGrpc2__FeatureSetDefaults__FeatureSetEditionDefault *message);
 /* PbcGrpc2__FeatureSetDefaults__FeatureSetEditionDefault methods */
 void   pbc_grpc2__feature_set_defaults__feature_set_edition_default__init
                      (PbcGrpc2__FeatureSetDefaults__FeatureSetEditionDefault         *message);
-typedef struct {
-  ProtobufCInputStream base;
-} PbcGrpc2__FeatureSetDefaults__InputStream;
-protobuf_c_boolean pbc_grpc2__feature_set_defaults__input_stream__send
-                     (PbcGrpc2__FeatureSetDefaults__InputStream *stream,
-                      const PbcGrpc2__FeatureSetDefaults *message);
 /* PbcGrpc2__FeatureSetDefaults methods */
 void   pbc_grpc2__feature_set_defaults__init
                      (PbcGrpc2__FeatureSetDefaults         *message);
@@ -2175,21 +2007,9 @@ PbcGrpc2__FeatureSetDefaults *
 void   pbc_grpc2__feature_set_defaults__free_unpacked
                      (PbcGrpc2__FeatureSetDefaults *message,
                       ProtobufCAllocator *allocator);
-typedef struct {
-  ProtobufCInputStream base;
-} PbcGrpc2__SourceCodeInfo__Location__InputStream;
-protobuf_c_boolean pbc_grpc2__source_code_info__location__input_stream__send
-                     (PbcGrpc2__SourceCodeInfo__Location__InputStream *stream,
-                      const PbcGrpc2__SourceCodeInfo__Location *message);
 /* PbcGrpc2__SourceCodeInfo__Location methods */
 void   pbc_grpc2__source_code_info__location__init
                      (PbcGrpc2__SourceCodeInfo__Location         *message);
-typedef struct {
-  ProtobufCInputStream base;
-} PbcGrpc2__SourceCodeInfo__InputStream;
-protobuf_c_boolean pbc_grpc2__source_code_info__input_stream__send
-                     (PbcGrpc2__SourceCodeInfo__InputStream *stream,
-                      const PbcGrpc2__SourceCodeInfo *message);
 /* PbcGrpc2__SourceCodeInfo methods */
 void   pbc_grpc2__source_code_info__init
                      (PbcGrpc2__SourceCodeInfo         *message);
@@ -2209,21 +2029,9 @@ PbcGrpc2__SourceCodeInfo *
 void   pbc_grpc2__source_code_info__free_unpacked
                      (PbcGrpc2__SourceCodeInfo *message,
                       ProtobufCAllocator *allocator);
-typedef struct {
-  ProtobufCInputStream base;
-} PbcGrpc2__GeneratedCodeInfo__Annotation__InputStream;
-protobuf_c_boolean pbc_grpc2__generated_code_info__annotation__input_stream__send
-                     (PbcGrpc2__GeneratedCodeInfo__Annotation__InputStream *stream,
-                      const PbcGrpc2__GeneratedCodeInfo__Annotation *message);
 /* PbcGrpc2__GeneratedCodeInfo__Annotation methods */
 void   pbc_grpc2__generated_code_info__annotation__init
                      (PbcGrpc2__GeneratedCodeInfo__Annotation         *message);
-typedef struct {
-  ProtobufCInputStream base;
-} PbcGrpc2__GeneratedCodeInfo__InputStream;
-protobuf_c_boolean pbc_grpc2__generated_code_info__input_stream__send
-                     (PbcGrpc2__GeneratedCodeInfo__InputStream *stream,
-                      const PbcGrpc2__GeneratedCodeInfo *message);
 /* PbcGrpc2__GeneratedCodeInfo methods */
 void   pbc_grpc2__generated_code_info__init
                      (PbcGrpc2__GeneratedCodeInfo         *message);
@@ -2247,99 +2055,131 @@ void   pbc_grpc2__generated_code_info__free_unpacked
 
 typedef void (*PbcGrpc2__FileDescriptorSet_Closure)
                  (const PbcGrpc2__FileDescriptorSet *message,
+                  const ProtobufCError *error,
                   void *closure_data);
 typedef void (*PbcGrpc2__FileDescriptorProto_Closure)
                  (const PbcGrpc2__FileDescriptorProto *message,
+                  const ProtobufCError *error,
                   void *closure_data);
 typedef void (*PbcGrpc2__DescriptorProto__ExtensionRange_Closure)
                  (const PbcGrpc2__DescriptorProto__ExtensionRange *message,
+                  const ProtobufCError *error,
                   void *closure_data);
 typedef void (*PbcGrpc2__DescriptorProto__ReservedRange_Closure)
                  (const PbcGrpc2__DescriptorProto__ReservedRange *message,
+                  const ProtobufCError *error,
                   void *closure_data);
 typedef void (*PbcGrpc2__DescriptorProto_Closure)
                  (const PbcGrpc2__DescriptorProto *message,
+                  const ProtobufCError *error,
                   void *closure_data);
 typedef void (*PbcGrpc2__ExtensionRangeOptions__Declaration_Closure)
                  (const PbcGrpc2__ExtensionRangeOptions__Declaration *message,
+                  const ProtobufCError *error,
                   void *closure_data);
 typedef void (*PbcGrpc2__ExtensionRangeOptions_Closure)
                  (const PbcGrpc2__ExtensionRangeOptions *message,
+                  const ProtobufCError *error,
                   void *closure_data);
 typedef void (*PbcGrpc2__FieldDescriptorProto_Closure)
                  (const PbcGrpc2__FieldDescriptorProto *message,
+                  const ProtobufCError *error,
                   void *closure_data);
 typedef void (*PbcGrpc2__OneofDescriptorProto_Closure)
                  (const PbcGrpc2__OneofDescriptorProto *message,
+                  const ProtobufCError *error,
                   void *closure_data);
 typedef void (*PbcGrpc2__EnumDescriptorProto__EnumReservedRange_Closure)
                  (const PbcGrpc2__EnumDescriptorProto__EnumReservedRange *message,
+                  const ProtobufCError *error,
                   void *closure_data);
 typedef void (*PbcGrpc2__EnumDescriptorProto_Closure)
                  (const PbcGrpc2__EnumDescriptorProto *message,
+                  const ProtobufCError *error,
                   void *closure_data);
 typedef void (*PbcGrpc2__EnumValueDescriptorProto_Closure)
                  (const PbcGrpc2__EnumValueDescriptorProto *message,
+                  const ProtobufCError *error,
                   void *closure_data);
 typedef void (*PbcGrpc2__ServiceDescriptorProto_Closure)
                  (const PbcGrpc2__ServiceDescriptorProto *message,
+                  const ProtobufCError *error,
                   void *closure_data);
 typedef void (*PbcGrpc2__MethodDescriptorProto_Closure)
                  (const PbcGrpc2__MethodDescriptorProto *message,
+                  const ProtobufCError *error,
                   void *closure_data);
 typedef void (*PbcGrpc2__FileOptions_Closure)
                  (const PbcGrpc2__FileOptions *message,
+                  const ProtobufCError *error,
                   void *closure_data);
 typedef void (*PbcGrpc2__MessageOptions_Closure)
                  (const PbcGrpc2__MessageOptions *message,
+                  const ProtobufCError *error,
                   void *closure_data);
 typedef void (*PbcGrpc2__FieldOptions__EditionDefault_Closure)
                  (const PbcGrpc2__FieldOptions__EditionDefault *message,
+                  const ProtobufCError *error,
                   void *closure_data);
 typedef void (*PbcGrpc2__FieldOptions_Closure)
                  (const PbcGrpc2__FieldOptions *message,
+                  const ProtobufCError *error,
                   void *closure_data);
 typedef void (*PbcGrpc2__OneofOptions_Closure)
                  (const PbcGrpc2__OneofOptions *message,
+                  const ProtobufCError *error,
                   void *closure_data);
 typedef void (*PbcGrpc2__EnumOptions_Closure)
                  (const PbcGrpc2__EnumOptions *message,
+                  const ProtobufCError *error,
                   void *closure_data);
 typedef void (*PbcGrpc2__EnumValueOptions_Closure)
                  (const PbcGrpc2__EnumValueOptions *message,
+                  const ProtobufCError *error,
                   void *closure_data);
 typedef void (*PbcGrpc2__ServiceOptions_Closure)
                  (const PbcGrpc2__ServiceOptions *message,
+                  const ProtobufCError *error,
                   void *closure_data);
 typedef void (*PbcGrpc2__MethodOptions_Closure)
                  (const PbcGrpc2__MethodOptions *message,
+                  const ProtobufCError *error,
                   void *closure_data);
 typedef void (*PbcGrpc2__UninterpretedOption__NamePart_Closure)
                  (const PbcGrpc2__UninterpretedOption__NamePart *message,
+                  const ProtobufCError *error,
                   void *closure_data);
 typedef void (*PbcGrpc2__UninterpretedOption_Closure)
                  (const PbcGrpc2__UninterpretedOption *message,
+                  const ProtobufCError *error,
                   void *closure_data);
 typedef void (*PbcGrpc2__FeatureSet_Closure)
                  (const PbcGrpc2__FeatureSet *message,
+                  const ProtobufCError *error,
                   void *closure_data);
 typedef void (*PbcGrpc2__FeatureSetDefaults__FeatureSetEditionDefault_Closure)
                  (const PbcGrpc2__FeatureSetDefaults__FeatureSetEditionDefault *message,
+                  const ProtobufCError *error,
                   void *closure_data);
 typedef void (*PbcGrpc2__FeatureSetDefaults_Closure)
                  (const PbcGrpc2__FeatureSetDefaults *message,
+                  const ProtobufCError *error,
                   void *closure_data);
 typedef void (*PbcGrpc2__SourceCodeInfo__Location_Closure)
                  (const PbcGrpc2__SourceCodeInfo__Location *message,
+                  const ProtobufCError *error,
                   void *closure_data);
 typedef void (*PbcGrpc2__SourceCodeInfo_Closure)
                  (const PbcGrpc2__SourceCodeInfo *message,
+                  const ProtobufCError *error,
                   void *closure_data);
 typedef void (*PbcGrpc2__GeneratedCodeInfo__Annotation_Closure)
                  (const PbcGrpc2__GeneratedCodeInfo__Annotation *message,
+                  const ProtobufCError *error,
                   void *closure_data);
 typedef void (*PbcGrpc2__GeneratedCodeInfo_Closure)
                  (const PbcGrpc2__GeneratedCodeInfo *message,
+                  const ProtobufCError *error,
                   void *closure_data);
 
 /* --- services --- */

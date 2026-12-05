@@ -17,7 +17,7 @@ static char last_message[64], last_principal[64];
 static int principal_given;
 
 static void
-verdict(void *data, ProtobufCGrpc2Status status, const char *message, const char *principal)
+verdict(void *data, ProtobufCErrorCode status, const char *message, const char *principal)
 {
 	(void) data;
 	n_done++;
@@ -91,14 +91,14 @@ authorizer(const ProtobufCGrpc2AuthCallInfo *info, void *data,
 	snprintf(authz_seen_peer, sizeof authz_seen_peer, "%s",
 		 info->peer ? info->peer : "(none)");
 	if (strcmp(mode, "deny") == 0) {
-		done(done_data, PROTOBUF_C_GRPC2_PERMISSION_DENIED, "no", NULL);
+		done(done_data, PROTOBUF_C_ERROR_PERMISSION_DENIED, "no", NULL);
 	} else if (strcmp(mode, "rename") == 0) {
-		done(done_data, PROTOBUF_C_GRPC2_OK, NULL, "admin-role");
+		done(done_data, PROTOBUF_C_ERROR_OK, NULL, "admin-role");
 	} else if (authz_defer) {
 		authz_done = done;
 		authz_done_data = done_data;
 	} else {
-		done(done_data, PROTOBUF_C_GRPC2_OK, NULL, NULL);
+		done(done_data, PROTOBUF_C_ERROR_OK, NULL, NULL);
 	}
 }
 
@@ -206,66 +206,66 @@ main(void)
 
 	/* the fast path: the verdict is in before check returns */
 	check_cred("Basic ", "alice:wonderland");
-	expect(PROTOBUF_C_GRPC2_OK, NULL);
+	expect(PROTOBUF_C_ERROR_OK, NULL);
 	test_assert(strcmp(last_principal, "alice") == 0);
 	test_assert(strcmp(seen_password, "wonderland") == 0);
 	test_assert(strcmp(seen_hash, "H:wonderland") == 0);
 
 	/* the scheme is case-insensitive, extra spaces are fine */
 	check_cred("basic  ", "alice:wonderland");
-	expect(PROTOBUF_C_GRPC2_OK, NULL);
+	expect(PROTOBUF_C_ERROR_OK, NULL);
 	check_cred("BASIC ", "alice:wonderland");
-	expect(PROTOBUF_C_GRPC2_OK, NULL);
+	expect(PROTOBUF_C_ERROR_OK, NULL);
 
 	/* wrong password, unknown user: the same answer; no decoy, no check */
 	n_checks = 0;
 	check_cred("Basic ", "alice:wrong");
-	expect(PROTOBUF_C_GRPC2_UNAUTHENTICATED, "invalid credentials");
+	expect(PROTOBUF_C_ERROR_UNAUTHENTICATED, "invalid credentials");
 	test_assert(n_checks == 1 && !principal_given);
 	check_cred("Basic ", "mallory:wonderland");
-	expect(PROTOBUF_C_GRPC2_UNAUTHENTICATED, "invalid credentials");
+	expect(PROTOBUF_C_ERROR_UNAUTHENTICATED, "invalid credentials");
 	test_assert(n_checks == 1);
 
 	/* colons in the password, empty password */
 	check_cred("Basic ", "carol:p:w:d");
-	expect(PROTOBUF_C_GRPC2_OK, NULL);
+	expect(PROTOBUF_C_ERROR_OK, NULL);
 	test_assert(strcmp(last_principal, "admin-role") == 0);	/* authorizer's */
 	test_assert(strcmp(seen_password, "p:w:d") == 0);
 	check_cred("Basic ", "dave:");
-	expect(PROTOBUF_C_GRPC2_OK, NULL);
+	expect(PROTOBUF_C_ERROR_OK, NULL);
 
 	/* malformed or missing credentials never reach the checker */
 	n_checks = 0;
 	check_raw("Basic !!!!");
-	expect(PROTOBUF_C_GRPC2_UNAUTHENTICATED, "missing or malformed credentials");
+	expect(PROTOBUF_C_ERROR_UNAUTHENTICATED, "missing or malformed credentials");
 	check_raw("Basic ");
-	expect(PROTOBUF_C_GRPC2_UNAUTHENTICATED, NULL);
+	expect(PROTOBUF_C_ERROR_UNAUTHENTICATED, NULL);
 	check_raw("Basic YWxpY2U=");		/* "alice", no colon */
-	expect(PROTOBUF_C_GRPC2_UNAUTHENTICATED, NULL);
+	expect(PROTOBUF_C_ERROR_UNAUTHENTICATED, NULL);
 	check_raw("Basic YWxpY2U6d29uZGVybGFuZA=x");
-	expect(PROTOBUF_C_GRPC2_UNAUTHENTICATED, NULL);
+	expect(PROTOBUF_C_ERROR_UNAUTHENTICATED, NULL);
 	check_raw("Bearer abc");
-	expect(PROTOBUF_C_GRPC2_UNAUTHENTICATED, NULL);
+	expect(PROTOBUF_C_ERROR_UNAUTHENTICATED, NULL);
 	check_raw("Basicxyz");
-	expect(PROTOBUF_C_GRPC2_UNAUTHENTICATED, NULL);
+	expect(PROTOBUF_C_ERROR_UNAUTHENTICATED, NULL);
 	auth->check(auth, &info, NULL, 0, verdict, NULL);
-	expect(PROTOBUF_C_GRPC2_UNAUTHENTICATED, NULL);
+	expect(PROTOBUF_C_ERROR_UNAUTHENTICATED, NULL);
 	test_assert(n_checks == 0);
 	/* an embedded NUL is refused rather than truncating the password */
 	check_raw("Basic YWxpY2U6YQBi");	/* "alice:a\0b" */
-	expect(PROTOBUF_C_GRPC2_UNAUTHENTICATED, NULL);
+	expect(PROTOBUF_C_ERROR_UNAUTHENTICATED, NULL);
 	test_assert(n_checks == 0);
 
 	/* an authorizer can refuse */
 	authorizer_calls = 0;
 	info.peer = "spiffe://peer";
 	check_cred("Basic ", "bob:builder");
-	expect(PROTOBUF_C_GRPC2_PERMISSION_DENIED, "no");
+	expect(PROTOBUF_C_ERROR_PERMISSION_DENIED, "no");
 	test_assert(authorizer_calls == 1 && !principal_given);
 	test_assert(strcmp(authz_seen_peer, "spiffe://peer") == 0);
 	info.peer = NULL;
 	check_cred("Basic ", "bob:wrong");	/* the authorizer is not asked */
-	expect(PROTOBUF_C_GRPC2_UNAUTHENTICATED, NULL);
+	expect(PROTOBUF_C_ERROR_UNAUTHENTICATED, NULL);
 	test_assert(authorizer_calls == 1);
 
 	/* a deferred password check: nothing until the checker answers; the
@@ -274,7 +274,7 @@ main(void)
 	check_cred("Basic ", "alice:wonderland");
 	test_assert(n_done == 0 && held_done != NULL);
 	release_held();
-	expect(PROTOBUF_C_GRPC2_OK, NULL);
+	expect(PROTOBUF_C_ERROR_OK, NULL);
 	test_assert(strcmp(last_principal, "alice") == 0);
 
 	/* ... and a deferred authorizer after a deferred check */
@@ -286,9 +286,9 @@ main(void)
 	{
 		ProtobufCGrpc2AuthDone d = authz_done;
 		authz_done = NULL;
-		d(authz_done_data, PROTOBUF_C_GRPC2_PERMISSION_DENIED, "later", NULL);
+		d(authz_done_data, PROTOBUF_C_ERROR_PERMISSION_DENIED, "later", NULL);
 	}
-	expect(PROTOBUF_C_GRPC2_PERMISSION_DENIED, "later");
+	expect(PROTOBUF_C_ERROR_PERMISSION_DENIED, "later");
 	authz_defer = 0;
 
 	/* the authenticator may be released while a check is in flight: the
@@ -298,7 +298,7 @@ main(void)
 	auth->destroy(auth);			/* the server lets go */
 	test_assert(checker_freed == 0 && authorizers_freed == 0);
 	release_held();
-	expect(PROTOBUF_C_GRPC2_OK, NULL);
+	expect(PROTOBUF_C_ERROR_OK, NULL);
 	test_assert(checker_freed == 1 && authorizers_freed == 3);
 	defer = 0;
 
@@ -310,7 +310,7 @@ main(void)
 	auth->ref(auth);
 	n_checks = 0;
 	check_cred("Basic ", "mallory:mallory-pw");
-	expect(PROTOBUF_C_GRPC2_UNAUTHENTICATED, "invalid credentials");
+	expect(PROTOBUF_C_ERROR_UNAUTHENTICATED, "invalid credentials");
 	test_assert(n_checks == 1 && strcmp(seen_hash, "H:mallory-pw") == 0);
 	auth->destroy(auth);
 	test_assert(checker_freed == 2 && authorizers_freed == 6);
@@ -328,13 +328,13 @@ main(void)
 		test_assert(auth != NULL);
 		auth->ref(auth);
 		check_cred("Basic ", "u:secret");
-		expect(PROTOBUF_C_GRPC2_OK, NULL);
+		expect(PROTOBUF_C_ERROR_OK, NULL);
 		check_cred("Basic ", "u:secre");
-		expect(PROTOBUF_C_GRPC2_UNAUTHENTICATED, NULL);
+		expect(PROTOBUF_C_ERROR_UNAUTHENTICATED, NULL);
 		check_cred("Basic ", "u:secrets");
-		expect(PROTOBUF_C_GRPC2_UNAUTHENTICATED, NULL);
+		expect(PROTOBUF_C_ERROR_UNAUTHENTICATED, NULL);
 		check_cred("Basic ", "u:");
-		expect(PROTOBUF_C_GRPC2_UNAUTHENTICATED, NULL);
+		expect(PROTOBUF_C_ERROR_UNAUTHENTICATED, NULL);
 		auth->destroy(auth);
 	}
 
@@ -347,7 +347,7 @@ main(void)
 		test_assert(auth != NULL);
 		auth->ref(auth);
 		check_cred("Basic ", "u:secret");
-		expect(PROTOBUF_C_GRPC2_UNAUTHENTICATED, NULL);
+		expect(PROTOBUF_C_ERROR_UNAUTHENTICATED, NULL);
 		auth->destroy(auth);
 	}
 

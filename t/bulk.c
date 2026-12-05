@@ -30,25 +30,25 @@ greeter_say_hello(Example__Greeter_Service *s, const Example__HelloRequest *req,
 	test_assert(text != NULL);
 	snprintf(text, n + 16, "Hello, %s!", req->name);
 	reply.message = text;
-	cl(&reply, d);
+	cl(&reply, NULL, d);
 	free(text);
 }
 
 static void
 greeter_say_hello_many(Example__Greeter_Service *s, const Example__HelloRequest *r,
-		       Example__HelloReply_Closure cl, void *d)
+		       ProtobufCPushStream *responses)
 {
 	(void) s; (void) r;
-	cl(NULL, d);
+	protobuf_c_push_stream_end(responses);
 }
 
-static ProtobufCInputStream *
-greeter_collect(Example__Greeter_Service *s, const Example__HelloRequest *first,
+static void
+greeter_collect(Example__Greeter_Service *s, ProtobufCPushStream *requests,
 		Example__HelloReply_Closure cl, void *d)
 {
-	(void) s; (void) first;
-	cl(NULL, d);
-	return NULL;
+	(void) s;
+	protobuf_c_push_stream_discard(requests);
+	cl(NULL, NULL, d);
 }
 
 static TestLoop *loop;
@@ -62,8 +62,9 @@ static Expect expects[N_CLIENTS + 4];
 static int n_calls;
 
 static void
-on_reply(const Example__HelloReply *r, void *d)
+on_reply(const Example__HelloReply *r, const ProtobufCError *error, void *d)
 {
+	(void) error;
 	Expect *e = d;
 
 	if (r == NULL)
@@ -94,13 +95,13 @@ static void
 on_call_done(const ProtobufCMethodDescriptor *m,
 	const ProtobufCGrpc2CallStatus *call_status, void *ud)
 {
-	ProtobufCGrpc2Status status = call_status->code;
+	ProtobufCErrorCode status = call_status->code;
 	const char *msg = call_status->message;
 
 	(void) m; (void) ud;
-	if (status != PROTOBUF_C_GRPC2_OK)
+	if (status != PROTOBUF_C_ERROR_OK)
 		fprintf(stderr, "call failed: %d %s\n", status, msg ? msg : "");
-	test_assert(status == PROTOBUF_C_GRPC2_OK);
+	test_assert(status == PROTOBUF_C_ERROR_OK);
 	if (--pending == 0)
 		timer_io->timer_start(timer_io, finish_timer, 0);
 }

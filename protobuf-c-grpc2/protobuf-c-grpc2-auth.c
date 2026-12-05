@@ -31,7 +31,7 @@ bearer_get(ProtobufCGrpc2CallCredentials *self, ProtobufCGrpc2IoSystem *io,
 
 	h.name = "authorization";
 	h.value = b->value;
-	done(done_data, PROTOBUF_C_GRPC2_OK, NULL, &h, 1);	/* at once */
+	done(done_data, PROTOBUF_C_ERROR_OK, NULL, &h, 1);	/* at once */
 }
 
 static void
@@ -176,7 +176,7 @@ bearer_check(ProtobufCGrpc2ServerAuth *self, const ProtobufCGrpc2AuthCallInfo *i
 			return;
 		}
 	}
-	done(done_data, PROTOBUF_C_GRPC2_UNAUTHENTICATED,
+	done(done_data, PROTOBUF_C_ERROR_UNAUTHENTICATED,
 	     "missing or malformed credentials", NULL);
 }
 
@@ -276,15 +276,15 @@ basic_finish(BasicPending *p, int status, const char *message,
 }
 
 static void
-basic_authorized(void *data, ProtobufCGrpc2Status status, const char *message,
+basic_authorized(void *data, ProtobufCErrorCode status, const char *message,
 		 const char *principal)
 {
 	BasicPending *p = data;
 
-	if (status == PROTOBUF_C_GRPC2_OK && principal == NULL)
+	if (status == PROTOBUF_C_ERROR_OK && principal == NULL)
 		principal = p->a->users[p->user].username;
 	basic_finish(p, status, message,
-		     status == PROTOBUF_C_GRPC2_OK ? principal : NULL);
+		     status == PROTOBUF_C_ERROR_OK ? principal : NULL);
 }
 
 static void
@@ -294,7 +294,7 @@ basic_password_checked(void *data, bool matches)
 	BasicAuth *a = p->a;
 
 	if (!matches || p->user >= a->n_users) {
-		basic_finish(p, PROTOBUF_C_GRPC2_UNAUTHENTICATED,
+		basic_finish(p, PROTOBUF_C_ERROR_UNAUTHENTICATED,
 			     "invalid credentials", NULL);
 		return;
 	}
@@ -303,7 +303,7 @@ basic_password_checked(void *data, bool matches)
 					     a->users[p->user].authorizer_data,
 					     basic_authorized, p);
 	else
-		basic_finish(p, PROTOBUF_C_GRPC2_OK, NULL,
+		basic_finish(p, PROTOBUF_C_ERROR_OK, NULL,
 			     a->users[p->user].username);
 }
 
@@ -383,7 +383,7 @@ basic_check(ProtobufCGrpc2ServerAuth *self, const ProtobufCGrpc2AuthCallInfo *in
 			memset(decoded, 0, len);
 			free(decoded);
 		}
-		done(done_data, PROTOBUF_C_GRPC2_UNAUTHENTICATED,
+		done(done_data, PROTOBUF_C_ERROR_UNAUTHENTICATED,
 		     "missing or malformed credentials", NULL);
 		return;
 	}
@@ -394,7 +394,7 @@ basic_check(ProtobufCGrpc2ServerAuth *self, const ProtobufCGrpc2AuthCallInfo *in
 	if (p == NULL) {
 		memset(decoded, 0, len);
 		free(decoded);
-		done(done_data, PROTOBUF_C_GRPC2_RESOURCE_EXHAUSTED,
+		done(done_data, PROTOBUF_C_ERROR_RESOURCE_EXHAUSTED,
 		     "out of memory", NULL);
 		return;
 	}
@@ -408,7 +408,7 @@ basic_check(ProtobufCGrpc2ServerAuth *self, const ProtobufCGrpc2AuthCallInfo *in
 			free(p);
 			memset(decoded, 0, len);
 			free(decoded);
-			done(done_data, PROTOBUF_C_GRPC2_RESOURCE_EXHAUSTED,
+			done(done_data, PROTOBUF_C_ERROR_RESOURCE_EXHAUSTED,
 			     "out of memory", NULL);
 			return;
 		}
@@ -424,7 +424,7 @@ basic_check(ProtobufCGrpc2ServerAuth *self, const ProtobufCGrpc2AuthCallInfo *in
 				      : a->unknown_hash;
 	a->refs++;				/* the pending's reference */
 	if (hashed == NULL) {			/* unknown user, no decoy */
-		basic_finish(p, PROTOBUF_C_GRPC2_UNAUTHENTICATED,
+		basic_finish(p, PROTOBUF_C_ERROR_UNAUTHENTICATED,
 			     "invalid credentials", NULL);
 	} else {
 		a->checker->check(a->checker, colon + 1, hashed,

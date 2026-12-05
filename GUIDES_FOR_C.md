@@ -14,17 +14,17 @@ was found by reading it and has not been tested.
 |---|---|
 | [Authentication](#authentication) | Supported |
 | [Benchmarking](#benchmarking) | Own stress test; not gRPC's benchmark harness |
-| [Cancellation](#cancellation) | Clients only; **one hazard** |
+| [Cancellation](#cancellation) | Clients and streaming handlers |
 | [Compression](#compression) | Missing |
 | [Custom Backend Metrics](#custom-backend-metrics) | Missing |
 | [Custom Load Balancing Policies](#custom-load-balancing-policies) | Missing |
 | [Custom Name Resolution](#custom-name-resolution) | By hand |
 | [Deadlines](#deadlines) | Mostly supported |
 | [Debugging](#debugging) | Minimal |
-| [Error Handling](#error-handling) | **Handlers cannot choose a status** |
+| [Error Handling](#error-handling) | Supported |
 | [Flow Control](#flow-control) | **No backpressure** |
 | [Graceful Shutdown](#graceful-shutdown) | Missing |
-| [Health Checking](#health-checking) | Cannot yet be implemented correctly |
+| [Health Checking](#health-checking) | By implementing the service yourself |
 | [Interceptors](#interceptors) | By wrapping services |
 | [Keepalive](#keepalive) | Supported (off by default) |
 | [Metadata](#metadata) | Authentication headers only |
@@ -34,18 +34,16 @@ was found by reading it and has not been tested.
 | [Request Hedging](#request-hedging) | Missing |
 | [Retry](#retry) | By hand |
 | [Service Config](#service-config) | Missing |
-| [Status Codes](#status-codes) | Supported on the client |
+| [Status Codes](#status-codes) | Supported |
 | [Wait-for-Ready](#wait-for-ready) | Missing |
 
 **If you are deploying now**, the things to know are:
 
-1. A client-streaming handler cannot tell a cancelled upload from a complete
-   one ([Cancellation](#cancellation)).
-2. A handler can only succeed, or fail with `UNKNOWN`
-   ([Error Handling](#error-handling)).
-3. Nothing slows a fast sender down, so memory can grow without limit
+1. Nothing slows a fast sender down, so memory can grow without limit
    ([Flow Control](#flow-control)).
-4. Set a timeout on every call, and turn on [keepalive](#keepalive): without it
+2. A handler of a unary or client-streaming method is not told that its caller
+   has given up ([Cancellation](#cancellation)).
+3. Set a timeout on every call, and turn on [keepalive](#keepalive): without it
    nothing notices a dead connection.
 
 [A suggested order of work](#a-suggested-order-of-work) is at the end.
@@ -101,32 +99,27 @@ and [COMPARISONS.md](COMPARISONS.md) (size, memory, CPU time).
 
 [Guide](https://grpc.io/docs/guides/cancellation/)
 
-Clients can cancel a call. Handlers are not told when one is cancelled.
+Clients can cancel a call, and most handlers are told.
 
 * **Clients:** a `ProtobufCGrpc2ClientCaller`'s `begin_call` tells you the
   call's ID (a single-threaded program can ask first, with
-  `protobuf_c_grpc2_client_next_call_id()`); `protobuf_c_grpc2_client_cancel(client, id)` ends it with
-  `CANCELLED`, and tells the server. With a `thread_safe` client any thread may
-  do this, including to a waiting call.
-* **Unary and server-streaming handlers:** nothing says the call is gone. Later
-  responses are silently dropped. A handler must still make the final call of
-  its closure, or the call is never freed. A stream that never ends on its own
-  (a "watch") cannot be stopped.
-* **Client-streaming and bidirectional handlers:** when a call is cancelled,
-  times out or loses its connection, the input stream gets `send(NULL)`, **the
-  same as a normal end of input**.
-
-> **Hazard.** A handler that commits on `send(NULL)` can commit a partial
-> upload. This is confirmed: with a 100 ms client timeout, the handler saw one
-> message and then the end of input, while the client saw `DEADLINE_EXCEEDED`.
-> Until it is fixed, have the protocol say when an upload is complete (a final
-> "commit" message, or an expected count).
+  `protobuf_c_grpc2_client_next_call_id()`);
+  `protobuf_c_grpc2_client_cancel(client, id)` ends it with `CANCELLED`, and
+  tells the server. With a `thread_safe` client any thread may do this,
+  including to a waiting call. A response stream also has a `cancel`, and an
+  `error()` on a request stream cancels its call.
+* **Streams of requests:** the handler gets `end()` only if the client sent all
+  it meant to, and `error()` if the call was cancelled, timed out or lost its
+  connection.
+* **Streams of responses:** the handler's `cancel` is called when the call is
+  over before it has finished the stream, so a "watch" can be stopped.
+* **Unary and client-streaming methods:** a handler that has not answered is
+  not told that the call is gone (a client-streaming one is, while requests are
+  still coming). Its answer is dropped. It must still call its closure.
 
 **To improve**
 
-* Tell an input stream that it was aborted, differently from ending it. This
-  needs a change in protobuf-c: another member of `ProtobufCInputStream`.
-* Tell other handlers: a cancel callback they can register.
+* Tell unary handlers, and client-streaming ones after the last request.
 * Pass a server's cancellations on to the calls its handlers make.
 
 ## Compression
@@ -216,8 +209,9 @@ time remaining is sent as `grpc-timeout`. Servers enforce it, and have
 
 **Limits**
 
-* A handler cannot read its deadline, is not told when it passes
-  ([Cancellation](#cancellation)), and so cannot pass it on to calls it makes.
+* A handler cannot read its deadline, and so cannot pass it on to calls it
+  makes. Whether it is told when the deadline passes depends on the kind of
+  method ([Cancellation](#cancellation)).
 * A call without credentials is queued as soon as it is made. If the loop is
   held up past the deadline before writing it, the server can still receive it,
   with the full timeout *(from the code)*.
@@ -255,29 +249,26 @@ time remaining is sent as `grpc-timeout`. Servers enforce it, and have
     static void
     on_status(const ProtobufCGrpc2CallStatus *status, void *data)
     {
-        if (status->code != PROTOBUF_C_GRPC2_OK)
+        if (status->code != PROTOBUF_C_ERROR_OK)
             fprintf(stderr, "%s: %s\n",
                     protobuf_c_grpc2_status_name(status->code),
                     status->message ? status->message : "");
     }
 
-The response closure alone only sees `NULL` on failure. For a unary call the
-response can arrive and the status still be an error, so decide success in the
-`status` callback.
+The response closure gets the error too, and a response stream gets it by its
+`error()`. A unary call's response is delivered only once the status is OK.
 
-**Servers cannot choose a status.** A handler can respond, or call its closure
-with `NULL`, which for a unary method is `UNKNOWN` ("method failed"), and for a
-streaming one is *success*. A streaming handler therefore cannot fail at all.
-Only authenticators choose a status. Until this changes, put application errors
-in your response message.
+**Servers** choose a status by giving a `ProtobufCError` to their closure, or to
+`protobuf_c_push_stream_error()`:
+
+    ProtobufCError e = { PROTOBUF_C_ERROR_NOT_FOUND, "no such file" };
+    closure(NULL, &e, closure_data);
 
 The richer error model (`grpc-status-details-bin`) is not supported.
 
 **To improve**
 
-* A way for handlers to finish with a status and message. This is the first
-  thing to build.
-* Then error details, as trailing metadata.
+* Error details, as trailing metadata.
 
 ## Flow Control
 
@@ -285,8 +276,8 @@ The richer error model (`grpc-status-details-bin`) is not supported.
 
 HTTP/2 limits what is on the wire, but no backpressure reaches your program.
 
-* **Sending:** the closure and the input stream's `send()` queue the message and
-  return. A producer faster than the network or the peer grows the queue without
+* **Sending:** the closure and a stream's `message()` queue the message and
+  return. A stream's `pause()` is never called. A producer faster than the network or the peer grows the queue without
   limit, both in the call and in the I/O adapter's write buffer
   *(from the code)*.
 * **Receiving:** data is acknowledged as it arrives, and messages are delivered
@@ -303,7 +294,9 @@ acknowledged.
 
 * Sending: the bytes pending for a call, and a callback when they fall below a
   low-water mark (sketched in November 2026).
-* Receiving: a way to pause an input, holding back flow-control credit until it
+* Sending: call a stream writer's `pause()` as the queue fills and empties.
+* Receiving: `pause()` on a stream of requests or responses, holding back
+  flow-control credit until it
   resumes. The server already does this while an authenticator decides.
 * A hard limit on queued data per connection, as a safety net.
 * Configurable windows.
@@ -335,21 +328,16 @@ those under way finish on the old one.
 [Guide](https://grpc.io/docs/guides/health-checking/)
 
 There is no built-in `grpc.health.v1.Health` service. You can compile
-`health.proto` and implement it, but only partly:
-
-* `Check` that answers `SERVING` or `NOT_SERVING` works, which is enough for
-  Kubernetes probes.
-* `Check` cannot return `NOT_FOUND` for an unknown service, as the protocol
-  requires ([Error Handling](#error-handling)).
-* `Watch` cannot learn that its client has gone
-  ([Cancellation](#cancellation)).
+`health.proto` and implement it: `Check` can answer, or fail with `NOT_FOUND`
+for an unknown service, and `Watch` is told by its response stream's `cancel`
+that its client has gone.
 
 Clients do no health checking.
 
 **To improve**
 
 * A built-in service (`o.health = true`) with a call to set each service's
-  status, after handler status and cancellation exist.
+  status.
 * Report `NOT_SERVING` automatically during graceful shutdown.
 
 ## Interceptors
@@ -364,21 +352,19 @@ one: your `invoke` does its work, then forwards.
         ProtobufCService *next;
     } Logging;
 
-    static ProtobufCInputStream *
-    logging_invoke(ProtobufCService *service, unsigned index_and_flags,
-                   const ProtobufCMessage *input, ProtobufCClosure closure,
-                   void *closure_data)
+    static void
+    logging_invoke(ProtobufCService *service, const ProtobufCInvokeData *data)
     {
         Logging *l = (Logging *) service;
-        unsigned i = index_and_flags & ~PROTOBUF_C_STREAMING_MASK;
 
-        fprintf(stderr, "call %s\n", service->descriptor->methods[i].name);
-        return l->next->invoke(l->next, index_and_flags, input, closure,
-                               closure_data);
+        fprintf(stderr, "call %s\n",
+                service->descriptor->methods[data->method_index].name);
+        l->next->invoke(l->next, data);
     }
 
 Give the server the wrapper in place of your service; on a client, call through
-a wrapper of the handle. To see responses, wrap the closure and its data too.
+a wrapper of the handle. To see responses, copy `data` and wrap the closure or
+stream in it.
 
 Limits: a wrapper sees no metadata or deadline. A client wrapper cannot be given
 to `protobuf_c_grpc2_client_caller_init()` or `_call_sync()`, which want a real
@@ -542,7 +528,7 @@ per-method timeouts and retry policy given in a C struct; reading the JSON form
 
 [Guide](https://grpc.io/docs/guides/status-codes/)
 
-The codes are the `ProtobufCGrpc2Status` enum;
+The codes are the `ProtobufCErrorCode` enum;
 `protobuf_c_grpc2_status_name()` names them. A code a server sends that is not
 among them becomes `UNKNOWN`.
 
@@ -551,7 +537,7 @@ Codes the library produces include:
 | Code | When |
 |---|---|
 | `CANCELLED` | the peer reset the stream; on a server, the call was abandoned |
-| `UNKNOWN` | a unary handler failed |
+| `UNKNOWN` | a handler failed without saying how |
 | `DEADLINE_EXCEEDED` | the timeout passed |
 | `RESOURCE_EXHAUSTED` | a received message is over `max_message_size` |
 | `UNIMPLEMENTED` | no such service or method; wrong number of requests; compression |
@@ -563,7 +549,6 @@ Codes the library produces include:
 
 * A request too large to *send* gives `INTERNAL`; `RESOURCE_EXHAUSTED` would be
   better.
-* Handler-chosen codes ([Error Handling](#error-handling)).
 
 ## Wait-for-Ready
 
@@ -587,25 +572,20 @@ Ordered by risk to a user, then by what unblocks the most.
 
 | | Work | Unblocks |
 |--:|---|---|
-| 1 | Tell input streams about an abort (**data safety**) | |
-| 2 | Handlers finish with a status and message | health checking, error details |
-| 3 | A per-call context: cancellation, deadline, metadata | interceptors, tracing, deadline propagation |
-| 4 | Backpressure, and a limit on queued data | long streams |
-| 5 | Graceful shutdown | safe deployments |
-| 6 | A log hook | debugging all of the above |
-| 7 | Queue calls over the stream limit; `uv` `TCP_NODELAY` | performance (both small) |
-| 8 | Health service; retry and wait-for-ready | |
-| 9 | Compression | |
-| 10 | Resolver, load balancing, service config, hedging, backend metrics | large deployments |
-
-Items 1 to 3 touch the same interface (what a handler is given and what it
-returns), partly in protobuf-c itself, so they are best designed together.
+| 1 | A per-call context: deadline, metadata, cancellation for unary handlers | interceptors, tracing, deadline propagation |
+| 2 | Backpressure, and a limit on queued data | long streams |
+| 3 | Graceful shutdown | safe deployments |
+| 4 | A log hook | debugging all of the above |
+| 5 | Queue calls over the stream limit; `uv` `TCP_NODELAY` | performance (both small) |
+| 6 | Health service; retry and wait-for-ready | |
+| 7 | Compression | |
+| 8 | Resolver, load balancing, service config, hedging, backend metrics | large deployments |
 
 ### Since the review of November 2026
 
 An earlier comparison with gRPC C++ listed gaps. Done since: server deadlines,
 protocol corrections, the client with reconnection and backoff, call
 credentials and authentication, TLS peer identity, reflection, statistics,
-per-call status and cancellation on the client, and keepalive. Still open:
-telling handlers of cancellation, metadata, backpressure, graceful shutdown,
+per-call status and cancellation, handler-chosen status, keepalive, and telling
+streaming handlers of cancellation. Still open: metadata, backpressure, graceful shutdown,
 compression, error details, health checking and interceptors.

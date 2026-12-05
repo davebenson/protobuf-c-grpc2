@@ -7,14 +7,38 @@
 #endif
 
 #include "grpc2-descriptor.pb-c.h"
-protobuf_c_boolean pbc_grpc2__file_descriptor_set__input_stream__send
-                     (PbcGrpc2__FileDescriptorSet__InputStream *stream,
-                      const PbcGrpc2__FileDescriptorSet *message)
+/* Resolved edition features, shared by the descriptors below. */
+static const ProtobufCFeatures grpc2_2ddescriptor_2eproto__features_1_2_1_3_1_2 =
 {
-  assert(stream->base.input_descriptor == &pbc_grpc2__file_descriptor_set__descriptor);
-  return stream->base.send(&stream->base,
-                           (const ProtobufCMessage *) message);
-}
+  sizeof(ProtobufCFeatures),
+  1, /* field_presence */
+  2, /* enum_type */
+  1, /* repeated_field_encoding */
+  3, /* utf8_validation */
+  1, /* message_encoding */
+  2 /* json_format */
+};
+static const ProtobufCFeatures grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2 =
+{
+  sizeof(ProtobufCFeatures),
+  1, /* field_presence */
+  2, /* enum_type */
+  2, /* repeated_field_encoding */
+  3, /* utf8_validation */
+  1, /* message_encoding */
+  2 /* json_format */
+};
+static const ProtobufCFeatures grpc2_2ddescriptor_2eproto__features_3_2_2_3_1_2 =
+{
+  sizeof(ProtobufCFeatures),
+  3, /* field_presence */
+  2, /* enum_type */
+  2, /* repeated_field_encoding */
+  3, /* utf8_validation */
+  1, /* message_encoding */
+  2 /* json_format */
+};
+
 void   pbc_grpc2__file_descriptor_set__init
                      (PbcGrpc2__FileDescriptorSet         *message)
 {
@@ -59,14 +83,6 @@ void   pbc_grpc2__file_descriptor_set__free_unpacked
     return;
   assert(message->base.descriptor == &pbc_grpc2__file_descriptor_set__descriptor);
   protobuf_c_message_free_unpacked ((ProtobufCMessage*)message, allocator);
-}
-protobuf_c_boolean pbc_grpc2__file_descriptor_proto__input_stream__send
-                     (PbcGrpc2__FileDescriptorProto__InputStream *stream,
-                      const PbcGrpc2__FileDescriptorProto *message)
-{
-  assert(stream->base.input_descriptor == &pbc_grpc2__file_descriptor_proto__descriptor);
-  return stream->base.send(&stream->base,
-                           (const ProtobufCMessage *) message);
 }
 void   pbc_grpc2__file_descriptor_proto__init
                      (PbcGrpc2__FileDescriptorProto         *message)
@@ -113,41 +129,17 @@ void   pbc_grpc2__file_descriptor_proto__free_unpacked
   assert(message->base.descriptor == &pbc_grpc2__file_descriptor_proto__descriptor);
   protobuf_c_message_free_unpacked ((ProtobufCMessage*)message, allocator);
 }
-protobuf_c_boolean pbc_grpc2__descriptor_proto__extension_range__input_stream__send
-                     (PbcGrpc2__DescriptorProto__ExtensionRange__InputStream *stream,
-                      const PbcGrpc2__DescriptorProto__ExtensionRange *message)
-{
-  assert(stream->base.input_descriptor == &pbc_grpc2__descriptor_proto__extension_range__descriptor);
-  return stream->base.send(&stream->base,
-                           (const ProtobufCMessage *) message);
-}
 void   pbc_grpc2__descriptor_proto__extension_range__init
                      (PbcGrpc2__DescriptorProto__ExtensionRange         *message)
 {
   static const PbcGrpc2__DescriptorProto__ExtensionRange init_value = PBC_GRPC2__DESCRIPTOR_PROTO__EXTENSION_RANGE__INIT;
   *message = init_value;
 }
-protobuf_c_boolean pbc_grpc2__descriptor_proto__reserved_range__input_stream__send
-                     (PbcGrpc2__DescriptorProto__ReservedRange__InputStream *stream,
-                      const PbcGrpc2__DescriptorProto__ReservedRange *message)
-{
-  assert(stream->base.input_descriptor == &pbc_grpc2__descriptor_proto__reserved_range__descriptor);
-  return stream->base.send(&stream->base,
-                           (const ProtobufCMessage *) message);
-}
 void   pbc_grpc2__descriptor_proto__reserved_range__init
                      (PbcGrpc2__DescriptorProto__ReservedRange         *message)
 {
   static const PbcGrpc2__DescriptorProto__ReservedRange init_value = PBC_GRPC2__DESCRIPTOR_PROTO__RESERVED_RANGE__INIT;
   *message = init_value;
-}
-protobuf_c_boolean pbc_grpc2__descriptor_proto__input_stream__send
-                     (PbcGrpc2__DescriptorProto__InputStream *stream,
-                      const PbcGrpc2__DescriptorProto *message)
-{
-  assert(stream->base.input_descriptor == &pbc_grpc2__descriptor_proto__descriptor);
-  return stream->base.send(&stream->base,
-                           (const ProtobufCMessage *) message);
 }
 void   pbc_grpc2__descriptor_proto__init
                      (PbcGrpc2__DescriptorProto         *message)
@@ -194,27 +186,11 @@ void   pbc_grpc2__descriptor_proto__free_unpacked
   assert(message->base.descriptor == &pbc_grpc2__descriptor_proto__descriptor);
   protobuf_c_message_free_unpacked ((ProtobufCMessage*)message, allocator);
 }
-protobuf_c_boolean pbc_grpc2__extension_range_options__declaration__input_stream__send
-                     (PbcGrpc2__ExtensionRangeOptions__Declaration__InputStream *stream,
-                      const PbcGrpc2__ExtensionRangeOptions__Declaration *message)
-{
-  assert(stream->base.input_descriptor == &pbc_grpc2__extension_range_options__declaration__descriptor);
-  return stream->base.send(&stream->base,
-                           (const ProtobufCMessage *) message);
-}
 void   pbc_grpc2__extension_range_options__declaration__init
                      (PbcGrpc2__ExtensionRangeOptions__Declaration         *message)
 {
   static const PbcGrpc2__ExtensionRangeOptions__Declaration init_value = PBC_GRPC2__EXTENSION_RANGE_OPTIONS__DECLARATION__INIT;
   *message = init_value;
-}
-protobuf_c_boolean pbc_grpc2__extension_range_options__input_stream__send
-                     (PbcGrpc2__ExtensionRangeOptions__InputStream *stream,
-                      const PbcGrpc2__ExtensionRangeOptions *message)
-{
-  assert(stream->base.input_descriptor == &pbc_grpc2__extension_range_options__descriptor);
-  return stream->base.send(&stream->base,
-                           (const ProtobufCMessage *) message);
 }
 void   pbc_grpc2__extension_range_options__init
                      (PbcGrpc2__ExtensionRangeOptions         *message)
@@ -261,14 +237,6 @@ void   pbc_grpc2__extension_range_options__free_unpacked
   assert(message->base.descriptor == &pbc_grpc2__extension_range_options__descriptor);
   protobuf_c_message_free_unpacked ((ProtobufCMessage*)message, allocator);
 }
-protobuf_c_boolean pbc_grpc2__field_descriptor_proto__input_stream__send
-                     (PbcGrpc2__FieldDescriptorProto__InputStream *stream,
-                      const PbcGrpc2__FieldDescriptorProto *message)
-{
-  assert(stream->base.input_descriptor == &pbc_grpc2__field_descriptor_proto__descriptor);
-  return stream->base.send(&stream->base,
-                           (const ProtobufCMessage *) message);
-}
 void   pbc_grpc2__field_descriptor_proto__init
                      (PbcGrpc2__FieldDescriptorProto         *message)
 {
@@ -313,14 +281,6 @@ void   pbc_grpc2__field_descriptor_proto__free_unpacked
     return;
   assert(message->base.descriptor == &pbc_grpc2__field_descriptor_proto__descriptor);
   protobuf_c_message_free_unpacked ((ProtobufCMessage*)message, allocator);
-}
-protobuf_c_boolean pbc_grpc2__oneof_descriptor_proto__input_stream__send
-                     (PbcGrpc2__OneofDescriptorProto__InputStream *stream,
-                      const PbcGrpc2__OneofDescriptorProto *message)
-{
-  assert(stream->base.input_descriptor == &pbc_grpc2__oneof_descriptor_proto__descriptor);
-  return stream->base.send(&stream->base,
-                           (const ProtobufCMessage *) message);
 }
 void   pbc_grpc2__oneof_descriptor_proto__init
                      (PbcGrpc2__OneofDescriptorProto         *message)
@@ -367,27 +327,11 @@ void   pbc_grpc2__oneof_descriptor_proto__free_unpacked
   assert(message->base.descriptor == &pbc_grpc2__oneof_descriptor_proto__descriptor);
   protobuf_c_message_free_unpacked ((ProtobufCMessage*)message, allocator);
 }
-protobuf_c_boolean pbc_grpc2__enum_descriptor_proto__enum_reserved_range__input_stream__send
-                     (PbcGrpc2__EnumDescriptorProto__EnumReservedRange__InputStream *stream,
-                      const PbcGrpc2__EnumDescriptorProto__EnumReservedRange *message)
-{
-  assert(stream->base.input_descriptor == &pbc_grpc2__enum_descriptor_proto__enum_reserved_range__descriptor);
-  return stream->base.send(&stream->base,
-                           (const ProtobufCMessage *) message);
-}
 void   pbc_grpc2__enum_descriptor_proto__enum_reserved_range__init
                      (PbcGrpc2__EnumDescriptorProto__EnumReservedRange         *message)
 {
   static const PbcGrpc2__EnumDescriptorProto__EnumReservedRange init_value = PBC_GRPC2__ENUM_DESCRIPTOR_PROTO__ENUM_RESERVED_RANGE__INIT;
   *message = init_value;
-}
-protobuf_c_boolean pbc_grpc2__enum_descriptor_proto__input_stream__send
-                     (PbcGrpc2__EnumDescriptorProto__InputStream *stream,
-                      const PbcGrpc2__EnumDescriptorProto *message)
-{
-  assert(stream->base.input_descriptor == &pbc_grpc2__enum_descriptor_proto__descriptor);
-  return stream->base.send(&stream->base,
-                           (const ProtobufCMessage *) message);
 }
 void   pbc_grpc2__enum_descriptor_proto__init
                      (PbcGrpc2__EnumDescriptorProto         *message)
@@ -434,14 +378,6 @@ void   pbc_grpc2__enum_descriptor_proto__free_unpacked
   assert(message->base.descriptor == &pbc_grpc2__enum_descriptor_proto__descriptor);
   protobuf_c_message_free_unpacked ((ProtobufCMessage*)message, allocator);
 }
-protobuf_c_boolean pbc_grpc2__enum_value_descriptor_proto__input_stream__send
-                     (PbcGrpc2__EnumValueDescriptorProto__InputStream *stream,
-                      const PbcGrpc2__EnumValueDescriptorProto *message)
-{
-  assert(stream->base.input_descriptor == &pbc_grpc2__enum_value_descriptor_proto__descriptor);
-  return stream->base.send(&stream->base,
-                           (const ProtobufCMessage *) message);
-}
 void   pbc_grpc2__enum_value_descriptor_proto__init
                      (PbcGrpc2__EnumValueDescriptorProto         *message)
 {
@@ -486,14 +422,6 @@ void   pbc_grpc2__enum_value_descriptor_proto__free_unpacked
     return;
   assert(message->base.descriptor == &pbc_grpc2__enum_value_descriptor_proto__descriptor);
   protobuf_c_message_free_unpacked ((ProtobufCMessage*)message, allocator);
-}
-protobuf_c_boolean pbc_grpc2__service_descriptor_proto__input_stream__send
-                     (PbcGrpc2__ServiceDescriptorProto__InputStream *stream,
-                      const PbcGrpc2__ServiceDescriptorProto *message)
-{
-  assert(stream->base.input_descriptor == &pbc_grpc2__service_descriptor_proto__descriptor);
-  return stream->base.send(&stream->base,
-                           (const ProtobufCMessage *) message);
 }
 void   pbc_grpc2__service_descriptor_proto__init
                      (PbcGrpc2__ServiceDescriptorProto         *message)
@@ -540,14 +468,6 @@ void   pbc_grpc2__service_descriptor_proto__free_unpacked
   assert(message->base.descriptor == &pbc_grpc2__service_descriptor_proto__descriptor);
   protobuf_c_message_free_unpacked ((ProtobufCMessage*)message, allocator);
 }
-protobuf_c_boolean pbc_grpc2__method_descriptor_proto__input_stream__send
-                     (PbcGrpc2__MethodDescriptorProto__InputStream *stream,
-                      const PbcGrpc2__MethodDescriptorProto *message)
-{
-  assert(stream->base.input_descriptor == &pbc_grpc2__method_descriptor_proto__descriptor);
-  return stream->base.send(&stream->base,
-                           (const ProtobufCMessage *) message);
-}
 void   pbc_grpc2__method_descriptor_proto__init
                      (PbcGrpc2__MethodDescriptorProto         *message)
 {
@@ -592,14 +512,6 @@ void   pbc_grpc2__method_descriptor_proto__free_unpacked
     return;
   assert(message->base.descriptor == &pbc_grpc2__method_descriptor_proto__descriptor);
   protobuf_c_message_free_unpacked ((ProtobufCMessage*)message, allocator);
-}
-protobuf_c_boolean pbc_grpc2__file_options__input_stream__send
-                     (PbcGrpc2__FileOptions__InputStream *stream,
-                      const PbcGrpc2__FileOptions *message)
-{
-  assert(stream->base.input_descriptor == &pbc_grpc2__file_options__descriptor);
-  return stream->base.send(&stream->base,
-                           (const ProtobufCMessage *) message);
 }
 void   pbc_grpc2__file_options__init
                      (PbcGrpc2__FileOptions         *message)
@@ -646,14 +558,6 @@ void   pbc_grpc2__file_options__free_unpacked
   assert(message->base.descriptor == &pbc_grpc2__file_options__descriptor);
   protobuf_c_message_free_unpacked ((ProtobufCMessage*)message, allocator);
 }
-protobuf_c_boolean pbc_grpc2__message_options__input_stream__send
-                     (PbcGrpc2__MessageOptions__InputStream *stream,
-                      const PbcGrpc2__MessageOptions *message)
-{
-  assert(stream->base.input_descriptor == &pbc_grpc2__message_options__descriptor);
-  return stream->base.send(&stream->base,
-                           (const ProtobufCMessage *) message);
-}
 void   pbc_grpc2__message_options__init
                      (PbcGrpc2__MessageOptions         *message)
 {
@@ -699,27 +603,11 @@ void   pbc_grpc2__message_options__free_unpacked
   assert(message->base.descriptor == &pbc_grpc2__message_options__descriptor);
   protobuf_c_message_free_unpacked ((ProtobufCMessage*)message, allocator);
 }
-protobuf_c_boolean pbc_grpc2__field_options__edition_default__input_stream__send
-                     (PbcGrpc2__FieldOptions__EditionDefault__InputStream *stream,
-                      const PbcGrpc2__FieldOptions__EditionDefault *message)
-{
-  assert(stream->base.input_descriptor == &pbc_grpc2__field_options__edition_default__descriptor);
-  return stream->base.send(&stream->base,
-                           (const ProtobufCMessage *) message);
-}
 void   pbc_grpc2__field_options__edition_default__init
                      (PbcGrpc2__FieldOptions__EditionDefault         *message)
 {
   static const PbcGrpc2__FieldOptions__EditionDefault init_value = PBC_GRPC2__FIELD_OPTIONS__EDITION_DEFAULT__INIT;
   *message = init_value;
-}
-protobuf_c_boolean pbc_grpc2__field_options__input_stream__send
-                     (PbcGrpc2__FieldOptions__InputStream *stream,
-                      const PbcGrpc2__FieldOptions *message)
-{
-  assert(stream->base.input_descriptor == &pbc_grpc2__field_options__descriptor);
-  return stream->base.send(&stream->base,
-                           (const ProtobufCMessage *) message);
 }
 void   pbc_grpc2__field_options__init
                      (PbcGrpc2__FieldOptions         *message)
@@ -766,14 +654,6 @@ void   pbc_grpc2__field_options__free_unpacked
   assert(message->base.descriptor == &pbc_grpc2__field_options__descriptor);
   protobuf_c_message_free_unpacked ((ProtobufCMessage*)message, allocator);
 }
-protobuf_c_boolean pbc_grpc2__oneof_options__input_stream__send
-                     (PbcGrpc2__OneofOptions__InputStream *stream,
-                      const PbcGrpc2__OneofOptions *message)
-{
-  assert(stream->base.input_descriptor == &pbc_grpc2__oneof_options__descriptor);
-  return stream->base.send(&stream->base,
-                           (const ProtobufCMessage *) message);
-}
 void   pbc_grpc2__oneof_options__init
                      (PbcGrpc2__OneofOptions         *message)
 {
@@ -818,14 +698,6 @@ void   pbc_grpc2__oneof_options__free_unpacked
     return;
   assert(message->base.descriptor == &pbc_grpc2__oneof_options__descriptor);
   protobuf_c_message_free_unpacked ((ProtobufCMessage*)message, allocator);
-}
-protobuf_c_boolean pbc_grpc2__enum_options__input_stream__send
-                     (PbcGrpc2__EnumOptions__InputStream *stream,
-                      const PbcGrpc2__EnumOptions *message)
-{
-  assert(stream->base.input_descriptor == &pbc_grpc2__enum_options__descriptor);
-  return stream->base.send(&stream->base,
-                           (const ProtobufCMessage *) message);
 }
 void   pbc_grpc2__enum_options__init
                      (PbcGrpc2__EnumOptions         *message)
@@ -872,14 +744,6 @@ void   pbc_grpc2__enum_options__free_unpacked
   assert(message->base.descriptor == &pbc_grpc2__enum_options__descriptor);
   protobuf_c_message_free_unpacked ((ProtobufCMessage*)message, allocator);
 }
-protobuf_c_boolean pbc_grpc2__enum_value_options__input_stream__send
-                     (PbcGrpc2__EnumValueOptions__InputStream *stream,
-                      const PbcGrpc2__EnumValueOptions *message)
-{
-  assert(stream->base.input_descriptor == &pbc_grpc2__enum_value_options__descriptor);
-  return stream->base.send(&stream->base,
-                           (const ProtobufCMessage *) message);
-}
 void   pbc_grpc2__enum_value_options__init
                      (PbcGrpc2__EnumValueOptions         *message)
 {
@@ -924,14 +788,6 @@ void   pbc_grpc2__enum_value_options__free_unpacked
     return;
   assert(message->base.descriptor == &pbc_grpc2__enum_value_options__descriptor);
   protobuf_c_message_free_unpacked ((ProtobufCMessage*)message, allocator);
-}
-protobuf_c_boolean pbc_grpc2__service_options__input_stream__send
-                     (PbcGrpc2__ServiceOptions__InputStream *stream,
-                      const PbcGrpc2__ServiceOptions *message)
-{
-  assert(stream->base.input_descriptor == &pbc_grpc2__service_options__descriptor);
-  return stream->base.send(&stream->base,
-                           (const ProtobufCMessage *) message);
 }
 void   pbc_grpc2__service_options__init
                      (PbcGrpc2__ServiceOptions         *message)
@@ -978,14 +834,6 @@ void   pbc_grpc2__service_options__free_unpacked
   assert(message->base.descriptor == &pbc_grpc2__service_options__descriptor);
   protobuf_c_message_free_unpacked ((ProtobufCMessage*)message, allocator);
 }
-protobuf_c_boolean pbc_grpc2__method_options__input_stream__send
-                     (PbcGrpc2__MethodOptions__InputStream *stream,
-                      const PbcGrpc2__MethodOptions *message)
-{
-  assert(stream->base.input_descriptor == &pbc_grpc2__method_options__descriptor);
-  return stream->base.send(&stream->base,
-                           (const ProtobufCMessage *) message);
-}
 void   pbc_grpc2__method_options__init
                      (PbcGrpc2__MethodOptions         *message)
 {
@@ -1031,27 +879,11 @@ void   pbc_grpc2__method_options__free_unpacked
   assert(message->base.descriptor == &pbc_grpc2__method_options__descriptor);
   protobuf_c_message_free_unpacked ((ProtobufCMessage*)message, allocator);
 }
-protobuf_c_boolean pbc_grpc2__uninterpreted_option__name_part__input_stream__send
-                     (PbcGrpc2__UninterpretedOption__NamePart__InputStream *stream,
-                      const PbcGrpc2__UninterpretedOption__NamePart *message)
-{
-  assert(stream->base.input_descriptor == &pbc_grpc2__uninterpreted_option__name_part__descriptor);
-  return stream->base.send(&stream->base,
-                           (const ProtobufCMessage *) message);
-}
 void   pbc_grpc2__uninterpreted_option__name_part__init
                      (PbcGrpc2__UninterpretedOption__NamePart         *message)
 {
   static const PbcGrpc2__UninterpretedOption__NamePart init_value = PBC_GRPC2__UNINTERPRETED_OPTION__NAME_PART__INIT;
   *message = init_value;
-}
-protobuf_c_boolean pbc_grpc2__uninterpreted_option__input_stream__send
-                     (PbcGrpc2__UninterpretedOption__InputStream *stream,
-                      const PbcGrpc2__UninterpretedOption *message)
-{
-  assert(stream->base.input_descriptor == &pbc_grpc2__uninterpreted_option__descriptor);
-  return stream->base.send(&stream->base,
-                           (const ProtobufCMessage *) message);
 }
 void   pbc_grpc2__uninterpreted_option__init
                      (PbcGrpc2__UninterpretedOption         *message)
@@ -1098,14 +930,6 @@ void   pbc_grpc2__uninterpreted_option__free_unpacked
   assert(message->base.descriptor == &pbc_grpc2__uninterpreted_option__descriptor);
   protobuf_c_message_free_unpacked ((ProtobufCMessage*)message, allocator);
 }
-protobuf_c_boolean pbc_grpc2__feature_set__input_stream__send
-                     (PbcGrpc2__FeatureSet__InputStream *stream,
-                      const PbcGrpc2__FeatureSet *message)
-{
-  assert(stream->base.input_descriptor == &pbc_grpc2__feature_set__descriptor);
-  return stream->base.send(&stream->base,
-                           (const ProtobufCMessage *) message);
-}
 void   pbc_grpc2__feature_set__init
                      (PbcGrpc2__FeatureSet         *message)
 {
@@ -1151,27 +975,11 @@ void   pbc_grpc2__feature_set__free_unpacked
   assert(message->base.descriptor == &pbc_grpc2__feature_set__descriptor);
   protobuf_c_message_free_unpacked ((ProtobufCMessage*)message, allocator);
 }
-protobuf_c_boolean pbc_grpc2__feature_set_defaults__feature_set_edition_default__input_stream__send
-                     (PbcGrpc2__FeatureSetDefaults__FeatureSetEditionDefault__InputStream *stream,
-                      const PbcGrpc2__FeatureSetDefaults__FeatureSetEditionDefault *message)
-{
-  assert(stream->base.input_descriptor == &pbc_grpc2__feature_set_defaults__feature_set_edition_default__descriptor);
-  return stream->base.send(&stream->base,
-                           (const ProtobufCMessage *) message);
-}
 void   pbc_grpc2__feature_set_defaults__feature_set_edition_default__init
                      (PbcGrpc2__FeatureSetDefaults__FeatureSetEditionDefault         *message)
 {
   static const PbcGrpc2__FeatureSetDefaults__FeatureSetEditionDefault init_value = PBC_GRPC2__FEATURE_SET_DEFAULTS__FEATURE_SET_EDITION_DEFAULT__INIT;
   *message = init_value;
-}
-protobuf_c_boolean pbc_grpc2__feature_set_defaults__input_stream__send
-                     (PbcGrpc2__FeatureSetDefaults__InputStream *stream,
-                      const PbcGrpc2__FeatureSetDefaults *message)
-{
-  assert(stream->base.input_descriptor == &pbc_grpc2__feature_set_defaults__descriptor);
-  return stream->base.send(&stream->base,
-                           (const ProtobufCMessage *) message);
 }
 void   pbc_grpc2__feature_set_defaults__init
                      (PbcGrpc2__FeatureSetDefaults         *message)
@@ -1218,27 +1026,11 @@ void   pbc_grpc2__feature_set_defaults__free_unpacked
   assert(message->base.descriptor == &pbc_grpc2__feature_set_defaults__descriptor);
   protobuf_c_message_free_unpacked ((ProtobufCMessage*)message, allocator);
 }
-protobuf_c_boolean pbc_grpc2__source_code_info__location__input_stream__send
-                     (PbcGrpc2__SourceCodeInfo__Location__InputStream *stream,
-                      const PbcGrpc2__SourceCodeInfo__Location *message)
-{
-  assert(stream->base.input_descriptor == &pbc_grpc2__source_code_info__location__descriptor);
-  return stream->base.send(&stream->base,
-                           (const ProtobufCMessage *) message);
-}
 void   pbc_grpc2__source_code_info__location__init
                      (PbcGrpc2__SourceCodeInfo__Location         *message)
 {
   static const PbcGrpc2__SourceCodeInfo__Location init_value = PBC_GRPC2__SOURCE_CODE_INFO__LOCATION__INIT;
   *message = init_value;
-}
-protobuf_c_boolean pbc_grpc2__source_code_info__input_stream__send
-                     (PbcGrpc2__SourceCodeInfo__InputStream *stream,
-                      const PbcGrpc2__SourceCodeInfo *message)
-{
-  assert(stream->base.input_descriptor == &pbc_grpc2__source_code_info__descriptor);
-  return stream->base.send(&stream->base,
-                           (const ProtobufCMessage *) message);
 }
 void   pbc_grpc2__source_code_info__init
                      (PbcGrpc2__SourceCodeInfo         *message)
@@ -1285,27 +1077,11 @@ void   pbc_grpc2__source_code_info__free_unpacked
   assert(message->base.descriptor == &pbc_grpc2__source_code_info__descriptor);
   protobuf_c_message_free_unpacked ((ProtobufCMessage*)message, allocator);
 }
-protobuf_c_boolean pbc_grpc2__generated_code_info__annotation__input_stream__send
-                     (PbcGrpc2__GeneratedCodeInfo__Annotation__InputStream *stream,
-                      const PbcGrpc2__GeneratedCodeInfo__Annotation *message)
-{
-  assert(stream->base.input_descriptor == &pbc_grpc2__generated_code_info__annotation__descriptor);
-  return stream->base.send(&stream->base,
-                           (const ProtobufCMessage *) message);
-}
 void   pbc_grpc2__generated_code_info__annotation__init
                      (PbcGrpc2__GeneratedCodeInfo__Annotation         *message)
 {
   static const PbcGrpc2__GeneratedCodeInfo__Annotation init_value = PBC_GRPC2__GENERATED_CODE_INFO__ANNOTATION__INIT;
   *message = init_value;
-}
-protobuf_c_boolean pbc_grpc2__generated_code_info__input_stream__send
-                     (PbcGrpc2__GeneratedCodeInfo__InputStream *stream,
-                      const PbcGrpc2__GeneratedCodeInfo *message)
-{
-  assert(stream->base.input_descriptor == &pbc_grpc2__generated_code_info__descriptor);
-  return stream->base.send(&stream->base,
-                           (const ProtobufCMessage *) message);
 }
 void   pbc_grpc2__generated_code_info__init
                      (PbcGrpc2__GeneratedCodeInfo         *message)
@@ -1364,10 +1140,13 @@ static const ProtobufCFieldDescriptor pbc_grpc2__file_descriptor_set__field_desc
     &pbc_grpc2__file_descriptor_proto__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"file"    /* reserved_flags,features,json_name */
   },
 };
 static const unsigned pbc_grpc2__file_descriptor_set__field_indices_by_name[] = {
+  0,   /* field[0] = file */
+};
+static const unsigned pbc_grpc2__file_descriptor_set__field_indices_by_json_name[] = {
   0,   /* field[0] = file */
 };
 static const ProtobufCIntRange pbc_grpc2__file_descriptor_set__number_ranges[1 + 1] =
@@ -1376,6 +1155,11 @@ static const ProtobufCIntRange pbc_grpc2__file_descriptor_set__number_ranges[1 +
   { 0, 1 }
 };
 static const PbcGrpc2__FileDescriptorSet pbc_grpc2__file_descriptor_set__default_instance = PBC_GRPC2__FILE_DESCRIPTOR_SET__INIT;
+static const ProtobufCMessageDescriptorAux pbc_grpc2__file_descriptor_set__descriptor_aux =
+{
+  sizeof(ProtobufCMessageDescriptorAux),
+  pbc_grpc2__file_descriptor_set__field_indices_by_json_name
+};
 const ProtobufCMessageDescriptor pbc_grpc2__file_descriptor_set__descriptor =
 {
   PROTOBUF_C__MESSAGE_DESCRIPTOR_MAGIC,
@@ -1389,9 +1173,9 @@ const ProtobufCMessageDescriptor pbc_grpc2__file_descriptor_set__descriptor =
   pbc_grpc2__file_descriptor_set__field_indices_by_name,
   1,  pbc_grpc2__file_descriptor_set__number_ranges,
   (ProtobufCMessageInit) pbc_grpc2__file_descriptor_set__init,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   &pbc_grpc2__file_descriptor_set__default_instance,
-  NULL    /* reserved3 */
+  &pbc_grpc2__file_descriptor_set__descriptor_aux
 };
 static const ProtobufCFieldDescriptor pbc_grpc2__file_descriptor_proto__field_descriptors[13] =
 {
@@ -1405,7 +1189,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__file_descriptor_proto__field_de
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"name"    /* reserved_flags,features,json_name */
   },
   {
     "package",
@@ -1417,7 +1201,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__file_descriptor_proto__field_de
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"package"    /* reserved_flags,features,json_name */
   },
   {
     "dependency",
@@ -1429,7 +1213,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__file_descriptor_proto__field_de
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"dependency"    /* reserved_flags,features,json_name */
   },
   {
     "message_type",
@@ -1441,7 +1225,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__file_descriptor_proto__field_de
     &pbc_grpc2__descriptor_proto__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"messageType"    /* reserved_flags,features,json_name */
   },
   {
     "enum_type",
@@ -1453,7 +1237,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__file_descriptor_proto__field_de
     &pbc_grpc2__enum_descriptor_proto__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"enumType"    /* reserved_flags,features,json_name */
   },
   {
     "service",
@@ -1465,7 +1249,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__file_descriptor_proto__field_de
     &pbc_grpc2__service_descriptor_proto__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"service"    /* reserved_flags,features,json_name */
   },
   {
     "extension",
@@ -1477,7 +1261,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__file_descriptor_proto__field_de
     &pbc_grpc2__field_descriptor_proto__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"extension"    /* reserved_flags,features,json_name */
   },
   {
     "options",
@@ -1489,7 +1273,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__file_descriptor_proto__field_de
     &pbc_grpc2__file_options__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"options"    /* reserved_flags,features,json_name */
   },
   {
     "source_code_info",
@@ -1501,7 +1285,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__file_descriptor_proto__field_de
     &pbc_grpc2__source_code_info__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"sourceCodeInfo"    /* reserved_flags,features,json_name */
   },
   {
     "public_dependency",
@@ -1513,7 +1297,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__file_descriptor_proto__field_de
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"publicDependency"    /* reserved_flags,features,json_name */
   },
   {
     "weak_dependency",
@@ -1525,7 +1309,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__file_descriptor_proto__field_de
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"weakDependency"    /* reserved_flags,features,json_name */
   },
   {
     "syntax",
@@ -1537,7 +1321,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__file_descriptor_proto__field_de
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"syntax"    /* reserved_flags,features,json_name */
   },
   {
     "edition",
@@ -1549,7 +1333,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__file_descriptor_proto__field_de
     &pbc_grpc2__edition__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"edition"    /* reserved_flags,features,json_name */
   },
 };
 static const unsigned pbc_grpc2__file_descriptor_proto__field_indices_by_name[] = {
@@ -1567,6 +1351,21 @@ static const unsigned pbc_grpc2__file_descriptor_proto__field_indices_by_name[] 
   11,   /* field[11] = syntax */
   10,   /* field[10] = weak_dependency */
 };
+static const unsigned pbc_grpc2__file_descriptor_proto__field_indices_by_json_name[] = {
+  2,   /* field[2] = dependency */
+  12,   /* field[12] = edition */
+  4,   /* field[4] = enumType */
+  6,   /* field[6] = extension */
+  3,   /* field[3] = messageType */
+  0,   /* field[0] = name */
+  7,   /* field[7] = options */
+  1,   /* field[1] = package */
+  9,   /* field[9] = publicDependency */
+  5,   /* field[5] = service */
+  8,   /* field[8] = sourceCodeInfo */
+  11,   /* field[11] = syntax */
+  10,   /* field[10] = weakDependency */
+};
 static const ProtobufCIntRange pbc_grpc2__file_descriptor_proto__number_ranges[2 + 1] =
 {
   { 1, 0 },
@@ -1574,6 +1373,11 @@ static const ProtobufCIntRange pbc_grpc2__file_descriptor_proto__number_ranges[2
   { 0, 13 }
 };
 static const PbcGrpc2__FileDescriptorProto pbc_grpc2__file_descriptor_proto__default_instance = PBC_GRPC2__FILE_DESCRIPTOR_PROTO__INIT;
+static const ProtobufCMessageDescriptorAux pbc_grpc2__file_descriptor_proto__descriptor_aux =
+{
+  sizeof(ProtobufCMessageDescriptorAux),
+  pbc_grpc2__file_descriptor_proto__field_indices_by_json_name
+};
 const ProtobufCMessageDescriptor pbc_grpc2__file_descriptor_proto__descriptor =
 {
   PROTOBUF_C__MESSAGE_DESCRIPTOR_MAGIC,
@@ -1587,9 +1391,9 @@ const ProtobufCMessageDescriptor pbc_grpc2__file_descriptor_proto__descriptor =
   pbc_grpc2__file_descriptor_proto__field_indices_by_name,
   2,  pbc_grpc2__file_descriptor_proto__number_ranges,
   (ProtobufCMessageInit) pbc_grpc2__file_descriptor_proto__init,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   &pbc_grpc2__file_descriptor_proto__default_instance,
-  NULL    /* reserved3 */
+  &pbc_grpc2__file_descriptor_proto__descriptor_aux
 };
 static const ProtobufCFieldDescriptor pbc_grpc2__descriptor_proto__extension_range__field_descriptors[3] =
 {
@@ -1603,7 +1407,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__descriptor_proto__extension_ran
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"start"    /* reserved_flags,features,json_name */
   },
   {
     "end",
@@ -1615,7 +1419,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__descriptor_proto__extension_ran
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"end"    /* reserved_flags,features,json_name */
   },
   {
     "options",
@@ -1627,10 +1431,15 @@ static const ProtobufCFieldDescriptor pbc_grpc2__descriptor_proto__extension_ran
     &pbc_grpc2__extension_range_options__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"options"    /* reserved_flags,features,json_name */
   },
 };
 static const unsigned pbc_grpc2__descriptor_proto__extension_range__field_indices_by_name[] = {
+  1,   /* field[1] = end */
+  2,   /* field[2] = options */
+  0,   /* field[0] = start */
+};
+static const unsigned pbc_grpc2__descriptor_proto__extension_range__field_indices_by_json_name[] = {
   1,   /* field[1] = end */
   2,   /* field[2] = options */
   0,   /* field[0] = start */
@@ -1641,6 +1450,11 @@ static const ProtobufCIntRange pbc_grpc2__descriptor_proto__extension_range__num
   { 0, 3 }
 };
 static const PbcGrpc2__DescriptorProto__ExtensionRange pbc_grpc2__descriptor_proto__extension_range__default_instance = PBC_GRPC2__DESCRIPTOR_PROTO__EXTENSION_RANGE__INIT;
+static const ProtobufCMessageDescriptorAux pbc_grpc2__descriptor_proto__extension_range__descriptor_aux =
+{
+  sizeof(ProtobufCMessageDescriptorAux),
+  pbc_grpc2__descriptor_proto__extension_range__field_indices_by_json_name
+};
 const ProtobufCMessageDescriptor pbc_grpc2__descriptor_proto__extension_range__descriptor =
 {
   PROTOBUF_C__MESSAGE_DESCRIPTOR_MAGIC,
@@ -1654,9 +1468,9 @@ const ProtobufCMessageDescriptor pbc_grpc2__descriptor_proto__extension_range__d
   pbc_grpc2__descriptor_proto__extension_range__field_indices_by_name,
   1,  pbc_grpc2__descriptor_proto__extension_range__number_ranges,
   (ProtobufCMessageInit) pbc_grpc2__descriptor_proto__extension_range__init,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   &pbc_grpc2__descriptor_proto__extension_range__default_instance,
-  NULL    /* reserved3 */
+  &pbc_grpc2__descriptor_proto__extension_range__descriptor_aux
 };
 static const ProtobufCFieldDescriptor pbc_grpc2__descriptor_proto__reserved_range__field_descriptors[2] =
 {
@@ -1670,7 +1484,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__descriptor_proto__reserved_rang
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"start"    /* reserved_flags,features,json_name */
   },
   {
     "end",
@@ -1682,10 +1496,14 @@ static const ProtobufCFieldDescriptor pbc_grpc2__descriptor_proto__reserved_rang
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"end"    /* reserved_flags,features,json_name */
   },
 };
 static const unsigned pbc_grpc2__descriptor_proto__reserved_range__field_indices_by_name[] = {
+  1,   /* field[1] = end */
+  0,   /* field[0] = start */
+};
+static const unsigned pbc_grpc2__descriptor_proto__reserved_range__field_indices_by_json_name[] = {
   1,   /* field[1] = end */
   0,   /* field[0] = start */
 };
@@ -1695,6 +1513,11 @@ static const ProtobufCIntRange pbc_grpc2__descriptor_proto__reserved_range__numb
   { 0, 2 }
 };
 static const PbcGrpc2__DescriptorProto__ReservedRange pbc_grpc2__descriptor_proto__reserved_range__default_instance = PBC_GRPC2__DESCRIPTOR_PROTO__RESERVED_RANGE__INIT;
+static const ProtobufCMessageDescriptorAux pbc_grpc2__descriptor_proto__reserved_range__descriptor_aux =
+{
+  sizeof(ProtobufCMessageDescriptorAux),
+  pbc_grpc2__descriptor_proto__reserved_range__field_indices_by_json_name
+};
 const ProtobufCMessageDescriptor pbc_grpc2__descriptor_proto__reserved_range__descriptor =
 {
   PROTOBUF_C__MESSAGE_DESCRIPTOR_MAGIC,
@@ -1708,9 +1531,9 @@ const ProtobufCMessageDescriptor pbc_grpc2__descriptor_proto__reserved_range__de
   pbc_grpc2__descriptor_proto__reserved_range__field_indices_by_name,
   1,  pbc_grpc2__descriptor_proto__reserved_range__number_ranges,
   (ProtobufCMessageInit) pbc_grpc2__descriptor_proto__reserved_range__init,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   &pbc_grpc2__descriptor_proto__reserved_range__default_instance,
-  NULL    /* reserved3 */
+  &pbc_grpc2__descriptor_proto__reserved_range__descriptor_aux
 };
 static const ProtobufCFieldDescriptor pbc_grpc2__descriptor_proto__field_descriptors[10] =
 {
@@ -1724,7 +1547,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__descriptor_proto__field_descrip
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"name"    /* reserved_flags,features,json_name */
   },
   {
     "field",
@@ -1736,7 +1559,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__descriptor_proto__field_descrip
     &pbc_grpc2__field_descriptor_proto__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"field"    /* reserved_flags,features,json_name */
   },
   {
     "nested_type",
@@ -1748,7 +1571,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__descriptor_proto__field_descrip
     &pbc_grpc2__descriptor_proto__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"nestedType"    /* reserved_flags,features,json_name */
   },
   {
     "enum_type",
@@ -1760,7 +1583,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__descriptor_proto__field_descrip
     &pbc_grpc2__enum_descriptor_proto__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"enumType"    /* reserved_flags,features,json_name */
   },
   {
     "extension_range",
@@ -1772,7 +1595,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__descriptor_proto__field_descrip
     &pbc_grpc2__descriptor_proto__extension_range__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"extensionRange"    /* reserved_flags,features,json_name */
   },
   {
     "extension",
@@ -1784,7 +1607,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__descriptor_proto__field_descrip
     &pbc_grpc2__field_descriptor_proto__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"extension"    /* reserved_flags,features,json_name */
   },
   {
     "options",
@@ -1796,7 +1619,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__descriptor_proto__field_descrip
     &pbc_grpc2__message_options__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"options"    /* reserved_flags,features,json_name */
   },
   {
     "oneof_decl",
@@ -1808,7 +1631,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__descriptor_proto__field_descrip
     &pbc_grpc2__oneof_descriptor_proto__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"oneofDecl"    /* reserved_flags,features,json_name */
   },
   {
     "reserved_range",
@@ -1820,7 +1643,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__descriptor_proto__field_descrip
     &pbc_grpc2__descriptor_proto__reserved_range__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"reservedRange"    /* reserved_flags,features,json_name */
   },
   {
     "reserved_name",
@@ -1832,7 +1655,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__descriptor_proto__field_descrip
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"reservedName"    /* reserved_flags,features,json_name */
   },
 };
 static const unsigned pbc_grpc2__descriptor_proto__field_indices_by_name[] = {
@@ -1847,12 +1670,29 @@ static const unsigned pbc_grpc2__descriptor_proto__field_indices_by_name[] = {
   9,   /* field[9] = reserved_name */
   8,   /* field[8] = reserved_range */
 };
+static const unsigned pbc_grpc2__descriptor_proto__field_indices_by_json_name[] = {
+  3,   /* field[3] = enumType */
+  5,   /* field[5] = extension */
+  4,   /* field[4] = extensionRange */
+  1,   /* field[1] = field */
+  0,   /* field[0] = name */
+  2,   /* field[2] = nestedType */
+  7,   /* field[7] = oneofDecl */
+  6,   /* field[6] = options */
+  9,   /* field[9] = reservedName */
+  8,   /* field[8] = reservedRange */
+};
 static const ProtobufCIntRange pbc_grpc2__descriptor_proto__number_ranges[1 + 1] =
 {
   { 1, 0 },
   { 0, 10 }
 };
 static const PbcGrpc2__DescriptorProto pbc_grpc2__descriptor_proto__default_instance = PBC_GRPC2__DESCRIPTOR_PROTO__INIT;
+static const ProtobufCMessageDescriptorAux pbc_grpc2__descriptor_proto__descriptor_aux =
+{
+  sizeof(ProtobufCMessageDescriptorAux),
+  pbc_grpc2__descriptor_proto__field_indices_by_json_name
+};
 const ProtobufCMessageDescriptor pbc_grpc2__descriptor_proto__descriptor =
 {
   PROTOBUF_C__MESSAGE_DESCRIPTOR_MAGIC,
@@ -1866,9 +1706,9 @@ const ProtobufCMessageDescriptor pbc_grpc2__descriptor_proto__descriptor =
   pbc_grpc2__descriptor_proto__field_indices_by_name,
   1,  pbc_grpc2__descriptor_proto__number_ranges,
   (ProtobufCMessageInit) pbc_grpc2__descriptor_proto__init,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   &pbc_grpc2__descriptor_proto__default_instance,
-  NULL    /* reserved3 */
+  &pbc_grpc2__descriptor_proto__descriptor_aux
 };
 static const ProtobufCFieldDescriptor pbc_grpc2__extension_range_options__declaration__field_descriptors[5] =
 {
@@ -1882,7 +1722,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__extension_range_options__declar
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"number"    /* reserved_flags,features,json_name */
   },
   {
     "full_name",
@@ -1894,7 +1734,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__extension_range_options__declar
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"fullName"    /* reserved_flags,features,json_name */
   },
   {
     "type",
@@ -1906,7 +1746,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__extension_range_options__declar
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"type"    /* reserved_flags,features,json_name */
   },
   {
     "reserved",
@@ -1918,7 +1758,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__extension_range_options__declar
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"reserved"    /* reserved_flags,features,json_name */
   },
   {
     "repeated",
@@ -1930,11 +1770,18 @@ static const ProtobufCFieldDescriptor pbc_grpc2__extension_range_options__declar
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"repeated"    /* reserved_flags,features,json_name */
   },
 };
 static const unsigned pbc_grpc2__extension_range_options__declaration__field_indices_by_name[] = {
   1,   /* field[1] = full_name */
+  0,   /* field[0] = number */
+  4,   /* field[4] = repeated */
+  3,   /* field[3] = reserved */
+  2,   /* field[2] = type */
+};
+static const unsigned pbc_grpc2__extension_range_options__declaration__field_indices_by_json_name[] = {
+  1,   /* field[1] = fullName */
   0,   /* field[0] = number */
   4,   /* field[4] = repeated */
   3,   /* field[3] = reserved */
@@ -1947,6 +1794,11 @@ static const ProtobufCIntRange pbc_grpc2__extension_range_options__declaration__
   { 0, 5 }
 };
 static const PbcGrpc2__ExtensionRangeOptions__Declaration pbc_grpc2__extension_range_options__declaration__default_instance = PBC_GRPC2__EXTENSION_RANGE_OPTIONS__DECLARATION__INIT;
+static const ProtobufCMessageDescriptorAux pbc_grpc2__extension_range_options__declaration__descriptor_aux =
+{
+  sizeof(ProtobufCMessageDescriptorAux),
+  pbc_grpc2__extension_range_options__declaration__field_indices_by_json_name
+};
 const ProtobufCMessageDescriptor pbc_grpc2__extension_range_options__declaration__descriptor =
 {
   PROTOBUF_C__MESSAGE_DESCRIPTOR_MAGIC,
@@ -1960,9 +1812,9 @@ const ProtobufCMessageDescriptor pbc_grpc2__extension_range_options__declaration
   pbc_grpc2__extension_range_options__declaration__field_indices_by_name,
   2,  pbc_grpc2__extension_range_options__declaration__number_ranges,
   (ProtobufCMessageInit) pbc_grpc2__extension_range_options__declaration__init,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   &pbc_grpc2__extension_range_options__declaration__default_instance,
-  NULL    /* reserved3 */
+  &pbc_grpc2__extension_range_options__declaration__descriptor_aux
 };
 static const ProtobufCEnumValue pbc_grpc2__extension_range_options__verification_state__enum_values_by_number[2] =
 {
@@ -1990,7 +1842,7 @@ const ProtobufCEnumDescriptor pbc_grpc2__extension_range_options__verification_s
   pbc_grpc2__extension_range_options__verification_state__enum_values_by_name,
   1,
   pbc_grpc2__extension_range_options__verification_state__value_ranges,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   NULL,NULL,NULL   /* reserved[234] */
 };
 static const PbcGrpc2__ExtensionRangeOptions__VerificationState pbc_grpc2__extension_range_options__verification__default_value = PBC_GRPC2__EXTENSION_RANGE_OPTIONS__VERIFICATION_STATE__UNVERIFIED;
@@ -2006,7 +1858,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__extension_range_options__field_
     &pbc_grpc2__extension_range_options__declaration__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"declaration"    /* reserved_flags,features,json_name */
   },
   {
     "verification",
@@ -2018,7 +1870,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__extension_range_options__field_
     &pbc_grpc2__extension_range_options__verification_state__descriptor,
     &pbc_grpc2__extension_range_options__verification__default_value,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"verification"    /* reserved_flags,features,json_name */
   },
   {
     "features",
@@ -2030,7 +1882,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__extension_range_options__field_
     &pbc_grpc2__feature_set__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"features"    /* reserved_flags,features,json_name */
   },
   {
     "uninterpreted_option",
@@ -2042,13 +1894,19 @@ static const ProtobufCFieldDescriptor pbc_grpc2__extension_range_options__field_
     &pbc_grpc2__uninterpreted_option__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"uninterpretedOption"    /* reserved_flags,features,json_name */
   },
 };
 static const unsigned pbc_grpc2__extension_range_options__field_indices_by_name[] = {
   0,   /* field[0] = declaration */
   2,   /* field[2] = features */
   3,   /* field[3] = uninterpreted_option */
+  1,   /* field[1] = verification */
+};
+static const unsigned pbc_grpc2__extension_range_options__field_indices_by_json_name[] = {
+  0,   /* field[0] = declaration */
+  2,   /* field[2] = features */
+  3,   /* field[3] = uninterpretedOption */
   1,   /* field[1] = verification */
 };
 static const ProtobufCIntRange pbc_grpc2__extension_range_options__number_ranges[3 + 1] =
@@ -2059,6 +1917,11 @@ static const ProtobufCIntRange pbc_grpc2__extension_range_options__number_ranges
   { 0, 4 }
 };
 static const PbcGrpc2__ExtensionRangeOptions pbc_grpc2__extension_range_options__default_instance = PBC_GRPC2__EXTENSION_RANGE_OPTIONS__INIT;
+static const ProtobufCMessageDescriptorAux pbc_grpc2__extension_range_options__descriptor_aux =
+{
+  sizeof(ProtobufCMessageDescriptorAux),
+  pbc_grpc2__extension_range_options__field_indices_by_json_name
+};
 const ProtobufCMessageDescriptor pbc_grpc2__extension_range_options__descriptor =
 {
   PROTOBUF_C__MESSAGE_DESCRIPTOR_MAGIC,
@@ -2072,9 +1935,9 @@ const ProtobufCMessageDescriptor pbc_grpc2__extension_range_options__descriptor 
   pbc_grpc2__extension_range_options__field_indices_by_name,
   3,  pbc_grpc2__extension_range_options__number_ranges,
   (ProtobufCMessageInit) pbc_grpc2__extension_range_options__init,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   &pbc_grpc2__extension_range_options__default_instance,
-  NULL    /* reserved3 */
+  &pbc_grpc2__extension_range_options__descriptor_aux
 };
 static const ProtobufCEnumValue pbc_grpc2__field_descriptor_proto__type__enum_values_by_number[18] =
 {
@@ -2134,7 +1997,7 @@ const ProtobufCEnumDescriptor pbc_grpc2__field_descriptor_proto__type__descripto
   pbc_grpc2__field_descriptor_proto__type__enum_values_by_name,
   1,
   pbc_grpc2__field_descriptor_proto__type__value_ranges,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   NULL,NULL,NULL   /* reserved[234] */
 };
 static const ProtobufCEnumValue pbc_grpc2__field_descriptor_proto__label__enum_values_by_number[3] =
@@ -2165,7 +2028,7 @@ const ProtobufCEnumDescriptor pbc_grpc2__field_descriptor_proto__label__descript
   pbc_grpc2__field_descriptor_proto__label__enum_values_by_name,
   1,
   pbc_grpc2__field_descriptor_proto__label__value_ranges,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   NULL,NULL,NULL   /* reserved[234] */
 };
 static const ProtobufCFieldDescriptor pbc_grpc2__field_descriptor_proto__field_descriptors[11] =
@@ -2180,7 +2043,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__field_descriptor_proto__field_d
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"name"    /* reserved_flags,features,json_name */
   },
   {
     "extendee",
@@ -2192,7 +2055,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__field_descriptor_proto__field_d
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"extendee"    /* reserved_flags,features,json_name */
   },
   {
     "number",
@@ -2204,7 +2067,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__field_descriptor_proto__field_d
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"number"    /* reserved_flags,features,json_name */
   },
   {
     "label",
@@ -2216,7 +2079,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__field_descriptor_proto__field_d
     &pbc_grpc2__field_descriptor_proto__label__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"label"    /* reserved_flags,features,json_name */
   },
   {
     "type",
@@ -2228,7 +2091,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__field_descriptor_proto__field_d
     &pbc_grpc2__field_descriptor_proto__type__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"type"    /* reserved_flags,features,json_name */
   },
   {
     "type_name",
@@ -2240,7 +2103,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__field_descriptor_proto__field_d
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"typeName"    /* reserved_flags,features,json_name */
   },
   {
     "default_value",
@@ -2252,7 +2115,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__field_descriptor_proto__field_d
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"defaultValue"    /* reserved_flags,features,json_name */
   },
   {
     "options",
@@ -2264,7 +2127,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__field_descriptor_proto__field_d
     &pbc_grpc2__field_options__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"options"    /* reserved_flags,features,json_name */
   },
   {
     "oneof_index",
@@ -2276,7 +2139,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__field_descriptor_proto__field_d
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"oneofIndex"    /* reserved_flags,features,json_name */
   },
   {
     "json_name",
@@ -2288,7 +2151,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__field_descriptor_proto__field_d
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"jsonName"    /* reserved_flags,features,json_name */
   },
   {
     "proto3_optional",
@@ -2300,7 +2163,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__field_descriptor_proto__field_d
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"proto3Optional"    /* reserved_flags,features,json_name */
   },
 };
 static const unsigned pbc_grpc2__field_descriptor_proto__field_indices_by_name[] = {
@@ -2316,6 +2179,19 @@ static const unsigned pbc_grpc2__field_descriptor_proto__field_indices_by_name[]
   4,   /* field[4] = type */
   5,   /* field[5] = type_name */
 };
+static const unsigned pbc_grpc2__field_descriptor_proto__field_indices_by_json_name[] = {
+  6,   /* field[6] = defaultValue */
+  1,   /* field[1] = extendee */
+  9,   /* field[9] = jsonName */
+  3,   /* field[3] = label */
+  0,   /* field[0] = name */
+  2,   /* field[2] = number */
+  8,   /* field[8] = oneofIndex */
+  7,   /* field[7] = options */
+  10,   /* field[10] = proto3Optional */
+  4,   /* field[4] = type */
+  5,   /* field[5] = typeName */
+};
 static const ProtobufCIntRange pbc_grpc2__field_descriptor_proto__number_ranges[2 + 1] =
 {
   { 1, 0 },
@@ -2323,6 +2199,11 @@ static const ProtobufCIntRange pbc_grpc2__field_descriptor_proto__number_ranges[
   { 0, 11 }
 };
 static const PbcGrpc2__FieldDescriptorProto pbc_grpc2__field_descriptor_proto__default_instance = PBC_GRPC2__FIELD_DESCRIPTOR_PROTO__INIT;
+static const ProtobufCMessageDescriptorAux pbc_grpc2__field_descriptor_proto__descriptor_aux =
+{
+  sizeof(ProtobufCMessageDescriptorAux),
+  pbc_grpc2__field_descriptor_proto__field_indices_by_json_name
+};
 const ProtobufCMessageDescriptor pbc_grpc2__field_descriptor_proto__descriptor =
 {
   PROTOBUF_C__MESSAGE_DESCRIPTOR_MAGIC,
@@ -2336,9 +2217,9 @@ const ProtobufCMessageDescriptor pbc_grpc2__field_descriptor_proto__descriptor =
   pbc_grpc2__field_descriptor_proto__field_indices_by_name,
   2,  pbc_grpc2__field_descriptor_proto__number_ranges,
   (ProtobufCMessageInit) pbc_grpc2__field_descriptor_proto__init,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   &pbc_grpc2__field_descriptor_proto__default_instance,
-  NULL    /* reserved3 */
+  &pbc_grpc2__field_descriptor_proto__descriptor_aux
 };
 static const ProtobufCFieldDescriptor pbc_grpc2__oneof_descriptor_proto__field_descriptors[2] =
 {
@@ -2352,7 +2233,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__oneof_descriptor_proto__field_d
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"name"    /* reserved_flags,features,json_name */
   },
   {
     "options",
@@ -2364,10 +2245,14 @@ static const ProtobufCFieldDescriptor pbc_grpc2__oneof_descriptor_proto__field_d
     &pbc_grpc2__oneof_options__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"options"    /* reserved_flags,features,json_name */
   },
 };
 static const unsigned pbc_grpc2__oneof_descriptor_proto__field_indices_by_name[] = {
+  0,   /* field[0] = name */
+  1,   /* field[1] = options */
+};
+static const unsigned pbc_grpc2__oneof_descriptor_proto__field_indices_by_json_name[] = {
   0,   /* field[0] = name */
   1,   /* field[1] = options */
 };
@@ -2377,6 +2262,11 @@ static const ProtobufCIntRange pbc_grpc2__oneof_descriptor_proto__number_ranges[
   { 0, 2 }
 };
 static const PbcGrpc2__OneofDescriptorProto pbc_grpc2__oneof_descriptor_proto__default_instance = PBC_GRPC2__ONEOF_DESCRIPTOR_PROTO__INIT;
+static const ProtobufCMessageDescriptorAux pbc_grpc2__oneof_descriptor_proto__descriptor_aux =
+{
+  sizeof(ProtobufCMessageDescriptorAux),
+  pbc_grpc2__oneof_descriptor_proto__field_indices_by_json_name
+};
 const ProtobufCMessageDescriptor pbc_grpc2__oneof_descriptor_proto__descriptor =
 {
   PROTOBUF_C__MESSAGE_DESCRIPTOR_MAGIC,
@@ -2390,9 +2280,9 @@ const ProtobufCMessageDescriptor pbc_grpc2__oneof_descriptor_proto__descriptor =
   pbc_grpc2__oneof_descriptor_proto__field_indices_by_name,
   1,  pbc_grpc2__oneof_descriptor_proto__number_ranges,
   (ProtobufCMessageInit) pbc_grpc2__oneof_descriptor_proto__init,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   &pbc_grpc2__oneof_descriptor_proto__default_instance,
-  NULL    /* reserved3 */
+  &pbc_grpc2__oneof_descriptor_proto__descriptor_aux
 };
 static const ProtobufCFieldDescriptor pbc_grpc2__enum_descriptor_proto__enum_reserved_range__field_descriptors[2] =
 {
@@ -2406,7 +2296,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__enum_descriptor_proto__enum_res
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"start"    /* reserved_flags,features,json_name */
   },
   {
     "end",
@@ -2418,10 +2308,14 @@ static const ProtobufCFieldDescriptor pbc_grpc2__enum_descriptor_proto__enum_res
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"end"    /* reserved_flags,features,json_name */
   },
 };
 static const unsigned pbc_grpc2__enum_descriptor_proto__enum_reserved_range__field_indices_by_name[] = {
+  1,   /* field[1] = end */
+  0,   /* field[0] = start */
+};
+static const unsigned pbc_grpc2__enum_descriptor_proto__enum_reserved_range__field_indices_by_json_name[] = {
   1,   /* field[1] = end */
   0,   /* field[0] = start */
 };
@@ -2431,6 +2325,11 @@ static const ProtobufCIntRange pbc_grpc2__enum_descriptor_proto__enum_reserved_r
   { 0, 2 }
 };
 static const PbcGrpc2__EnumDescriptorProto__EnumReservedRange pbc_grpc2__enum_descriptor_proto__enum_reserved_range__default_instance = PBC_GRPC2__ENUM_DESCRIPTOR_PROTO__ENUM_RESERVED_RANGE__INIT;
+static const ProtobufCMessageDescriptorAux pbc_grpc2__enum_descriptor_proto__enum_reserved_range__descriptor_aux =
+{
+  sizeof(ProtobufCMessageDescriptorAux),
+  pbc_grpc2__enum_descriptor_proto__enum_reserved_range__field_indices_by_json_name
+};
 const ProtobufCMessageDescriptor pbc_grpc2__enum_descriptor_proto__enum_reserved_range__descriptor =
 {
   PROTOBUF_C__MESSAGE_DESCRIPTOR_MAGIC,
@@ -2444,9 +2343,9 @@ const ProtobufCMessageDescriptor pbc_grpc2__enum_descriptor_proto__enum_reserved
   pbc_grpc2__enum_descriptor_proto__enum_reserved_range__field_indices_by_name,
   1,  pbc_grpc2__enum_descriptor_proto__enum_reserved_range__number_ranges,
   (ProtobufCMessageInit) pbc_grpc2__enum_descriptor_proto__enum_reserved_range__init,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   &pbc_grpc2__enum_descriptor_proto__enum_reserved_range__default_instance,
-  NULL    /* reserved3 */
+  &pbc_grpc2__enum_descriptor_proto__enum_reserved_range__descriptor_aux
 };
 static const ProtobufCFieldDescriptor pbc_grpc2__enum_descriptor_proto__field_descriptors[5] =
 {
@@ -2460,7 +2359,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__enum_descriptor_proto__field_de
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"name"    /* reserved_flags,features,json_name */
   },
   {
     "value",
@@ -2472,7 +2371,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__enum_descriptor_proto__field_de
     &pbc_grpc2__enum_value_descriptor_proto__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"value"    /* reserved_flags,features,json_name */
   },
   {
     "options",
@@ -2484,7 +2383,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__enum_descriptor_proto__field_de
     &pbc_grpc2__enum_options__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"options"    /* reserved_flags,features,json_name */
   },
   {
     "reserved_range",
@@ -2496,7 +2395,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__enum_descriptor_proto__field_de
     &pbc_grpc2__enum_descriptor_proto__enum_reserved_range__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"reservedRange"    /* reserved_flags,features,json_name */
   },
   {
     "reserved_name",
@@ -2508,7 +2407,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__enum_descriptor_proto__field_de
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"reservedName"    /* reserved_flags,features,json_name */
   },
 };
 static const unsigned pbc_grpc2__enum_descriptor_proto__field_indices_by_name[] = {
@@ -2518,12 +2417,24 @@ static const unsigned pbc_grpc2__enum_descriptor_proto__field_indices_by_name[] 
   3,   /* field[3] = reserved_range */
   1,   /* field[1] = value */
 };
+static const unsigned pbc_grpc2__enum_descriptor_proto__field_indices_by_json_name[] = {
+  0,   /* field[0] = name */
+  2,   /* field[2] = options */
+  4,   /* field[4] = reservedName */
+  3,   /* field[3] = reservedRange */
+  1,   /* field[1] = value */
+};
 static const ProtobufCIntRange pbc_grpc2__enum_descriptor_proto__number_ranges[1 + 1] =
 {
   { 1, 0 },
   { 0, 5 }
 };
 static const PbcGrpc2__EnumDescriptorProto pbc_grpc2__enum_descriptor_proto__default_instance = PBC_GRPC2__ENUM_DESCRIPTOR_PROTO__INIT;
+static const ProtobufCMessageDescriptorAux pbc_grpc2__enum_descriptor_proto__descriptor_aux =
+{
+  sizeof(ProtobufCMessageDescriptorAux),
+  pbc_grpc2__enum_descriptor_proto__field_indices_by_json_name
+};
 const ProtobufCMessageDescriptor pbc_grpc2__enum_descriptor_proto__descriptor =
 {
   PROTOBUF_C__MESSAGE_DESCRIPTOR_MAGIC,
@@ -2537,9 +2448,9 @@ const ProtobufCMessageDescriptor pbc_grpc2__enum_descriptor_proto__descriptor =
   pbc_grpc2__enum_descriptor_proto__field_indices_by_name,
   1,  pbc_grpc2__enum_descriptor_proto__number_ranges,
   (ProtobufCMessageInit) pbc_grpc2__enum_descriptor_proto__init,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   &pbc_grpc2__enum_descriptor_proto__default_instance,
-  NULL    /* reserved3 */
+  &pbc_grpc2__enum_descriptor_proto__descriptor_aux
 };
 static const ProtobufCFieldDescriptor pbc_grpc2__enum_value_descriptor_proto__field_descriptors[3] =
 {
@@ -2553,7 +2464,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__enum_value_descriptor_proto__fi
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"name"    /* reserved_flags,features,json_name */
   },
   {
     "number",
@@ -2565,7 +2476,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__enum_value_descriptor_proto__fi
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"number"    /* reserved_flags,features,json_name */
   },
   {
     "options",
@@ -2577,10 +2488,15 @@ static const ProtobufCFieldDescriptor pbc_grpc2__enum_value_descriptor_proto__fi
     &pbc_grpc2__enum_value_options__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"options"    /* reserved_flags,features,json_name */
   },
 };
 static const unsigned pbc_grpc2__enum_value_descriptor_proto__field_indices_by_name[] = {
+  0,   /* field[0] = name */
+  1,   /* field[1] = number */
+  2,   /* field[2] = options */
+};
+static const unsigned pbc_grpc2__enum_value_descriptor_proto__field_indices_by_json_name[] = {
   0,   /* field[0] = name */
   1,   /* field[1] = number */
   2,   /* field[2] = options */
@@ -2591,6 +2507,11 @@ static const ProtobufCIntRange pbc_grpc2__enum_value_descriptor_proto__number_ra
   { 0, 3 }
 };
 static const PbcGrpc2__EnumValueDescriptorProto pbc_grpc2__enum_value_descriptor_proto__default_instance = PBC_GRPC2__ENUM_VALUE_DESCRIPTOR_PROTO__INIT;
+static const ProtobufCMessageDescriptorAux pbc_grpc2__enum_value_descriptor_proto__descriptor_aux =
+{
+  sizeof(ProtobufCMessageDescriptorAux),
+  pbc_grpc2__enum_value_descriptor_proto__field_indices_by_json_name
+};
 const ProtobufCMessageDescriptor pbc_grpc2__enum_value_descriptor_proto__descriptor =
 {
   PROTOBUF_C__MESSAGE_DESCRIPTOR_MAGIC,
@@ -2604,9 +2525,9 @@ const ProtobufCMessageDescriptor pbc_grpc2__enum_value_descriptor_proto__descrip
   pbc_grpc2__enum_value_descriptor_proto__field_indices_by_name,
   1,  pbc_grpc2__enum_value_descriptor_proto__number_ranges,
   (ProtobufCMessageInit) pbc_grpc2__enum_value_descriptor_proto__init,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   &pbc_grpc2__enum_value_descriptor_proto__default_instance,
-  NULL    /* reserved3 */
+  &pbc_grpc2__enum_value_descriptor_proto__descriptor_aux
 };
 static const ProtobufCFieldDescriptor pbc_grpc2__service_descriptor_proto__field_descriptors[3] =
 {
@@ -2620,7 +2541,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__service_descriptor_proto__field
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"name"    /* reserved_flags,features,json_name */
   },
   {
     "method",
@@ -2632,7 +2553,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__service_descriptor_proto__field
     &pbc_grpc2__method_descriptor_proto__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"method"    /* reserved_flags,features,json_name */
   },
   {
     "options",
@@ -2644,10 +2565,15 @@ static const ProtobufCFieldDescriptor pbc_grpc2__service_descriptor_proto__field
     &pbc_grpc2__service_options__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"options"    /* reserved_flags,features,json_name */
   },
 };
 static const unsigned pbc_grpc2__service_descriptor_proto__field_indices_by_name[] = {
+  1,   /* field[1] = method */
+  0,   /* field[0] = name */
+  2,   /* field[2] = options */
+};
+static const unsigned pbc_grpc2__service_descriptor_proto__field_indices_by_json_name[] = {
   1,   /* field[1] = method */
   0,   /* field[0] = name */
   2,   /* field[2] = options */
@@ -2658,6 +2584,11 @@ static const ProtobufCIntRange pbc_grpc2__service_descriptor_proto__number_range
   { 0, 3 }
 };
 static const PbcGrpc2__ServiceDescriptorProto pbc_grpc2__service_descriptor_proto__default_instance = PBC_GRPC2__SERVICE_DESCRIPTOR_PROTO__INIT;
+static const ProtobufCMessageDescriptorAux pbc_grpc2__service_descriptor_proto__descriptor_aux =
+{
+  sizeof(ProtobufCMessageDescriptorAux),
+  pbc_grpc2__service_descriptor_proto__field_indices_by_json_name
+};
 const ProtobufCMessageDescriptor pbc_grpc2__service_descriptor_proto__descriptor =
 {
   PROTOBUF_C__MESSAGE_DESCRIPTOR_MAGIC,
@@ -2671,9 +2602,9 @@ const ProtobufCMessageDescriptor pbc_grpc2__service_descriptor_proto__descriptor
   pbc_grpc2__service_descriptor_proto__field_indices_by_name,
   1,  pbc_grpc2__service_descriptor_proto__number_ranges,
   (ProtobufCMessageInit) pbc_grpc2__service_descriptor_proto__init,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   &pbc_grpc2__service_descriptor_proto__default_instance,
-  NULL    /* reserved3 */
+  &pbc_grpc2__service_descriptor_proto__descriptor_aux
 };
 static const protobuf_c_boolean pbc_grpc2__method_descriptor_proto__client_streaming__default_value = 0;
 static const protobuf_c_boolean pbc_grpc2__method_descriptor_proto__server_streaming__default_value = 0;
@@ -2689,7 +2620,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__method_descriptor_proto__field_
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"name"    /* reserved_flags,features,json_name */
   },
   {
     "input_type",
@@ -2701,7 +2632,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__method_descriptor_proto__field_
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"inputType"    /* reserved_flags,features,json_name */
   },
   {
     "output_type",
@@ -2713,7 +2644,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__method_descriptor_proto__field_
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"outputType"    /* reserved_flags,features,json_name */
   },
   {
     "options",
@@ -2725,7 +2656,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__method_descriptor_proto__field_
     &pbc_grpc2__method_options__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"options"    /* reserved_flags,features,json_name */
   },
   {
     "client_streaming",
@@ -2737,7 +2668,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__method_descriptor_proto__field_
     NULL,
     &pbc_grpc2__method_descriptor_proto__client_streaming__default_value,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"clientStreaming"    /* reserved_flags,features,json_name */
   },
   {
     "server_streaming",
@@ -2749,7 +2680,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__method_descriptor_proto__field_
     NULL,
     &pbc_grpc2__method_descriptor_proto__server_streaming__default_value,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"serverStreaming"    /* reserved_flags,features,json_name */
   },
 };
 static const unsigned pbc_grpc2__method_descriptor_proto__field_indices_by_name[] = {
@@ -2760,12 +2691,25 @@ static const unsigned pbc_grpc2__method_descriptor_proto__field_indices_by_name[
   2,   /* field[2] = output_type */
   5,   /* field[5] = server_streaming */
 };
+static const unsigned pbc_grpc2__method_descriptor_proto__field_indices_by_json_name[] = {
+  4,   /* field[4] = clientStreaming */
+  1,   /* field[1] = inputType */
+  0,   /* field[0] = name */
+  3,   /* field[3] = options */
+  2,   /* field[2] = outputType */
+  5,   /* field[5] = serverStreaming */
+};
 static const ProtobufCIntRange pbc_grpc2__method_descriptor_proto__number_ranges[1 + 1] =
 {
   { 1, 0 },
   { 0, 6 }
 };
 static const PbcGrpc2__MethodDescriptorProto pbc_grpc2__method_descriptor_proto__default_instance = PBC_GRPC2__METHOD_DESCRIPTOR_PROTO__INIT;
+static const ProtobufCMessageDescriptorAux pbc_grpc2__method_descriptor_proto__descriptor_aux =
+{
+  sizeof(ProtobufCMessageDescriptorAux),
+  pbc_grpc2__method_descriptor_proto__field_indices_by_json_name
+};
 const ProtobufCMessageDescriptor pbc_grpc2__method_descriptor_proto__descriptor =
 {
   PROTOBUF_C__MESSAGE_DESCRIPTOR_MAGIC,
@@ -2779,9 +2723,9 @@ const ProtobufCMessageDescriptor pbc_grpc2__method_descriptor_proto__descriptor 
   pbc_grpc2__method_descriptor_proto__field_indices_by_name,
   1,  pbc_grpc2__method_descriptor_proto__number_ranges,
   (ProtobufCMessageInit) pbc_grpc2__method_descriptor_proto__init,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   &pbc_grpc2__method_descriptor_proto__default_instance,
-  NULL    /* reserved3 */
+  &pbc_grpc2__method_descriptor_proto__descriptor_aux
 };
 static const ProtobufCEnumValue pbc_grpc2__file_options__optimize_mode__enum_values_by_number[3] =
 {
@@ -2811,7 +2755,7 @@ const ProtobufCEnumDescriptor pbc_grpc2__file_options__optimize_mode__descriptor
   pbc_grpc2__file_options__optimize_mode__enum_values_by_name,
   1,
   pbc_grpc2__file_options__optimize_mode__value_ranges,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   NULL,NULL,NULL   /* reserved[234] */
 };
 static const protobuf_c_boolean pbc_grpc2__file_options__java_multiple_files__default_value = 0;
@@ -2835,7 +2779,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__file_options__field_descriptors
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"javaPackage"    /* reserved_flags,features,json_name */
   },
   {
     "java_outer_classname",
@@ -2847,7 +2791,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__file_options__field_descriptors
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"javaOuterClassname"    /* reserved_flags,features,json_name */
   },
   {
     "optimize_for",
@@ -2859,7 +2803,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__file_options__field_descriptors
     &pbc_grpc2__file_options__optimize_mode__descriptor,
     &pbc_grpc2__file_options__optimize_for__default_value,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"optimizeFor"    /* reserved_flags,features,json_name */
   },
   {
     "java_multiple_files",
@@ -2871,7 +2815,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__file_options__field_descriptors
     NULL,
     &pbc_grpc2__file_options__java_multiple_files__default_value,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"javaMultipleFiles"    /* reserved_flags,features,json_name */
   },
   {
     "go_package",
@@ -2883,7 +2827,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__file_options__field_descriptors
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"goPackage"    /* reserved_flags,features,json_name */
   },
   {
     "cc_generic_services",
@@ -2895,7 +2839,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__file_options__field_descriptors
     NULL,
     &pbc_grpc2__file_options__cc_generic_services__default_value,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"ccGenericServices"    /* reserved_flags,features,json_name */
   },
   {
     "java_generic_services",
@@ -2907,7 +2851,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__file_options__field_descriptors
     NULL,
     &pbc_grpc2__file_options__java_generic_services__default_value,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"javaGenericServices"    /* reserved_flags,features,json_name */
   },
   {
     "py_generic_services",
@@ -2919,7 +2863,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__file_options__field_descriptors
     NULL,
     &pbc_grpc2__file_options__py_generic_services__default_value,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"pyGenericServices"    /* reserved_flags,features,json_name */
   },
   {
     "java_generate_equals_and_hash",
@@ -2931,7 +2875,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__file_options__field_descriptors
     NULL,
     NULL,
     PROTOBUF_C_FIELD_FLAG_DEPRECATED,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"javaGenerateEqualsAndHash"    /* reserved_flags,features,json_name */
   },
   {
     "deprecated",
@@ -2943,7 +2887,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__file_options__field_descriptors
     NULL,
     &pbc_grpc2__file_options__deprecated__default_value,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"deprecated"    /* reserved_flags,features,json_name */
   },
   {
     "java_string_check_utf8",
@@ -2955,7 +2899,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__file_options__field_descriptors
     NULL,
     &pbc_grpc2__file_options__java_string_check_utf8__default_value,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"javaStringCheckUtf8"    /* reserved_flags,features,json_name */
   },
   {
     "cc_enable_arenas",
@@ -2967,7 +2911,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__file_options__field_descriptors
     NULL,
     &pbc_grpc2__file_options__cc_enable_arenas__default_value,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"ccEnableArenas"    /* reserved_flags,features,json_name */
   },
   {
     "objc_class_prefix",
@@ -2979,7 +2923,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__file_options__field_descriptors
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"objcClassPrefix"    /* reserved_flags,features,json_name */
   },
   {
     "csharp_namespace",
@@ -2991,7 +2935,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__file_options__field_descriptors
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"csharpNamespace"    /* reserved_flags,features,json_name */
   },
   {
     "swift_prefix",
@@ -3003,7 +2947,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__file_options__field_descriptors
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"swiftPrefix"    /* reserved_flags,features,json_name */
   },
   {
     "php_class_prefix",
@@ -3015,7 +2959,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__file_options__field_descriptors
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"phpClassPrefix"    /* reserved_flags,features,json_name */
   },
   {
     "php_namespace",
@@ -3027,7 +2971,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__file_options__field_descriptors
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"phpNamespace"    /* reserved_flags,features,json_name */
   },
   {
     "php_generic_services",
@@ -3039,7 +2983,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__file_options__field_descriptors
     NULL,
     &pbc_grpc2__file_options__php_generic_services__default_value,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"phpGenericServices"    /* reserved_flags,features,json_name */
   },
   {
     "php_metadata_namespace",
@@ -3051,7 +2995,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__file_options__field_descriptors
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"phpMetadataNamespace"    /* reserved_flags,features,json_name */
   },
   {
     "ruby_package",
@@ -3063,7 +3007,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__file_options__field_descriptors
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"rubyPackage"    /* reserved_flags,features,json_name */
   },
   {
     "features",
@@ -3075,7 +3019,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__file_options__field_descriptors
     &pbc_grpc2__feature_set__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"features"    /* reserved_flags,features,json_name */
   },
   {
     "uninterpreted_option",
@@ -3087,7 +3031,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__file_options__field_descriptors
     &pbc_grpc2__uninterpreted_option__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"uninterpretedOption"    /* reserved_flags,features,json_name */
   },
 };
 static const unsigned pbc_grpc2__file_options__field_indices_by_name[] = {
@@ -3114,6 +3058,30 @@ static const unsigned pbc_grpc2__file_options__field_indices_by_name[] = {
   14,   /* field[14] = swift_prefix */
   21,   /* field[21] = uninterpreted_option */
 };
+static const unsigned pbc_grpc2__file_options__field_indices_by_json_name[] = {
+  11,   /* field[11] = ccEnableArenas */
+  5,   /* field[5] = ccGenericServices */
+  13,   /* field[13] = csharpNamespace */
+  9,   /* field[9] = deprecated */
+  20,   /* field[20] = features */
+  4,   /* field[4] = goPackage */
+  8,   /* field[8] = javaGenerateEqualsAndHash */
+  6,   /* field[6] = javaGenericServices */
+  3,   /* field[3] = javaMultipleFiles */
+  1,   /* field[1] = javaOuterClassname */
+  0,   /* field[0] = javaPackage */
+  10,   /* field[10] = javaStringCheckUtf8 */
+  12,   /* field[12] = objcClassPrefix */
+  2,   /* field[2] = optimizeFor */
+  15,   /* field[15] = phpClassPrefix */
+  17,   /* field[17] = phpGenericServices */
+  18,   /* field[18] = phpMetadataNamespace */
+  16,   /* field[16] = phpNamespace */
+  7,   /* field[7] = pyGenericServices */
+  19,   /* field[19] = rubyPackage */
+  14,   /* field[14] = swiftPrefix */
+  21,   /* field[21] = uninterpretedOption */
+};
 static const ProtobufCIntRange pbc_grpc2__file_options__number_ranges[12 + 1] =
 {
   { 1, 0 },
@@ -3131,6 +3099,11 @@ static const ProtobufCIntRange pbc_grpc2__file_options__number_ranges[12 + 1] =
   { 0, 22 }
 };
 static const PbcGrpc2__FileOptions pbc_grpc2__file_options__default_instance = PBC_GRPC2__FILE_OPTIONS__INIT;
+static const ProtobufCMessageDescriptorAux pbc_grpc2__file_options__descriptor_aux =
+{
+  sizeof(ProtobufCMessageDescriptorAux),
+  pbc_grpc2__file_options__field_indices_by_json_name
+};
 const ProtobufCMessageDescriptor pbc_grpc2__file_options__descriptor =
 {
   PROTOBUF_C__MESSAGE_DESCRIPTOR_MAGIC,
@@ -3144,9 +3117,9 @@ const ProtobufCMessageDescriptor pbc_grpc2__file_options__descriptor =
   pbc_grpc2__file_options__field_indices_by_name,
   12,  pbc_grpc2__file_options__number_ranges,
   (ProtobufCMessageInit) pbc_grpc2__file_options__init,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   &pbc_grpc2__file_options__default_instance,
-  NULL    /* reserved3 */
+  &pbc_grpc2__file_options__descriptor_aux
 };
 static const protobuf_c_boolean pbc_grpc2__message_options__message_set_wire_format__default_value = 0;
 static const protobuf_c_boolean pbc_grpc2__message_options__no_standard_descriptor_accessor__default_value = 0;
@@ -3163,7 +3136,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__message_options__field_descript
     NULL,
     &pbc_grpc2__message_options__message_set_wire_format__default_value,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"messageSetWireFormat"    /* reserved_flags,features,json_name */
   },
   {
     "no_standard_descriptor_accessor",
@@ -3175,7 +3148,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__message_options__field_descript
     NULL,
     &pbc_grpc2__message_options__no_standard_descriptor_accessor__default_value,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"noStandardDescriptorAccessor"    /* reserved_flags,features,json_name */
   },
   {
     "deprecated",
@@ -3187,7 +3160,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__message_options__field_descript
     NULL,
     &pbc_grpc2__message_options__deprecated__default_value,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"deprecated"    /* reserved_flags,features,json_name */
   },
   {
     "map_entry",
@@ -3199,7 +3172,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__message_options__field_descript
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"mapEntry"    /* reserved_flags,features,json_name */
   },
   {
     "deprecated_legacy_json_field_conflicts",
@@ -3211,7 +3184,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__message_options__field_descript
     NULL,
     NULL,
     PROTOBUF_C_FIELD_FLAG_DEPRECATED,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"deprecatedLegacyJsonFieldConflicts"    /* reserved_flags,features,json_name */
   },
   {
     "features",
@@ -3223,7 +3196,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__message_options__field_descript
     &pbc_grpc2__feature_set__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"features"    /* reserved_flags,features,json_name */
   },
   {
     "uninterpreted_option",
@@ -3235,7 +3208,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__message_options__field_descript
     &pbc_grpc2__uninterpreted_option__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"uninterpretedOption"    /* reserved_flags,features,json_name */
   },
 };
 static const unsigned pbc_grpc2__message_options__field_indices_by_name[] = {
@@ -3247,6 +3220,15 @@ static const unsigned pbc_grpc2__message_options__field_indices_by_name[] = {
   1,   /* field[1] = no_standard_descriptor_accessor */
   6,   /* field[6] = uninterpreted_option */
 };
+static const unsigned pbc_grpc2__message_options__field_indices_by_json_name[] = {
+  2,   /* field[2] = deprecated */
+  4,   /* field[4] = deprecatedLegacyJsonFieldConflicts */
+  5,   /* field[5] = features */
+  3,   /* field[3] = mapEntry */
+  0,   /* field[0] = messageSetWireFormat */
+  1,   /* field[1] = noStandardDescriptorAccessor */
+  6,   /* field[6] = uninterpretedOption */
+};
 static const ProtobufCIntRange pbc_grpc2__message_options__number_ranges[4 + 1] =
 {
   { 1, 0 },
@@ -3256,6 +3238,11 @@ static const ProtobufCIntRange pbc_grpc2__message_options__number_ranges[4 + 1] 
   { 0, 7 }
 };
 static const PbcGrpc2__MessageOptions pbc_grpc2__message_options__default_instance = PBC_GRPC2__MESSAGE_OPTIONS__INIT;
+static const ProtobufCMessageDescriptorAux pbc_grpc2__message_options__descriptor_aux =
+{
+  sizeof(ProtobufCMessageDescriptorAux),
+  pbc_grpc2__message_options__field_indices_by_json_name
+};
 const ProtobufCMessageDescriptor pbc_grpc2__message_options__descriptor =
 {
   PROTOBUF_C__MESSAGE_DESCRIPTOR_MAGIC,
@@ -3269,9 +3256,9 @@ const ProtobufCMessageDescriptor pbc_grpc2__message_options__descriptor =
   pbc_grpc2__message_options__field_indices_by_name,
   4,  pbc_grpc2__message_options__number_ranges,
   (ProtobufCMessageInit) pbc_grpc2__message_options__init,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   &pbc_grpc2__message_options__default_instance,
-  NULL    /* reserved3 */
+  &pbc_grpc2__message_options__descriptor_aux
 };
 static const ProtobufCFieldDescriptor pbc_grpc2__field_options__edition_default__field_descriptors[2] =
 {
@@ -3285,7 +3272,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__field_options__edition_default_
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"value"    /* reserved_flags,features,json_name */
   },
   {
     "edition",
@@ -3297,10 +3284,14 @@ static const ProtobufCFieldDescriptor pbc_grpc2__field_options__edition_default_
     &pbc_grpc2__edition__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"edition"    /* reserved_flags,features,json_name */
   },
 };
 static const unsigned pbc_grpc2__field_options__edition_default__field_indices_by_name[] = {
+  1,   /* field[1] = edition */
+  0,   /* field[0] = value */
+};
+static const unsigned pbc_grpc2__field_options__edition_default__field_indices_by_json_name[] = {
   1,   /* field[1] = edition */
   0,   /* field[0] = value */
 };
@@ -3310,6 +3301,11 @@ static const ProtobufCIntRange pbc_grpc2__field_options__edition_default__number
   { 0, 2 }
 };
 static const PbcGrpc2__FieldOptions__EditionDefault pbc_grpc2__field_options__edition_default__default_instance = PBC_GRPC2__FIELD_OPTIONS__EDITION_DEFAULT__INIT;
+static const ProtobufCMessageDescriptorAux pbc_grpc2__field_options__edition_default__descriptor_aux =
+{
+  sizeof(ProtobufCMessageDescriptorAux),
+  pbc_grpc2__field_options__edition_default__field_indices_by_json_name
+};
 const ProtobufCMessageDescriptor pbc_grpc2__field_options__edition_default__descriptor =
 {
   PROTOBUF_C__MESSAGE_DESCRIPTOR_MAGIC,
@@ -3323,9 +3319,9 @@ const ProtobufCMessageDescriptor pbc_grpc2__field_options__edition_default__desc
   pbc_grpc2__field_options__edition_default__field_indices_by_name,
   1,  pbc_grpc2__field_options__edition_default__number_ranges,
   (ProtobufCMessageInit) pbc_grpc2__field_options__edition_default__init,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   &pbc_grpc2__field_options__edition_default__default_instance,
-  NULL    /* reserved3 */
+  &pbc_grpc2__field_options__edition_default__descriptor_aux
 };
 static const ProtobufCEnumValue pbc_grpc2__field_options__ctype__enum_values_by_number[3] =
 {
@@ -3355,7 +3351,7 @@ const ProtobufCEnumDescriptor pbc_grpc2__field_options__ctype__descriptor =
   pbc_grpc2__field_options__ctype__enum_values_by_name,
   1,
   pbc_grpc2__field_options__ctype__value_ranges,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   NULL,NULL,NULL   /* reserved[234] */
 };
 static const ProtobufCEnumValue pbc_grpc2__field_options__jstype__enum_values_by_number[3] =
@@ -3386,7 +3382,7 @@ const ProtobufCEnumDescriptor pbc_grpc2__field_options__jstype__descriptor =
   pbc_grpc2__field_options__jstype__enum_values_by_name,
   1,
   pbc_grpc2__field_options__jstype__value_ranges,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   NULL,NULL,NULL   /* reserved[234] */
 };
 static const ProtobufCEnumValue pbc_grpc2__field_options__option_retention__enum_values_by_number[3] =
@@ -3417,7 +3413,7 @@ const ProtobufCEnumDescriptor pbc_grpc2__field_options__option_retention__descri
   pbc_grpc2__field_options__option_retention__enum_values_by_name,
   1,
   pbc_grpc2__field_options__option_retention__value_ranges,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   NULL,NULL,NULL   /* reserved[234] */
 };
 static const ProtobufCEnumValue pbc_grpc2__field_options__option_target_type__enum_values_by_number[10] =
@@ -3462,7 +3458,7 @@ const ProtobufCEnumDescriptor pbc_grpc2__field_options__option_target_type__desc
   pbc_grpc2__field_options__option_target_type__enum_values_by_name,
   1,
   pbc_grpc2__field_options__option_target_type__value_ranges,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   NULL,NULL,NULL   /* reserved[234] */
 };
 static const PbcGrpc2__FieldOptions__CType pbc_grpc2__field_options__ctype__default_value = PBC_GRPC2__FIELD_OPTIONS__CTYPE__STRING;
@@ -3484,7 +3480,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__field_options__field_descriptor
     &pbc_grpc2__field_options__ctype__descriptor,
     &pbc_grpc2__field_options__ctype__default_value,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"ctype"    /* reserved_flags,features,json_name */
   },
   {
     "packed",
@@ -3496,7 +3492,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__field_options__field_descriptor
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"packed"    /* reserved_flags,features,json_name */
   },
   {
     "deprecated",
@@ -3508,7 +3504,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__field_options__field_descriptor
     NULL,
     &pbc_grpc2__field_options__deprecated__default_value,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"deprecated"    /* reserved_flags,features,json_name */
   },
   {
     "lazy",
@@ -3520,7 +3516,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__field_options__field_descriptor
     NULL,
     &pbc_grpc2__field_options__lazy__default_value,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"lazy"    /* reserved_flags,features,json_name */
   },
   {
     "jstype",
@@ -3532,7 +3528,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__field_options__field_descriptor
     &pbc_grpc2__field_options__jstype__descriptor,
     &pbc_grpc2__field_options__jstype__default_value,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"jstype"    /* reserved_flags,features,json_name */
   },
   {
     "weak",
@@ -3544,7 +3540,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__field_options__field_descriptor
     NULL,
     &pbc_grpc2__field_options__weak__default_value,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"weak"    /* reserved_flags,features,json_name */
   },
   {
     "unverified_lazy",
@@ -3556,7 +3552,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__field_options__field_descriptor
     NULL,
     &pbc_grpc2__field_options__unverified_lazy__default_value,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"unverifiedLazy"    /* reserved_flags,features,json_name */
   },
   {
     "debug_redact",
@@ -3568,7 +3564,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__field_options__field_descriptor
     NULL,
     &pbc_grpc2__field_options__debug_redact__default_value,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"debugRedact"    /* reserved_flags,features,json_name */
   },
   {
     "retention",
@@ -3580,7 +3576,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__field_options__field_descriptor
     &pbc_grpc2__field_options__option_retention__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"retention"    /* reserved_flags,features,json_name */
   },
   {
     "targets",
@@ -3592,7 +3588,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__field_options__field_descriptor
     &pbc_grpc2__field_options__option_target_type__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"targets"    /* reserved_flags,features,json_name */
   },
   {
     "edition_defaults",
@@ -3604,7 +3600,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__field_options__field_descriptor
     &pbc_grpc2__field_options__edition_default__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"editionDefaults"    /* reserved_flags,features,json_name */
   },
   {
     "features",
@@ -3616,7 +3612,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__field_options__field_descriptor
     &pbc_grpc2__feature_set__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"features"    /* reserved_flags,features,json_name */
   },
   {
     "uninterpreted_option",
@@ -3628,7 +3624,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__field_options__field_descriptor
     &pbc_grpc2__uninterpreted_option__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"uninterpretedOption"    /* reserved_flags,features,json_name */
   },
 };
 static const unsigned pbc_grpc2__field_options__field_indices_by_name[] = {
@@ -3646,6 +3642,21 @@ static const unsigned pbc_grpc2__field_options__field_indices_by_name[] = {
   6,   /* field[6] = unverified_lazy */
   5,   /* field[5] = weak */
 };
+static const unsigned pbc_grpc2__field_options__field_indices_by_json_name[] = {
+  0,   /* field[0] = ctype */
+  7,   /* field[7] = debugRedact */
+  2,   /* field[2] = deprecated */
+  10,   /* field[10] = editionDefaults */
+  11,   /* field[11] = features */
+  4,   /* field[4] = jstype */
+  3,   /* field[3] = lazy */
+  1,   /* field[1] = packed */
+  8,   /* field[8] = retention */
+  9,   /* field[9] = targets */
+  12,   /* field[12] = uninterpretedOption */
+  6,   /* field[6] = unverifiedLazy */
+  5,   /* field[5] = weak */
+};
 static const ProtobufCIntRange pbc_grpc2__field_options__number_ranges[6 + 1] =
 {
   { 1, 0 },
@@ -3657,6 +3668,11 @@ static const ProtobufCIntRange pbc_grpc2__field_options__number_ranges[6 + 1] =
   { 0, 13 }
 };
 static const PbcGrpc2__FieldOptions pbc_grpc2__field_options__default_instance = PBC_GRPC2__FIELD_OPTIONS__INIT;
+static const ProtobufCMessageDescriptorAux pbc_grpc2__field_options__descriptor_aux =
+{
+  sizeof(ProtobufCMessageDescriptorAux),
+  pbc_grpc2__field_options__field_indices_by_json_name
+};
 const ProtobufCMessageDescriptor pbc_grpc2__field_options__descriptor =
 {
   PROTOBUF_C__MESSAGE_DESCRIPTOR_MAGIC,
@@ -3670,9 +3686,9 @@ const ProtobufCMessageDescriptor pbc_grpc2__field_options__descriptor =
   pbc_grpc2__field_options__field_indices_by_name,
   6,  pbc_grpc2__field_options__number_ranges,
   (ProtobufCMessageInit) pbc_grpc2__field_options__init,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   &pbc_grpc2__field_options__default_instance,
-  NULL    /* reserved3 */
+  &pbc_grpc2__field_options__descriptor_aux
 };
 static const ProtobufCFieldDescriptor pbc_grpc2__oneof_options__field_descriptors[2] =
 {
@@ -3686,7 +3702,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__oneof_options__field_descriptor
     &pbc_grpc2__feature_set__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"features"    /* reserved_flags,features,json_name */
   },
   {
     "uninterpreted_option",
@@ -3698,12 +3714,16 @@ static const ProtobufCFieldDescriptor pbc_grpc2__oneof_options__field_descriptor
     &pbc_grpc2__uninterpreted_option__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"uninterpretedOption"    /* reserved_flags,features,json_name */
   },
 };
 static const unsigned pbc_grpc2__oneof_options__field_indices_by_name[] = {
   0,   /* field[0] = features */
   1,   /* field[1] = uninterpreted_option */
+};
+static const unsigned pbc_grpc2__oneof_options__field_indices_by_json_name[] = {
+  0,   /* field[0] = features */
+  1,   /* field[1] = uninterpretedOption */
 };
 static const ProtobufCIntRange pbc_grpc2__oneof_options__number_ranges[2 + 1] =
 {
@@ -3712,6 +3732,11 @@ static const ProtobufCIntRange pbc_grpc2__oneof_options__number_ranges[2 + 1] =
   { 0, 2 }
 };
 static const PbcGrpc2__OneofOptions pbc_grpc2__oneof_options__default_instance = PBC_GRPC2__ONEOF_OPTIONS__INIT;
+static const ProtobufCMessageDescriptorAux pbc_grpc2__oneof_options__descriptor_aux =
+{
+  sizeof(ProtobufCMessageDescriptorAux),
+  pbc_grpc2__oneof_options__field_indices_by_json_name
+};
 const ProtobufCMessageDescriptor pbc_grpc2__oneof_options__descriptor =
 {
   PROTOBUF_C__MESSAGE_DESCRIPTOR_MAGIC,
@@ -3725,9 +3750,9 @@ const ProtobufCMessageDescriptor pbc_grpc2__oneof_options__descriptor =
   pbc_grpc2__oneof_options__field_indices_by_name,
   2,  pbc_grpc2__oneof_options__number_ranges,
   (ProtobufCMessageInit) pbc_grpc2__oneof_options__init,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   &pbc_grpc2__oneof_options__default_instance,
-  NULL    /* reserved3 */
+  &pbc_grpc2__oneof_options__descriptor_aux
 };
 static const protobuf_c_boolean pbc_grpc2__enum_options__deprecated__default_value = 0;
 static const ProtobufCFieldDescriptor pbc_grpc2__enum_options__field_descriptors[5] =
@@ -3742,7 +3767,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__enum_options__field_descriptors
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"allowAlias"    /* reserved_flags,features,json_name */
   },
   {
     "deprecated",
@@ -3754,7 +3779,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__enum_options__field_descriptors
     NULL,
     &pbc_grpc2__enum_options__deprecated__default_value,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"deprecated"    /* reserved_flags,features,json_name */
   },
   {
     "deprecated_legacy_json_field_conflicts",
@@ -3766,7 +3791,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__enum_options__field_descriptors
     NULL,
     NULL,
     PROTOBUF_C_FIELD_FLAG_DEPRECATED,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"deprecatedLegacyJsonFieldConflicts"    /* reserved_flags,features,json_name */
   },
   {
     "features",
@@ -3778,7 +3803,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__enum_options__field_descriptors
     &pbc_grpc2__feature_set__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"features"    /* reserved_flags,features,json_name */
   },
   {
     "uninterpreted_option",
@@ -3790,7 +3815,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__enum_options__field_descriptors
     &pbc_grpc2__uninterpreted_option__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"uninterpretedOption"    /* reserved_flags,features,json_name */
   },
 };
 static const unsigned pbc_grpc2__enum_options__field_indices_by_name[] = {
@@ -3800,6 +3825,13 @@ static const unsigned pbc_grpc2__enum_options__field_indices_by_name[] = {
   3,   /* field[3] = features */
   4,   /* field[4] = uninterpreted_option */
 };
+static const unsigned pbc_grpc2__enum_options__field_indices_by_json_name[] = {
+  0,   /* field[0] = allowAlias */
+  1,   /* field[1] = deprecated */
+  2,   /* field[2] = deprecatedLegacyJsonFieldConflicts */
+  3,   /* field[3] = features */
+  4,   /* field[4] = uninterpretedOption */
+};
 static const ProtobufCIntRange pbc_grpc2__enum_options__number_ranges[3 + 1] =
 {
   { 2, 0 },
@@ -3808,6 +3840,11 @@ static const ProtobufCIntRange pbc_grpc2__enum_options__number_ranges[3 + 1] =
   { 0, 5 }
 };
 static const PbcGrpc2__EnumOptions pbc_grpc2__enum_options__default_instance = PBC_GRPC2__ENUM_OPTIONS__INIT;
+static const ProtobufCMessageDescriptorAux pbc_grpc2__enum_options__descriptor_aux =
+{
+  sizeof(ProtobufCMessageDescriptorAux),
+  pbc_grpc2__enum_options__field_indices_by_json_name
+};
 const ProtobufCMessageDescriptor pbc_grpc2__enum_options__descriptor =
 {
   PROTOBUF_C__MESSAGE_DESCRIPTOR_MAGIC,
@@ -3821,9 +3858,9 @@ const ProtobufCMessageDescriptor pbc_grpc2__enum_options__descriptor =
   pbc_grpc2__enum_options__field_indices_by_name,
   3,  pbc_grpc2__enum_options__number_ranges,
   (ProtobufCMessageInit) pbc_grpc2__enum_options__init,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   &pbc_grpc2__enum_options__default_instance,
-  NULL    /* reserved3 */
+  &pbc_grpc2__enum_options__descriptor_aux
 };
 static const protobuf_c_boolean pbc_grpc2__enum_value_options__deprecated__default_value = 0;
 static const protobuf_c_boolean pbc_grpc2__enum_value_options__debug_redact__default_value = 0;
@@ -3839,7 +3876,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__enum_value_options__field_descr
     NULL,
     &pbc_grpc2__enum_value_options__deprecated__default_value,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"deprecated"    /* reserved_flags,features,json_name */
   },
   {
     "features",
@@ -3851,7 +3888,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__enum_value_options__field_descr
     &pbc_grpc2__feature_set__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"features"    /* reserved_flags,features,json_name */
   },
   {
     "debug_redact",
@@ -3863,7 +3900,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__enum_value_options__field_descr
     NULL,
     &pbc_grpc2__enum_value_options__debug_redact__default_value,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"debugRedact"    /* reserved_flags,features,json_name */
   },
   {
     "uninterpreted_option",
@@ -3875,7 +3912,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__enum_value_options__field_descr
     &pbc_grpc2__uninterpreted_option__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"uninterpretedOption"    /* reserved_flags,features,json_name */
   },
 };
 static const unsigned pbc_grpc2__enum_value_options__field_indices_by_name[] = {
@@ -3884,6 +3921,12 @@ static const unsigned pbc_grpc2__enum_value_options__field_indices_by_name[] = {
   1,   /* field[1] = features */
   3,   /* field[3] = uninterpreted_option */
 };
+static const unsigned pbc_grpc2__enum_value_options__field_indices_by_json_name[] = {
+  2,   /* field[2] = debugRedact */
+  0,   /* field[0] = deprecated */
+  1,   /* field[1] = features */
+  3,   /* field[3] = uninterpretedOption */
+};
 static const ProtobufCIntRange pbc_grpc2__enum_value_options__number_ranges[2 + 1] =
 {
   { 1, 0 },
@@ -3891,6 +3934,11 @@ static const ProtobufCIntRange pbc_grpc2__enum_value_options__number_ranges[2 + 
   { 0, 4 }
 };
 static const PbcGrpc2__EnumValueOptions pbc_grpc2__enum_value_options__default_instance = PBC_GRPC2__ENUM_VALUE_OPTIONS__INIT;
+static const ProtobufCMessageDescriptorAux pbc_grpc2__enum_value_options__descriptor_aux =
+{
+  sizeof(ProtobufCMessageDescriptorAux),
+  pbc_grpc2__enum_value_options__field_indices_by_json_name
+};
 const ProtobufCMessageDescriptor pbc_grpc2__enum_value_options__descriptor =
 {
   PROTOBUF_C__MESSAGE_DESCRIPTOR_MAGIC,
@@ -3904,9 +3952,9 @@ const ProtobufCMessageDescriptor pbc_grpc2__enum_value_options__descriptor =
   pbc_grpc2__enum_value_options__field_indices_by_name,
   2,  pbc_grpc2__enum_value_options__number_ranges,
   (ProtobufCMessageInit) pbc_grpc2__enum_value_options__init,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   &pbc_grpc2__enum_value_options__default_instance,
-  NULL    /* reserved3 */
+  &pbc_grpc2__enum_value_options__descriptor_aux
 };
 static const protobuf_c_boolean pbc_grpc2__service_options__deprecated__default_value = 0;
 static const ProtobufCFieldDescriptor pbc_grpc2__service_options__field_descriptors[3] =
@@ -3921,7 +3969,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__service_options__field_descript
     NULL,
     &pbc_grpc2__service_options__deprecated__default_value,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"deprecated"    /* reserved_flags,features,json_name */
   },
   {
     "features",
@@ -3933,7 +3981,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__service_options__field_descript
     &pbc_grpc2__feature_set__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"features"    /* reserved_flags,features,json_name */
   },
   {
     "uninterpreted_option",
@@ -3945,13 +3993,18 @@ static const ProtobufCFieldDescriptor pbc_grpc2__service_options__field_descript
     &pbc_grpc2__uninterpreted_option__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"uninterpretedOption"    /* reserved_flags,features,json_name */
   },
 };
 static const unsigned pbc_grpc2__service_options__field_indices_by_name[] = {
   0,   /* field[0] = deprecated */
   1,   /* field[1] = features */
   2,   /* field[2] = uninterpreted_option */
+};
+static const unsigned pbc_grpc2__service_options__field_indices_by_json_name[] = {
+  0,   /* field[0] = deprecated */
+  1,   /* field[1] = features */
+  2,   /* field[2] = uninterpretedOption */
 };
 static const ProtobufCIntRange pbc_grpc2__service_options__number_ranges[2 + 1] =
 {
@@ -3960,6 +4013,11 @@ static const ProtobufCIntRange pbc_grpc2__service_options__number_ranges[2 + 1] 
   { 0, 3 }
 };
 static const PbcGrpc2__ServiceOptions pbc_grpc2__service_options__default_instance = PBC_GRPC2__SERVICE_OPTIONS__INIT;
+static const ProtobufCMessageDescriptorAux pbc_grpc2__service_options__descriptor_aux =
+{
+  sizeof(ProtobufCMessageDescriptorAux),
+  pbc_grpc2__service_options__field_indices_by_json_name
+};
 const ProtobufCMessageDescriptor pbc_grpc2__service_options__descriptor =
 {
   PROTOBUF_C__MESSAGE_DESCRIPTOR_MAGIC,
@@ -3973,9 +4031,9 @@ const ProtobufCMessageDescriptor pbc_grpc2__service_options__descriptor =
   pbc_grpc2__service_options__field_indices_by_name,
   2,  pbc_grpc2__service_options__number_ranges,
   (ProtobufCMessageInit) pbc_grpc2__service_options__init,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   &pbc_grpc2__service_options__default_instance,
-  NULL    /* reserved3 */
+  &pbc_grpc2__service_options__descriptor_aux
 };
 static const ProtobufCEnumValue pbc_grpc2__method_options__idempotency_level__enum_values_by_number[3] =
 {
@@ -4005,7 +4063,7 @@ const ProtobufCEnumDescriptor pbc_grpc2__method_options__idempotency_level__desc
   pbc_grpc2__method_options__idempotency_level__enum_values_by_name,
   1,
   pbc_grpc2__method_options__idempotency_level__value_ranges,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   NULL,NULL,NULL   /* reserved[234] */
 };
 static const protobuf_c_boolean pbc_grpc2__method_options__deprecated__default_value = 0;
@@ -4022,7 +4080,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__method_options__field_descripto
     NULL,
     &pbc_grpc2__method_options__deprecated__default_value,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"deprecated"    /* reserved_flags,features,json_name */
   },
   {
     "idempotency_level",
@@ -4034,7 +4092,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__method_options__field_descripto
     &pbc_grpc2__method_options__idempotency_level__descriptor,
     &pbc_grpc2__method_options__idempotency_level__default_value,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"idempotencyLevel"    /* reserved_flags,features,json_name */
   },
   {
     "features",
@@ -4046,7 +4104,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__method_options__field_descripto
     &pbc_grpc2__feature_set__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"features"    /* reserved_flags,features,json_name */
   },
   {
     "uninterpreted_option",
@@ -4058,7 +4116,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__method_options__field_descripto
     &pbc_grpc2__uninterpreted_option__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"uninterpretedOption"    /* reserved_flags,features,json_name */
   },
 };
 static const unsigned pbc_grpc2__method_options__field_indices_by_name[] = {
@@ -4067,6 +4125,12 @@ static const unsigned pbc_grpc2__method_options__field_indices_by_name[] = {
   1,   /* field[1] = idempotency_level */
   3,   /* field[3] = uninterpreted_option */
 };
+static const unsigned pbc_grpc2__method_options__field_indices_by_json_name[] = {
+  0,   /* field[0] = deprecated */
+  2,   /* field[2] = features */
+  1,   /* field[1] = idempotencyLevel */
+  3,   /* field[3] = uninterpretedOption */
+};
 static const ProtobufCIntRange pbc_grpc2__method_options__number_ranges[2 + 1] =
 {
   { 33, 0 },
@@ -4074,6 +4138,11 @@ static const ProtobufCIntRange pbc_grpc2__method_options__number_ranges[2 + 1] =
   { 0, 4 }
 };
 static const PbcGrpc2__MethodOptions pbc_grpc2__method_options__default_instance = PBC_GRPC2__METHOD_OPTIONS__INIT;
+static const ProtobufCMessageDescriptorAux pbc_grpc2__method_options__descriptor_aux =
+{
+  sizeof(ProtobufCMessageDescriptorAux),
+  pbc_grpc2__method_options__field_indices_by_json_name
+};
 const ProtobufCMessageDescriptor pbc_grpc2__method_options__descriptor =
 {
   PROTOBUF_C__MESSAGE_DESCRIPTOR_MAGIC,
@@ -4087,9 +4156,9 @@ const ProtobufCMessageDescriptor pbc_grpc2__method_options__descriptor =
   pbc_grpc2__method_options__field_indices_by_name,
   2,  pbc_grpc2__method_options__number_ranges,
   (ProtobufCMessageInit) pbc_grpc2__method_options__init,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   &pbc_grpc2__method_options__default_instance,
-  NULL    /* reserved3 */
+  &pbc_grpc2__method_options__descriptor_aux
 };
 static const ProtobufCFieldDescriptor pbc_grpc2__uninterpreted_option__name_part__field_descriptors[2] =
 {
@@ -4103,7 +4172,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__uninterpreted_option__name_part
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_3_2_2_3_1_2,"namePart"    /* reserved_flags,features,json_name */
   },
   {
     "is_extension",
@@ -4115,12 +4184,16 @@ static const ProtobufCFieldDescriptor pbc_grpc2__uninterpreted_option__name_part
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_3_2_2_3_1_2,"isExtension"    /* reserved_flags,features,json_name */
   },
 };
 static const unsigned pbc_grpc2__uninterpreted_option__name_part__field_indices_by_name[] = {
   1,   /* field[1] = is_extension */
   0,   /* field[0] = name_part */
+};
+static const unsigned pbc_grpc2__uninterpreted_option__name_part__field_indices_by_json_name[] = {
+  1,   /* field[1] = isExtension */
+  0,   /* field[0] = namePart */
 };
 static const ProtobufCIntRange pbc_grpc2__uninterpreted_option__name_part__number_ranges[1 + 1] =
 {
@@ -4128,6 +4201,11 @@ static const ProtobufCIntRange pbc_grpc2__uninterpreted_option__name_part__numbe
   { 0, 2 }
 };
 static const PbcGrpc2__UninterpretedOption__NamePart pbc_grpc2__uninterpreted_option__name_part__default_instance = PBC_GRPC2__UNINTERPRETED_OPTION__NAME_PART__INIT;
+static const ProtobufCMessageDescriptorAux pbc_grpc2__uninterpreted_option__name_part__descriptor_aux =
+{
+  sizeof(ProtobufCMessageDescriptorAux),
+  pbc_grpc2__uninterpreted_option__name_part__field_indices_by_json_name
+};
 const ProtobufCMessageDescriptor pbc_grpc2__uninterpreted_option__name_part__descriptor =
 {
   PROTOBUF_C__MESSAGE_DESCRIPTOR_MAGIC,
@@ -4141,9 +4219,9 @@ const ProtobufCMessageDescriptor pbc_grpc2__uninterpreted_option__name_part__des
   pbc_grpc2__uninterpreted_option__name_part__field_indices_by_name,
   1,  pbc_grpc2__uninterpreted_option__name_part__number_ranges,
   (ProtobufCMessageInit) pbc_grpc2__uninterpreted_option__name_part__init,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   &pbc_grpc2__uninterpreted_option__name_part__default_instance,
-  NULL    /* reserved3 */
+  &pbc_grpc2__uninterpreted_option__name_part__descriptor_aux
 };
 static const ProtobufCFieldDescriptor pbc_grpc2__uninterpreted_option__field_descriptors[7] =
 {
@@ -4157,7 +4235,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__uninterpreted_option__field_des
     &pbc_grpc2__uninterpreted_option__name_part__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"name"    /* reserved_flags,features,json_name */
   },
   {
     "identifier_value",
@@ -4169,7 +4247,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__uninterpreted_option__field_des
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"identifierValue"    /* reserved_flags,features,json_name */
   },
   {
     "positive_int_value",
@@ -4181,7 +4259,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__uninterpreted_option__field_des
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"positiveIntValue"    /* reserved_flags,features,json_name */
   },
   {
     "negative_int_value",
@@ -4193,7 +4271,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__uninterpreted_option__field_des
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"negativeIntValue"    /* reserved_flags,features,json_name */
   },
   {
     "double_value",
@@ -4205,7 +4283,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__uninterpreted_option__field_des
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"doubleValue"    /* reserved_flags,features,json_name */
   },
   {
     "string_value",
@@ -4217,7 +4295,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__uninterpreted_option__field_des
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"stringValue"    /* reserved_flags,features,json_name */
   },
   {
     "aggregate_value",
@@ -4229,7 +4307,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__uninterpreted_option__field_des
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"aggregateValue"    /* reserved_flags,features,json_name */
   },
 };
 static const unsigned pbc_grpc2__uninterpreted_option__field_indices_by_name[] = {
@@ -4241,12 +4319,26 @@ static const unsigned pbc_grpc2__uninterpreted_option__field_indices_by_name[] =
   2,   /* field[2] = positive_int_value */
   5,   /* field[5] = string_value */
 };
+static const unsigned pbc_grpc2__uninterpreted_option__field_indices_by_json_name[] = {
+  6,   /* field[6] = aggregateValue */
+  4,   /* field[4] = doubleValue */
+  1,   /* field[1] = identifierValue */
+  0,   /* field[0] = name */
+  3,   /* field[3] = negativeIntValue */
+  2,   /* field[2] = positiveIntValue */
+  5,   /* field[5] = stringValue */
+};
 static const ProtobufCIntRange pbc_grpc2__uninterpreted_option__number_ranges[1 + 1] =
 {
   { 2, 0 },
   { 0, 7 }
 };
 static const PbcGrpc2__UninterpretedOption pbc_grpc2__uninterpreted_option__default_instance = PBC_GRPC2__UNINTERPRETED_OPTION__INIT;
+static const ProtobufCMessageDescriptorAux pbc_grpc2__uninterpreted_option__descriptor_aux =
+{
+  sizeof(ProtobufCMessageDescriptorAux),
+  pbc_grpc2__uninterpreted_option__field_indices_by_json_name
+};
 const ProtobufCMessageDescriptor pbc_grpc2__uninterpreted_option__descriptor =
 {
   PROTOBUF_C__MESSAGE_DESCRIPTOR_MAGIC,
@@ -4260,9 +4352,9 @@ const ProtobufCMessageDescriptor pbc_grpc2__uninterpreted_option__descriptor =
   pbc_grpc2__uninterpreted_option__field_indices_by_name,
   1,  pbc_grpc2__uninterpreted_option__number_ranges,
   (ProtobufCMessageInit) pbc_grpc2__uninterpreted_option__init,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   &pbc_grpc2__uninterpreted_option__default_instance,
-  NULL    /* reserved3 */
+  &pbc_grpc2__uninterpreted_option__descriptor_aux
 };
 static const ProtobufCEnumValue pbc_grpc2__feature_set__field_presence__enum_values_by_number[4] =
 {
@@ -4294,7 +4386,7 @@ const ProtobufCEnumDescriptor pbc_grpc2__feature_set__field_presence__descriptor
   pbc_grpc2__feature_set__field_presence__enum_values_by_name,
   1,
   pbc_grpc2__feature_set__field_presence__value_ranges,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   NULL,NULL,NULL   /* reserved[234] */
 };
 static const ProtobufCEnumValue pbc_grpc2__feature_set__enum_type__enum_values_by_number[3] =
@@ -4325,7 +4417,7 @@ const ProtobufCEnumDescriptor pbc_grpc2__feature_set__enum_type__descriptor =
   pbc_grpc2__feature_set__enum_type__enum_values_by_name,
   1,
   pbc_grpc2__feature_set__enum_type__value_ranges,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   NULL,NULL,NULL   /* reserved[234] */
 };
 static const ProtobufCEnumValue pbc_grpc2__feature_set__repeated_field_encoding__enum_values_by_number[3] =
@@ -4356,7 +4448,7 @@ const ProtobufCEnumDescriptor pbc_grpc2__feature_set__repeated_field_encoding__d
   pbc_grpc2__feature_set__repeated_field_encoding__enum_values_by_name,
   1,
   pbc_grpc2__feature_set__repeated_field_encoding__value_ranges,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   NULL,NULL,NULL   /* reserved[234] */
 };
 static const ProtobufCEnumValue pbc_grpc2__feature_set__utf8_validation__enum_values_by_number[3] =
@@ -4387,7 +4479,7 @@ const ProtobufCEnumDescriptor pbc_grpc2__feature_set__utf8_validation__descripto
   pbc_grpc2__feature_set__utf8_validation__enum_values_by_name,
   1,
   pbc_grpc2__feature_set__utf8_validation__value_ranges,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   NULL,NULL,NULL   /* reserved[234] */
 };
 static const ProtobufCEnumValue pbc_grpc2__feature_set__message_encoding__enum_values_by_number[3] =
@@ -4418,7 +4510,7 @@ const ProtobufCEnumDescriptor pbc_grpc2__feature_set__message_encoding__descript
   pbc_grpc2__feature_set__message_encoding__enum_values_by_name,
   1,
   pbc_grpc2__feature_set__message_encoding__value_ranges,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   NULL,NULL,NULL   /* reserved[234] */
 };
 static const ProtobufCEnumValue pbc_grpc2__feature_set__json_format__enum_values_by_number[3] =
@@ -4449,7 +4541,7 @@ const ProtobufCEnumDescriptor pbc_grpc2__feature_set__json_format__descriptor =
   pbc_grpc2__feature_set__json_format__enum_values_by_name,
   1,
   pbc_grpc2__feature_set__json_format__value_ranges,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   NULL,NULL,NULL   /* reserved[234] */
 };
 static const ProtobufCFieldDescriptor pbc_grpc2__feature_set__field_descriptors[6] =
@@ -4464,7 +4556,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__feature_set__field_descriptors[
     &pbc_grpc2__feature_set__field_presence__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"fieldPresence"    /* reserved_flags,features,json_name */
   },
   {
     "enum_type",
@@ -4476,7 +4568,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__feature_set__field_descriptors[
     &pbc_grpc2__feature_set__enum_type__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"enumType"    /* reserved_flags,features,json_name */
   },
   {
     "repeated_field_encoding",
@@ -4488,7 +4580,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__feature_set__field_descriptors[
     &pbc_grpc2__feature_set__repeated_field_encoding__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"repeatedFieldEncoding"    /* reserved_flags,features,json_name */
   },
   {
     "utf8_validation",
@@ -4500,7 +4592,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__feature_set__field_descriptors[
     &pbc_grpc2__feature_set__utf8_validation__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"utf8Validation"    /* reserved_flags,features,json_name */
   },
   {
     "message_encoding",
@@ -4512,7 +4604,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__feature_set__field_descriptors[
     &pbc_grpc2__feature_set__message_encoding__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"messageEncoding"    /* reserved_flags,features,json_name */
   },
   {
     "json_format",
@@ -4524,7 +4616,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__feature_set__field_descriptors[
     &pbc_grpc2__feature_set__json_format__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"jsonFormat"    /* reserved_flags,features,json_name */
   },
 };
 static const unsigned pbc_grpc2__feature_set__field_indices_by_name[] = {
@@ -4535,12 +4627,25 @@ static const unsigned pbc_grpc2__feature_set__field_indices_by_name[] = {
   2,   /* field[2] = repeated_field_encoding */
   3,   /* field[3] = utf8_validation */
 };
+static const unsigned pbc_grpc2__feature_set__field_indices_by_json_name[] = {
+  1,   /* field[1] = enumType */
+  0,   /* field[0] = fieldPresence */
+  5,   /* field[5] = jsonFormat */
+  4,   /* field[4] = messageEncoding */
+  2,   /* field[2] = repeatedFieldEncoding */
+  3,   /* field[3] = utf8Validation */
+};
 static const ProtobufCIntRange pbc_grpc2__feature_set__number_ranges[1 + 1] =
 {
   { 1, 0 },
   { 0, 6 }
 };
 static const PbcGrpc2__FeatureSet pbc_grpc2__feature_set__default_instance = PBC_GRPC2__FEATURE_SET__INIT;
+static const ProtobufCMessageDescriptorAux pbc_grpc2__feature_set__descriptor_aux =
+{
+  sizeof(ProtobufCMessageDescriptorAux),
+  pbc_grpc2__feature_set__field_indices_by_json_name
+};
 const ProtobufCMessageDescriptor pbc_grpc2__feature_set__descriptor =
 {
   PROTOBUF_C__MESSAGE_DESCRIPTOR_MAGIC,
@@ -4554,9 +4659,9 @@ const ProtobufCMessageDescriptor pbc_grpc2__feature_set__descriptor =
   pbc_grpc2__feature_set__field_indices_by_name,
   1,  pbc_grpc2__feature_set__number_ranges,
   (ProtobufCMessageInit) pbc_grpc2__feature_set__init,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   &pbc_grpc2__feature_set__default_instance,
-  NULL    /* reserved3 */
+  &pbc_grpc2__feature_set__descriptor_aux
 };
 static const ProtobufCFieldDescriptor pbc_grpc2__feature_set_defaults__feature_set_edition_default__field_descriptors[2] =
 {
@@ -4570,7 +4675,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__feature_set_defaults__feature_s
     &pbc_grpc2__feature_set__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"features"    /* reserved_flags,features,json_name */
   },
   {
     "edition",
@@ -4582,10 +4687,14 @@ static const ProtobufCFieldDescriptor pbc_grpc2__feature_set_defaults__feature_s
     &pbc_grpc2__edition__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"edition"    /* reserved_flags,features,json_name */
   },
 };
 static const unsigned pbc_grpc2__feature_set_defaults__feature_set_edition_default__field_indices_by_name[] = {
+  1,   /* field[1] = edition */
+  0,   /* field[0] = features */
+};
+static const unsigned pbc_grpc2__feature_set_defaults__feature_set_edition_default__field_indices_by_json_name[] = {
   1,   /* field[1] = edition */
   0,   /* field[0] = features */
 };
@@ -4595,6 +4704,11 @@ static const ProtobufCIntRange pbc_grpc2__feature_set_defaults__feature_set_edit
   { 0, 2 }
 };
 static const PbcGrpc2__FeatureSetDefaults__FeatureSetEditionDefault pbc_grpc2__feature_set_defaults__feature_set_edition_default__default_instance = PBC_GRPC2__FEATURE_SET_DEFAULTS__FEATURE_SET_EDITION_DEFAULT__INIT;
+static const ProtobufCMessageDescriptorAux pbc_grpc2__feature_set_defaults__feature_set_edition_default__descriptor_aux =
+{
+  sizeof(ProtobufCMessageDescriptorAux),
+  pbc_grpc2__feature_set_defaults__feature_set_edition_default__field_indices_by_json_name
+};
 const ProtobufCMessageDescriptor pbc_grpc2__feature_set_defaults__feature_set_edition_default__descriptor =
 {
   PROTOBUF_C__MESSAGE_DESCRIPTOR_MAGIC,
@@ -4608,9 +4722,9 @@ const ProtobufCMessageDescriptor pbc_grpc2__feature_set_defaults__feature_set_ed
   pbc_grpc2__feature_set_defaults__feature_set_edition_default__field_indices_by_name,
   1,  pbc_grpc2__feature_set_defaults__feature_set_edition_default__number_ranges,
   (ProtobufCMessageInit) pbc_grpc2__feature_set_defaults__feature_set_edition_default__init,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   &pbc_grpc2__feature_set_defaults__feature_set_edition_default__default_instance,
-  NULL    /* reserved3 */
+  &pbc_grpc2__feature_set_defaults__feature_set_edition_default__descriptor_aux
 };
 static const ProtobufCFieldDescriptor pbc_grpc2__feature_set_defaults__field_descriptors[3] =
 {
@@ -4624,7 +4738,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__feature_set_defaults__field_des
     &pbc_grpc2__feature_set_defaults__feature_set_edition_default__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"defaults"    /* reserved_flags,features,json_name */
   },
   {
     "minimum_edition",
@@ -4636,7 +4750,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__feature_set_defaults__field_des
     &pbc_grpc2__edition__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"minimumEdition"    /* reserved_flags,features,json_name */
   },
   {
     "maximum_edition",
@@ -4648,13 +4762,18 @@ static const ProtobufCFieldDescriptor pbc_grpc2__feature_set_defaults__field_des
     &pbc_grpc2__edition__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"maximumEdition"    /* reserved_flags,features,json_name */
   },
 };
 static const unsigned pbc_grpc2__feature_set_defaults__field_indices_by_name[] = {
   0,   /* field[0] = defaults */
   2,   /* field[2] = maximum_edition */
   1,   /* field[1] = minimum_edition */
+};
+static const unsigned pbc_grpc2__feature_set_defaults__field_indices_by_json_name[] = {
+  0,   /* field[0] = defaults */
+  2,   /* field[2] = maximumEdition */
+  1,   /* field[1] = minimumEdition */
 };
 static const ProtobufCIntRange pbc_grpc2__feature_set_defaults__number_ranges[2 + 1] =
 {
@@ -4663,6 +4782,11 @@ static const ProtobufCIntRange pbc_grpc2__feature_set_defaults__number_ranges[2 
   { 0, 3 }
 };
 static const PbcGrpc2__FeatureSetDefaults pbc_grpc2__feature_set_defaults__default_instance = PBC_GRPC2__FEATURE_SET_DEFAULTS__INIT;
+static const ProtobufCMessageDescriptorAux pbc_grpc2__feature_set_defaults__descriptor_aux =
+{
+  sizeof(ProtobufCMessageDescriptorAux),
+  pbc_grpc2__feature_set_defaults__field_indices_by_json_name
+};
 const ProtobufCMessageDescriptor pbc_grpc2__feature_set_defaults__descriptor =
 {
   PROTOBUF_C__MESSAGE_DESCRIPTOR_MAGIC,
@@ -4676,9 +4800,9 @@ const ProtobufCMessageDescriptor pbc_grpc2__feature_set_defaults__descriptor =
   pbc_grpc2__feature_set_defaults__field_indices_by_name,
   2,  pbc_grpc2__feature_set_defaults__number_ranges,
   (ProtobufCMessageInit) pbc_grpc2__feature_set_defaults__init,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   &pbc_grpc2__feature_set_defaults__default_instance,
-  NULL    /* reserved3 */
+  &pbc_grpc2__feature_set_defaults__descriptor_aux
 };
 static const ProtobufCFieldDescriptor pbc_grpc2__source_code_info__location__field_descriptors[5] =
 {
@@ -4692,7 +4816,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__source_code_info__location__fie
     NULL,
     NULL,
     PROTOBUF_C_FIELD_FLAG_PACKED,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_1_3_1_2,"path"    /* reserved_flags,features,json_name */
   },
   {
     "span",
@@ -4704,7 +4828,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__source_code_info__location__fie
     NULL,
     NULL,
     PROTOBUF_C_FIELD_FLAG_PACKED,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_1_3_1_2,"span"    /* reserved_flags,features,json_name */
   },
   {
     "leading_comments",
@@ -4716,7 +4840,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__source_code_info__location__fie
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"leadingComments"    /* reserved_flags,features,json_name */
   },
   {
     "trailing_comments",
@@ -4728,7 +4852,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__source_code_info__location__fie
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"trailingComments"    /* reserved_flags,features,json_name */
   },
   {
     "leading_detached_comments",
@@ -4740,7 +4864,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__source_code_info__location__fie
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"leadingDetachedComments"    /* reserved_flags,features,json_name */
   },
 };
 static const unsigned pbc_grpc2__source_code_info__location__field_indices_by_name[] = {
@@ -4750,6 +4874,13 @@ static const unsigned pbc_grpc2__source_code_info__location__field_indices_by_na
   1,   /* field[1] = span */
   3,   /* field[3] = trailing_comments */
 };
+static const unsigned pbc_grpc2__source_code_info__location__field_indices_by_json_name[] = {
+  2,   /* field[2] = leadingComments */
+  4,   /* field[4] = leadingDetachedComments */
+  0,   /* field[0] = path */
+  1,   /* field[1] = span */
+  3,   /* field[3] = trailingComments */
+};
 static const ProtobufCIntRange pbc_grpc2__source_code_info__location__number_ranges[2 + 1] =
 {
   { 1, 0 },
@@ -4757,6 +4888,11 @@ static const ProtobufCIntRange pbc_grpc2__source_code_info__location__number_ran
   { 0, 5 }
 };
 static const PbcGrpc2__SourceCodeInfo__Location pbc_grpc2__source_code_info__location__default_instance = PBC_GRPC2__SOURCE_CODE_INFO__LOCATION__INIT;
+static const ProtobufCMessageDescriptorAux pbc_grpc2__source_code_info__location__descriptor_aux =
+{
+  sizeof(ProtobufCMessageDescriptorAux),
+  pbc_grpc2__source_code_info__location__field_indices_by_json_name
+};
 const ProtobufCMessageDescriptor pbc_grpc2__source_code_info__location__descriptor =
 {
   PROTOBUF_C__MESSAGE_DESCRIPTOR_MAGIC,
@@ -4770,9 +4906,9 @@ const ProtobufCMessageDescriptor pbc_grpc2__source_code_info__location__descript
   pbc_grpc2__source_code_info__location__field_indices_by_name,
   2,  pbc_grpc2__source_code_info__location__number_ranges,
   (ProtobufCMessageInit) pbc_grpc2__source_code_info__location__init,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   &pbc_grpc2__source_code_info__location__default_instance,
-  NULL    /* reserved3 */
+  &pbc_grpc2__source_code_info__location__descriptor_aux
 };
 static const ProtobufCFieldDescriptor pbc_grpc2__source_code_info__field_descriptors[1] =
 {
@@ -4786,10 +4922,13 @@ static const ProtobufCFieldDescriptor pbc_grpc2__source_code_info__field_descrip
     &pbc_grpc2__source_code_info__location__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"location"    /* reserved_flags,features,json_name */
   },
 };
 static const unsigned pbc_grpc2__source_code_info__field_indices_by_name[] = {
+  0,   /* field[0] = location */
+};
+static const unsigned pbc_grpc2__source_code_info__field_indices_by_json_name[] = {
   0,   /* field[0] = location */
 };
 static const ProtobufCIntRange pbc_grpc2__source_code_info__number_ranges[1 + 1] =
@@ -4798,6 +4937,11 @@ static const ProtobufCIntRange pbc_grpc2__source_code_info__number_ranges[1 + 1]
   { 0, 1 }
 };
 static const PbcGrpc2__SourceCodeInfo pbc_grpc2__source_code_info__default_instance = PBC_GRPC2__SOURCE_CODE_INFO__INIT;
+static const ProtobufCMessageDescriptorAux pbc_grpc2__source_code_info__descriptor_aux =
+{
+  sizeof(ProtobufCMessageDescriptorAux),
+  pbc_grpc2__source_code_info__field_indices_by_json_name
+};
 const ProtobufCMessageDescriptor pbc_grpc2__source_code_info__descriptor =
 {
   PROTOBUF_C__MESSAGE_DESCRIPTOR_MAGIC,
@@ -4811,9 +4955,9 @@ const ProtobufCMessageDescriptor pbc_grpc2__source_code_info__descriptor =
   pbc_grpc2__source_code_info__field_indices_by_name,
   1,  pbc_grpc2__source_code_info__number_ranges,
   (ProtobufCMessageInit) pbc_grpc2__source_code_info__init,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   &pbc_grpc2__source_code_info__default_instance,
-  NULL    /* reserved3 */
+  &pbc_grpc2__source_code_info__descriptor_aux
 };
 static const ProtobufCEnumValue pbc_grpc2__generated_code_info__annotation__semantic__enum_values_by_number[3] =
 {
@@ -4843,7 +4987,7 @@ const ProtobufCEnumDescriptor pbc_grpc2__generated_code_info__annotation__semant
   pbc_grpc2__generated_code_info__annotation__semantic__enum_values_by_name,
   1,
   pbc_grpc2__generated_code_info__annotation__semantic__value_ranges,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   NULL,NULL,NULL   /* reserved[234] */
 };
 static const ProtobufCFieldDescriptor pbc_grpc2__generated_code_info__annotation__field_descriptors[5] =
@@ -4858,7 +5002,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__generated_code_info__annotation
     NULL,
     NULL,
     PROTOBUF_C_FIELD_FLAG_PACKED,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_1_3_1_2,"path"    /* reserved_flags,features,json_name */
   },
   {
     "source_file",
@@ -4870,7 +5014,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__generated_code_info__annotation
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"sourceFile"    /* reserved_flags,features,json_name */
   },
   {
     "begin",
@@ -4882,7 +5026,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__generated_code_info__annotation
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"begin"    /* reserved_flags,features,json_name */
   },
   {
     "end",
@@ -4894,7 +5038,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__generated_code_info__annotation
     NULL,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"end"    /* reserved_flags,features,json_name */
   },
   {
     "semantic",
@@ -4906,7 +5050,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__generated_code_info__annotation
     &pbc_grpc2__generated_code_info__annotation__semantic__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"semantic"    /* reserved_flags,features,json_name */
   },
 };
 static const unsigned pbc_grpc2__generated_code_info__annotation__field_indices_by_name[] = {
@@ -4916,12 +5060,24 @@ static const unsigned pbc_grpc2__generated_code_info__annotation__field_indices_
   4,   /* field[4] = semantic */
   1,   /* field[1] = source_file */
 };
+static const unsigned pbc_grpc2__generated_code_info__annotation__field_indices_by_json_name[] = {
+  2,   /* field[2] = begin */
+  3,   /* field[3] = end */
+  0,   /* field[0] = path */
+  4,   /* field[4] = semantic */
+  1,   /* field[1] = sourceFile */
+};
 static const ProtobufCIntRange pbc_grpc2__generated_code_info__annotation__number_ranges[1 + 1] =
 {
   { 1, 0 },
   { 0, 5 }
 };
 static const PbcGrpc2__GeneratedCodeInfo__Annotation pbc_grpc2__generated_code_info__annotation__default_instance = PBC_GRPC2__GENERATED_CODE_INFO__ANNOTATION__INIT;
+static const ProtobufCMessageDescriptorAux pbc_grpc2__generated_code_info__annotation__descriptor_aux =
+{
+  sizeof(ProtobufCMessageDescriptorAux),
+  pbc_grpc2__generated_code_info__annotation__field_indices_by_json_name
+};
 const ProtobufCMessageDescriptor pbc_grpc2__generated_code_info__annotation__descriptor =
 {
   PROTOBUF_C__MESSAGE_DESCRIPTOR_MAGIC,
@@ -4935,9 +5091,9 @@ const ProtobufCMessageDescriptor pbc_grpc2__generated_code_info__annotation__des
   pbc_grpc2__generated_code_info__annotation__field_indices_by_name,
   1,  pbc_grpc2__generated_code_info__annotation__number_ranges,
   (ProtobufCMessageInit) pbc_grpc2__generated_code_info__annotation__init,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   &pbc_grpc2__generated_code_info__annotation__default_instance,
-  NULL    /* reserved3 */
+  &pbc_grpc2__generated_code_info__annotation__descriptor_aux
 };
 static const ProtobufCFieldDescriptor pbc_grpc2__generated_code_info__field_descriptors[1] =
 {
@@ -4951,10 +5107,13 @@ static const ProtobufCFieldDescriptor pbc_grpc2__generated_code_info__field_desc
     &pbc_grpc2__generated_code_info__annotation__descriptor,
     NULL,
     0,             /* flags */
-    0,NULL,NULL    /* reserved_flags,features,json_name */
+    0,&grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,"annotation"    /* reserved_flags,features,json_name */
   },
 };
 static const unsigned pbc_grpc2__generated_code_info__field_indices_by_name[] = {
+  0,   /* field[0] = annotation */
+};
+static const unsigned pbc_grpc2__generated_code_info__field_indices_by_json_name[] = {
   0,   /* field[0] = annotation */
 };
 static const ProtobufCIntRange pbc_grpc2__generated_code_info__number_ranges[1 + 1] =
@@ -4963,6 +5122,11 @@ static const ProtobufCIntRange pbc_grpc2__generated_code_info__number_ranges[1 +
   { 0, 1 }
 };
 static const PbcGrpc2__GeneratedCodeInfo pbc_grpc2__generated_code_info__default_instance = PBC_GRPC2__GENERATED_CODE_INFO__INIT;
+static const ProtobufCMessageDescriptorAux pbc_grpc2__generated_code_info__descriptor_aux =
+{
+  sizeof(ProtobufCMessageDescriptorAux),
+  pbc_grpc2__generated_code_info__field_indices_by_json_name
+};
 const ProtobufCMessageDescriptor pbc_grpc2__generated_code_info__descriptor =
 {
   PROTOBUF_C__MESSAGE_DESCRIPTOR_MAGIC,
@@ -4976,9 +5140,9 @@ const ProtobufCMessageDescriptor pbc_grpc2__generated_code_info__descriptor =
   pbc_grpc2__generated_code_info__field_indices_by_name,
   1,  pbc_grpc2__generated_code_info__number_ranges,
   (ProtobufCMessageInit) pbc_grpc2__generated_code_info__init,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   &pbc_grpc2__generated_code_info__default_instance,
-  NULL    /* reserved3 */
+  &pbc_grpc2__generated_code_info__descriptor_aux
 };
 static const ProtobufCEnumValue pbc_grpc2__edition__enum_values_by_number[9] =
 {
@@ -5020,6 +5184,6 @@ const ProtobufCEnumDescriptor pbc_grpc2__edition__descriptor =
   pbc_grpc2__edition__enum_values_by_name,
   3,
   pbc_grpc2__edition__value_ranges,
-  NULL,
+  &grpc2_2ddescriptor_2eproto__features_1_2_2_3_1_2,
   NULL,NULL,NULL   /* reserved[234] */
 };

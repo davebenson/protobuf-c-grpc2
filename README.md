@@ -10,11 +10,9 @@ supported.
 
 ## Requirements
 
-* **protobuf-c with streaming support** (the `ProtobufCService::invoke`
-  streaming extensions and `protoc-gen-c` method flags) **and
-  `protobuf_c_message_copy_contiguous()`**. Neither is in a protobuf-c release
-  yet; both are on the `protobuf2` branch of
-  <https://github.com/davebenson/protobuf-c>.
+* **protobuf-c v2's service API**: `protobuf-c-streams.h`, errors in closures,
+  and `protoc-gen-c` to match. It is in no protobuf-c release yet; it is on the
+  `protobuf2` branch of <https://github.com/davebenson/protobuf-c>.
 * **nghttp2 version 2** (`libnghttp2v2`, pkg-config `libnghttp2v2`).
 * **protobuf-c-text-formats** (`libprotobuf-c-text-formats`), for base64
   (basic authentication) and, in the OAuth library, JSON.
@@ -137,7 +135,7 @@ the client), so get one for each timeout you need and keep it:
 Calls made through it get a deadline, sent as `grpc-timeout`. Time spent
 waiting for call credentials counts: the server is told what is left, and is not
 sent a call whose deadline has already passed. A call past its
-deadline is cancelled and completes with `PROTOBUF_C_GRPC2_DEADLINE_EXCEEDED`
+deadline is cancelled and completes with `PROTOBUF_C_ERROR_DEADLINE_EXCEEDED`
 (see `on_call_done`). A server enforces the client's `grpc-timeout` too
 (`ProtobufCGrpc2ServerOptions` has `default_timeout_ms` for calls without one
 and `max_timeout_ms` as a cap); a malformed `grpc-timeout` is ignored. The
@@ -247,17 +245,39 @@ Servers and clients count their calls and connections:
 
 See [METRICS.md](METRICS.md).
 
-## Streaming
+## Calls, errors and streaming
 
-Streaming methods use `ProtobufCService::invoke` as documented in
-`protobuf-c.h`: `PROTOBUF_C_OUTPUT_STREAMING` calls deliver many responses and
-a final NULL; `PROTOBUF_C_INPUT_STREAMING` calls return a
-typed stream, `<Request>__InputStream`, on which the caller sends requests with
-the generated `<request>__input_stream__send()`, and ends the stream, which
-also releases it, by sending NULL (or with `protobuf_c_input_stream_send()` on
-its `base` member, which checks the message type at run time).
-Stream implementations set `input_descriptor` to the request type. Errors are reported through the
-`on_call_done` option.
+The interfaces are protobuf-c's (`protobuf-c.h`, `protobuf-c-streams.h`).
+
+A method with one response gets a closure, which is called once, with the
+response or with a `ProtobufCError` (a gRPC status code and message):
+
+    void on_reply(const Example__HelloReply *reply, const ProtobufCError *error,
+                  void *data);
+
+Streaming methods use `ProtobufCPushStream`: the writer calls
+`protobuf_c_push_stream_message()` any number of times, then
+`protobuf_c_push_stream_end()` or `_error()`, which frees the stream. The
+reader fills in what happens (`message`, `end`, `error`).
+
+| method           | handler and caller are given        |
+|------------------|-------------------------------------|
+| unary            | request, closure                    |
+| server streaming | request, response stream            |
+| client streaming | request stream, closure             |
+| bidirectional    | request stream, response stream     |
+
+The caller allocates the streams (`protobuf_c_push_stream_alloc()`). For a
+stream of requests the call fills in the reader's part before returning; the
+caller then writes, and must finish it. Its `error()` cancels the call.
+
+A handler fills in the reader's part of a request stream before returning.
+`end()` means that the client sent all it meant to; a call that is cancelled,
+times out or loses its connection gives `error()` instead. For a response
+stream, set `cancel` on it to be told that the call is over; the stream must
+still be finished, but not from inside `cancel`.
+
+There is no backpressure yet: `pause` is never called.
 
 ## Examples
 

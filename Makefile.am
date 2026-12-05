@@ -39,7 +39,7 @@ EXTRA_DIST = CMakeLists.txt \
 	t/bulk.c t/poll.c t/dispatch.c t/loop-backend.h t/loop-backend-uv.c t/loop-backend-poll.c t/uring.c t/loop-backend-uring.c t/epoll.c t/loop-backend-epoll.c t/password.c t/oauth.c t/oauth-curl.c oauth/token-response.proto \
 	t/loop-backend-dispatch.c t/loop-backend-dispatch-embed.c \
 	t/threads.c t/threads-server.c t/idmap.c t/sync.c t/cancel.c t/keepalive.c t/auth.c t/stats.c t/basic-auth.c t/mtls.c t/glib.c t/glib-iterate.h t/loop-backend-glib.c \
-	t/test-assert.h t/free-port.h t/tls-backend.h t/tls-backend-openssl.c t/tls-backend-gnutls.c t/tls-test-certs.h t/tls-interop.c \
+	t/test-assert.h t/stream-helpers.h t/free-port.h t/tls-backend.h t/tls-backend-openssl.c t/tls-backend-gnutls.c t/tls-test-certs.h t/tls-interop.c \
 	examples/greeter.proto examples/libuv-server.c \
 	examples/libuv-client.c examples/smoke-test.sh examples/background-rpc.c \
 	stress/stress.proto stress/driver.cc stress/common.c stress/common.h \
@@ -80,7 +80,6 @@ grpc2include_HEADERS += \
 	protobuf-c-grpc2/protobuf-c-grpc2.h \
 	protobuf-c-grpc2/protobuf-c-grpc2-io.h \
 	protobuf-c-grpc2/protobuf-c-grpc2-auth.h \
-	protobuf-c-grpc2/protobuf-c-grpc2-status.h \
 	protobuf-c-grpc2/protobuf-c-grpc2-stats.h \
 	protobuf-c-grpc2/grpc2-reflection.pb-c.h
 pkgconfig_DATA += libprotobuf-c-grpc2.pc

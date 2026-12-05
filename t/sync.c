@@ -15,6 +15,7 @@
 #include "greeter.pb-c.h"
 #include "free-port.h"
 #include "loop-backend.h"
+#include "stream-helpers.h"
 
 enum { M_SAY_HELLO, M_SAY_HELLO_MANY, M_COLLECT };
 
@@ -56,18 +57,18 @@ greeter_say_hello(Example__Greeter_Service *s, const Example__HelloRequest *req,
 		return;
 	}
 	if (strcmp(req->name, "none") == 0) {
-		cl(NULL, d);		/* no response: an error */
+		cl(NULL, NULL, d);		/* no response: an error */
 		return;
 	}
 	snprintf(text, sizeof text, "Hello, %s!", req->name);
 	reply.message = text;
-	cl(&reply, d);
+	cl(&reply, NULL, d);
 }
 
 static void
 greeter_say_hello_many(Example__Greeter_Service *s,
 		       const Example__HelloRequest *req,
-		       Example__HelloReply_Closure cl, void *d)
+		       ProtobufCPushStream *responses)
 {
 	int i;
 	(void) s;
@@ -75,44 +76,66 @@ greeter_say_hello_many(Example__Greeter_Service *s,
 		Example__HelloReply reply = EXAMPLE__HELLO_REPLY__INIT;
 
 		reply.message = "again";
-		cl(&reply, d);
+		protobuf_c_push_stream_message(responses, &reply.base);
 	}
-	cl(NULL, d);
+	protobuf_c_push_stream_end(responses);
 }
 
 typedef struct {
-	ProtobufCInputStream base;
 	Example__HelloReply_Closure cl;
 	void *d;
 } Stream;
 
-static protobuf_c_boolean
-stream_send(ProtobufCInputStream *st, const ProtobufCMessage *m)
+static void
+collect_message(ProtobufCPushStream *st, const ProtobufCMessage *m)
 {
-	Stream *ss = (Stream *) st;
-
-	if (m == NULL) {
-		Example__HelloReply reply = EXAMPLE__HELLO_REPLY__INIT;
-
-		reply.message = "collected";
-		ss->cl(&reply, ss->d);
-		free(ss);
-	}
-	return 1;
+	(void) st; (void) m;
 }
 
-static ProtobufCInputStream *
-greeter_collect(Example__Greeter_Service *s, const Example__HelloRequest *first,
+static void
+collect_end(ProtobufCPushStream *st)
+{
+	Example__HelloReply reply = EXAMPLE__HELLO_REPLY__INIT;
+	Stream *ss = st->reader_data;
+
+	reply.message = "collected";
+	ss->cl(&reply, NULL, ss->d);
+}
+
+static void
+collect_error(ProtobufCPushStream *st, const ProtobufCError *error)
+{
+	Stream *ss = st->reader_data;
+
+	ss->cl(NULL, error, ss->d);
+}
+
+static void
+collect_destroy(ProtobufCPushStream *st)
+{
+	free(st->reader_data);
+}
+
+static void
+greeter_collect(Example__Greeter_Service *s, ProtobufCPushStream *requests,
 		Example__HelloReply_Closure cl, void *d)
 {
 	Stream *ss = calloc(1, sizeof(*ss));
-	(void) s; (void) first;
+	(void) s;
 	test_assert(ss != NULL);
-	ss->base.send = stream_send;
-	ss->base.input_descriptor = &example__hello_request__descriptor;
 	ss->cl = cl;
 	ss->d = d;
-	return &ss->base;
+	requests->message = collect_message;
+	requests->end = collect_end;
+	requests->error = collect_error;
+	requests->reader_data = ss;
+	requests->reader_destroy = collect_destroy;
+}
+
+static ProtobufCPushStream *
+replies_to(ProtobufCClosure fn, void *data)
+{
+	return test_responses(&example__hello_reply__descriptor, fn, data);
 }
 
 /* ---- asynchronous calls through a caller ---- */
@@ -120,15 +143,16 @@ greeter_collect(Example__Greeter_Service *s, const Example__HelloRequest *first,
 typedef struct {
 	int replies, ends;	/* closure calls with a message, and NULL */
 	int statuses;
-	ProtobufCGrpc2Status status;
+	ProtobufCErrorCode status;
 	int replies_at_status, ends_at_status;
 } Record;
 
 static void
-rec_reply(const Example__HelloReply *r, void *d)
+rec_reply(const Example__HelloReply *r, const ProtobufCError *error, void *d)
 {
 	Record *rec = d;
 
+	test_assert(r == NULL || error == NULL);
 	test_assert(pthread_equal(pthread_self(), main_thread));
 	test_assert(rec->statuses == 0);	/* the status is last */
 	if (r != NULL)
@@ -154,7 +178,7 @@ static Record r_unary, r_many, r_collect, r_none, r_timeout, r_dead, r_backoff,
 	r_foreign, r_sync;
 
 static void
-check(const Record *r, ProtobufCGrpc2Status status, int replies, int ends)
+check(const Record *r, ProtobufCErrorCode status, int replies, int ends)
 {
 	test_assert(r->statuses == 1);
 	test_assert(r->status == status);
@@ -177,7 +201,7 @@ start_async_calls(void)
 {
 	Example__HelloRequest req = EXAMPLE__HELLO_REQUEST__INIT;
 	ProtobufCGrpc2ClientCaller caller;
-	Example__HelloRequest__InputStream *in;
+	TestUp *in;
 
 	req.name = "a";
 	caller_for(&caller, svc, &r_unary);
@@ -185,15 +209,15 @@ start_async_calls(void)
 
 	req.count = 3;
 	caller_for(&caller, svc, &r_many);
-	example__greeter__say_hello_many(&caller.service, &req, rec_reply,
-					 &r_many);
+	example__greeter__say_hello_many(&caller.service, &req,
+		replies_to((ProtobufCClosure) rec_reply, &r_many));
 
 	caller_for(&caller, svc, &r_collect);
-	in = example__greeter__collect(&caller.service, NULL, rec_reply,
-				       &r_collect);
-	test_assert(in != NULL);
-	example__hello_request__input_stream__send(in, &req);
-	example__hello_request__input_stream__send(in, NULL);
+	in = test_up(&example__hello_request__descriptor);
+	example__greeter__collect(&caller.service, in->stream, rec_reply,
+				  &r_collect);
+	test_send(in, &req.base);
+	test_end(in);
 
 	req.name = "none";
 	caller_for(&caller, svc, &r_none);
@@ -225,7 +249,7 @@ say(ProtobufCService *service, const char *name)
 }
 
 static void
-expect(ProtobufCGrpc2SyncCallResult r, ProtobufCGrpc2Status status)
+expect(ProtobufCGrpc2SyncCallResult r, ProtobufCErrorCode status)
 {
 	if (r.status->code != status)
 		fprintf(stderr, "sync: status %s (%s), want %s\n",
@@ -233,7 +257,7 @@ expect(ProtobufCGrpc2SyncCallResult r, ProtobufCGrpc2Status status)
 			r.status->message ? r.status->message : "",
 			protobuf_c_grpc2_status_name(status));
 	test_assert(r.status->code == status);
-	test_assert((r.response != NULL) == (status == PROTOBUF_C_GRPC2_OK));
+	test_assert((r.response != NULL) == (status == PROTOBUF_C_ERROR_OK));
 	test_assert((r.destroy != NULL) == (r.response != NULL));
 	protobuf_c_grpc2_sync_call_result_clear(&r);
 	test_assert(r.response == NULL && r.status == NULL);
@@ -256,23 +280,23 @@ worker(void *unused)
 		snprintf(name, sizeof name, "w%d", i);
 		snprintf(want, sizeof want, "Hello, w%d!", i);
 		r = say(svc, name);
-		test_assert(r.status->code == PROTOBUF_C_GRPC2_OK);
+		test_assert(r.status->code == PROTOBUF_C_ERROR_OK);
 		test_assert(r.response->descriptor == &example__hello_reply__descriptor);
 		test_assert(strcmp(((Example__HelloReply *) r.response)->message,
 				   want) == 0);
-		expect(r, PROTOBUF_C_GRPC2_OK);
+		expect(r, PROTOBUF_C_ERROR_OK);
 	}
 
 	r = say(svc, "none");
-	test_assert(r.status->code != PROTOBUF_C_GRPC2_OK && r.response == NULL);
+	test_assert(r.status->code != PROTOBUF_C_ERROR_OK && r.response == NULL);
 	protobuf_c_grpc2_sync_call_result_clear(&r);
 
 	/* a caller's timeout applies, and its status_fn has run on return */
 	caller_for(&caller, svc, &r_sync);
 	caller.timeout_ms = 50;
-	expect(say(&caller.service, "park"), PROTOBUF_C_GRPC2_DEADLINE_EXCEEDED);
+	expect(say(&caller.service, "park"), PROTOBUF_C_ERROR_DEADLINE_EXCEEDED);
 	test_assert(r_sync.statuses == 1);
-	test_assert(r_sync.status == PROTOBUF_C_GRPC2_DEADLINE_EXCEEDED);
+	test_assert(r_sync.status == PROTOBUF_C_ERROR_DEADLINE_EXCEEDED);
 
 	/* an ordinary call through a caller, from this thread */
 	req.name = "f";
@@ -280,24 +304,24 @@ worker(void *unused)
 	example__greeter__say_hello(&caller.service, &req, rec_reply,
 				    &r_foreign);
 
-	expect(say(dead_svc, "x"), PROTOBUF_C_GRPC2_UNAVAILABLE);
+	expect(say(dead_svc, "x"), PROTOBUF_C_ERROR_UNAVAILABLE);
 
 	/* refused */
-	expect(say(plain_svc, "x"), PROTOBUF_C_GRPC2_FAILED_PRECONDITION);
-	expect(say(&greeter.base, "x"), PROTOBUF_C_GRPC2_INVALID_ARGUMENT);
+	expect(say(plain_svc, "x"), PROTOBUF_C_ERROR_FAILED_PRECONDITION);
+	expect(say(&greeter.base, "x"), PROTOBUF_C_ERROR_INVALID_ARGUMENT);
 	expect(protobuf_c_grpc2_client_call_sync(svc, M_SAY_HELLO_MANY, &req.base),
-	       PROTOBUF_C_GRPC2_INVALID_ARGUMENT);
+	       PROTOBUF_C_ERROR_INVALID_ARGUMENT);
 	expect(protobuf_c_grpc2_client_call_sync(svc, M_COLLECT, &req.base),
-	       PROTOBUF_C_GRPC2_INVALID_ARGUMENT);
+	       PROTOBUF_C_ERROR_INVALID_ARGUMENT);
 	expect(protobuf_c_grpc2_client_call_sync(svc, 99, &req.base),
-	       PROTOBUF_C_GRPC2_INVALID_ARGUMENT);
+	       PROTOBUF_C_ERROR_INVALID_ARGUMENT);
 	expect(protobuf_c_grpc2_client_call_sync(svc, M_SAY_HELLO, &other.base),
-	       PROTOBUF_C_GRPC2_INVALID_ARGUMENT);
+	       PROTOBUF_C_ERROR_INVALID_ARGUMENT);
 	expect(protobuf_c_grpc2_client_call_sync(svc, M_SAY_HELLO, NULL),
-	       PROTOBUF_C_GRPC2_INVALID_ARGUMENT);
+	       PROTOBUF_C_ERROR_INVALID_ARGUMENT);
 
 	/* freeing the client lets a waiting thread go */
-	expect(say(svc, "park-free"), PROTOBUF_C_GRPC2_UNAVAILABLE);
+	expect(say(svc, "park-free"), PROTOBUF_C_ERROR_UNAVAILABLE);
 
 	atomic_store(&worker_done, 1);
 	return NULL;
@@ -321,7 +345,7 @@ finish(void)
 
 	reply.message = "late";
 	for (i = 0; i < n_parked; i++)
-		parked[i].cl(&reply, parked[i].d);
+		parked[i].cl(&reply, NULL, parked[i].d);
 	protobuf_c_grpc2_client_free(dead_client);
 	protobuf_c_grpc2_client_free(plain_client);
 	protobuf_c_grpc2_server_free(server);
@@ -416,7 +440,7 @@ main(void)
 	test_assert(caller.timeout_ms == 20000);
 
 	/* waiting on the loop thread would never end */
-	expect(say(svc, "x"), PROTOBUF_C_GRPC2_FAILED_PRECONDITION);
+	expect(say(svc, "x"), PROTOBUF_C_ERROR_FAILED_PRECONDITION);
 
 	timer_io = test_loop_new_io(loop);
 	timer_io->ref(timer_io);
@@ -431,15 +455,15 @@ main(void)
 	test_loop_run(loop);
 	test_assert(pthread_join(th, NULL) == 0);
 
-	check(&r_unary, PROTOBUF_C_GRPC2_OK, 1, 0);
-	check(&r_many, PROTOBUF_C_GRPC2_OK, 3, 1);
-	check(&r_collect, PROTOBUF_C_GRPC2_OK, 1, 0);
-	test_assert(r_none.status != PROTOBUF_C_GRPC2_OK);
+	check(&r_unary, PROTOBUF_C_ERROR_OK, 1, 0);
+	check(&r_many, PROTOBUF_C_ERROR_OK, 3, 1);
+	check(&r_collect, PROTOBUF_C_ERROR_OK, 1, 0);
+	test_assert(r_none.status != PROTOBUF_C_ERROR_OK);
 	check(&r_none, r_none.status, 0, 1);
-	check(&r_timeout, PROTOBUF_C_GRPC2_DEADLINE_EXCEEDED, 0, 1);
-	check(&r_dead, PROTOBUF_C_GRPC2_UNAVAILABLE, 0, 1);
-	check(&r_backoff, PROTOBUF_C_GRPC2_UNAVAILABLE, 0, 1);
-	check(&r_foreign, PROTOBUF_C_GRPC2_OK, 1, 0);
+	check(&r_timeout, PROTOBUF_C_ERROR_DEADLINE_EXCEEDED, 0, 1);
+	check(&r_dead, PROTOBUF_C_ERROR_UNAVAILABLE, 0, 1);
+	check(&r_backoff, PROTOBUF_C_ERROR_UNAVAILABLE, 0, 1);
+	check(&r_foreign, PROTOBUF_C_ERROR_OK, 1, 0);
 	test_assert(test_loop_close(loop) == 0);
 	printf("sync (%s): ok\n", test_backend_name());
 	return 0;

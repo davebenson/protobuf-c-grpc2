@@ -319,10 +319,10 @@ answer(OAuth *o, ProtobufCGrpc2CredentialsDone done, void *done_data,
 	if (token_unexpired(o, now)) {
 		ProtobufCGrpc2Header h = { "authorization", o->header_value };
 
-		done(done_data, PROTOBUF_C_GRPC2_OK, NULL, &h, 1);
+		done(done_data, PROTOBUF_C_ERROR_OK, NULL, &h, 1);
 	} else {
 		done(done_data, o->fail_status != 0 ? o->fail_status :
-				PROTOBUF_C_GRPC2_UNAVAILABLE,
+				PROTOBUF_C_ERROR_UNAVAILABLE,
 		     o->fail_message != NULL ? o->fail_message :
 					       "oauth: no access token",
 		     NULL, 0);
@@ -375,22 +375,22 @@ handle_error_answer(OAuth *o, int http_status, const TokenFields *f, int64_t now
 
 	if (http_status == 429 || http_status >= 500 ||
 	    (code != NULL && strcmp(code, "temporarily_unavailable") == 0)) {
-		set_failure(o, PROTOBUF_C_GRPC2_UNAVAILABLE,
+		set_failure(o, PROTOBUF_C_ERROR_UNAVAILABLE,
 			    "the token endpoint is unavailable", code,
 			    f->error_description, now);
 		if (code == NULL) {
 			char m[64];
 
 			snprintf(m, sizeof m, "HTTP status %d", http_status);
-			set_failure(o, PROTOBUF_C_GRPC2_UNAVAILABLE,
+			set_failure(o, PROTOBUF_C_ERROR_UNAVAILABLE,
 				    "the token endpoint is unavailable", m, NULL,
 				    now);
 		}
 		return;
 	}
-	status = PROTOBUF_C_GRPC2_UNAUTHENTICATED;
+	status = PROTOBUF_C_ERROR_UNAUTHENTICATED;
 	if (code != NULL && strcmp(code, "invalid_scope") == 0)
-		status = PROTOBUF_C_GRPC2_PERMISSION_DENIED;
+		status = PROTOBUF_C_ERROR_PERMISSION_DENIED;
 	if (code == NULL) {
 		char m[64];
 
@@ -422,14 +422,14 @@ fetch_done(void *data, int http_status, const char *body, size_t body_len)
 
 	o->fetching = false;
 	if (http_status == 0) {
-		set_failure(o, PROTOBUF_C_GRPC2_UNAVAILABLE,
+		set_failure(o, PROTOBUF_C_ERROR_UNAVAILABLE,
 			    "the token endpoint could not be reached", body, NULL,
 			    now);
 		goto done;
 	}
 	if (!parse_token_json(body, body_len, &f)) {
 		if (http_status >= 200 && http_status < 300) {
-			set_failure(o, PROTOBUF_C_GRPC2_UNAVAILABLE,
+			set_failure(o, PROTOBUF_C_ERROR_UNAVAILABLE,
 				    "the token endpoint's answer cannot be read",
 				    f.why, NULL, now);
 		} else {
@@ -443,11 +443,11 @@ fetch_done(void *data, int http_status, const char *body, size_t body_len)
 	if (http_status < 200 || http_status >= 300) {
 		handle_error_answer(o, http_status, &f, now);
 	} else if (f.access_token == NULL || f.access_token[0] == '\0') {
-		set_failure(o, PROTOBUF_C_GRPC2_UNAVAILABLE,
+		set_failure(o, PROTOBUF_C_ERROR_UNAVAILABLE,
 			    "the token endpoint's answer has no access_token",
 			    f.error, f.error_description, now);
 	} else if (!is_bearer_type(f.token_type)) {
-		set_failure(o, PROTOBUF_C_GRPC2_UNAUTHENTICATED,
+		set_failure(o, PROTOBUF_C_ERROR_UNAUTHENTICATED,
 			    "the token is not a bearer token", f.token_type,
 			    NULL, now);
 	} else {
@@ -461,7 +461,7 @@ fetch_done(void *data, int http_status, const char *body, size_t body_len)
 				lifetime = 0;
 		}
 		if (value == NULL) {
-			set_failure(o, PROTOBUF_C_GRPC2_UNAVAILABLE,
+			set_failure(o, PROTOBUF_C_ERROR_UNAVAILABLE,
 				    "out of memory", NULL, NULL, now);
 			goto parsed;
 		}
@@ -547,7 +547,7 @@ start_fetch(OAuth *o)
 	o->fetching = true;
 	o->refs++;				/* the fetch's, until fetch_done */
 	if (!ok) {
-		set_failure(o, PROTOBUF_C_GRPC2_UNAVAILABLE, "out of memory",
+		set_failure(o, PROTOBUF_C_ERROR_UNAVAILABLE, "out of memory",
 			    NULL, NULL, now_ms());
 		free_secret(body.s);
 		free_secret(auth.s);
@@ -591,7 +591,7 @@ oauth_get(ProtobufCGrpc2CallCredentials *self, ProtobufCGrpc2IoSystem *io,
 	}
 	w = malloc(sizeof *w);
 	if (w == NULL) {
-		done(done_data, PROTOBUF_C_GRPC2_UNAVAILABLE, "out of memory",
+		done(done_data, PROTOBUF_C_ERROR_UNAVAILABLE, "out of memory",
 		     NULL, 0);
 		return;
 	}

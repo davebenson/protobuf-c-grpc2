@@ -4,6 +4,7 @@
  * with.
  */
 #include "t/test-assert.h"
+#include "t/stream-helpers.h"
 #include <inttypes.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -28,7 +29,7 @@ stress_noop(Stress__Stress_Service *s, const Stress__Req *req,
 	(void) s;
 	rsp.id = req->id;
 	rsp.sent_ns = req->sent_ns;
-	closure(&rsp, d);
+	closure(&rsp, NULL, d);
 }
 
 static void
@@ -57,7 +58,7 @@ delay_fire(void *arg)
 
 	rsp.id = st->id;
 	rsp.sent_ns = st->sent_ns;
-	st->closure(&rsp, st->closure_data);
+	st->closure(&rsp, NULL, st->closure_data);
 	server_io->timer_free(server_io, st->timer);
 	free(st);
 }
@@ -81,7 +82,7 @@ stress_delay(Stress__Stress_Service *s, const Stress__Req *req,
 
 static void
 stress_lookup(Stress__Stress_Service *s, const Stress__Query *q,
-	      Stress__Address_Closure closure, void *d)
+	      ProtobufCPushStream *responses)
 {
 	size_t i;
 	(void) s;
@@ -101,52 +102,44 @@ stress_lookup(Stress__Stress_Service *s, const Stress__Query *q,
 		a.state = r->state;
 		a.zip = r->zip;
 		a.phone = r->phone;
-		closure(&a, d);
+		protobuf_c_push_stream_message(responses, &a.base);
 	}
-	closure(NULL, d);	/* the end of the stream */
+	protobuf_c_push_stream_end(responses);
 }
 
-typedef struct {
-	ProtobufCInputStream base;	/* must be first */
-	Stress__Rsp_Closure closure;
-	void *closure_data;
-} EchoStream;
-
-/* A NULL message is the end of the request stream: it releases the stream. */
-static protobuf_c_boolean
-echo_send(ProtobufCInputStream *stream, const ProtobufCMessage *msg)
+/* the responses are the reader's data of the requests */
+static void
+echo_message(ProtobufCPushStream *requests, const ProtobufCMessage *msg)
 {
-	EchoStream *es = (EchoStream *) stream;
+	const Stress__Req *req = (const Stress__Req *) msg;
+	Stress__Rsp rsp = STRESS__RSP__INIT;
 
-	if (msg == NULL) {
-		es->closure(NULL, es->closure_data);	/* end of responses */
-		free(es);
-	} else {
-		const Stress__Req *req = (const Stress__Req *) msg;
-		Stress__Rsp rsp = STRESS__RSP__INIT;
-
-		rsp.id = req->id;
-		rsp.sent_ns = req->sent_ns;
-		es->closure(&rsp, es->closure_data);
-	}
-	return 1;
+	rsp.id = req->id;
+	rsp.sent_ns = req->sent_ns;
+	protobuf_c_push_stream_message(requests->reader_data, &rsp.base);
 }
 
-static ProtobufCInputStream *
-stress_echo(Stress__Stress_Service *s, const Stress__Req *first,
-	    Stress__Rsp_Closure closure, void *d)
+static void
+echo_end(ProtobufCPushStream *requests)
 {
-	EchoStream *es = calloc(1, sizeof(*es));
+	protobuf_c_push_stream_end(requests->reader_data);
+}
+
+static void
+echo_error(ProtobufCPushStream *requests, const ProtobufCError *error)
+{
+	protobuf_c_push_stream_error(requests->reader_data, error);
+}
+
+static void
+stress_echo(Stress__Stress_Service *s, ProtobufCPushStream *requests,
+	    ProtobufCPushStream *responses)
+{
 	(void) s;
-
-	test_assert(es != NULL);
-	es->base.send = echo_send;
-	es->base.input_descriptor = &stress__req__descriptor;
-	es->closure = closure;
-	es->closure_data = d;
-	if (first != NULL)
-		echo_send(&es->base, &first->base);
-	return &es->base;
+	requests->message = echo_message;
+	requests->end = echo_end;
+	requests->error = echo_error;
+	requests->reader_data = responses;
 }
 
 /* Runs in the server process: says "ready" on `out_fd` once it listens, then
@@ -198,8 +191,9 @@ static int warming;		/* the throw-away call that connects is out */
  * itself is counted in on_call_done). The call's id travels as the closure
  * data, so that no per-call memory is needed. */
 static void
-on_rsp(const Stress__Rsp *rsp, void *closure_data)
+on_rsp(const Stress__Rsp *rsp, const ProtobufCError *error, void *closure_data)
 {
+	(void) error;
 	if (rsp == NULL)
 		return;
 	replies_got++;
@@ -211,8 +205,10 @@ on_rsp(const Stress__Rsp *rsp, void *closure_data)
 /* One record of the answer to call `id`: it must be one the book has, for a
  * name that the query matches. */
 static void
-on_address(const Stress__Address *a, void *closure_data)
+on_address(const Stress__Address *a, const ProtobufCError *error,
+	   void *closure_data)
 {
+	(void) error;
 	int64_t id = (int64_t) (intptr_t) closure_data;
 	Row got;
 
@@ -265,22 +261,24 @@ start_one(void)
 		q.first_name = (char *) first;
 		q.last_name = (char *) last;
 		replies_expected += count_matches(first, last);
-		stress__stress__lookup(svc, &q, on_address, tag);
+		stress__stress__lookup(svc, &q, test_responses(
+			&stress__address__descriptor,
+			(ProtobufCClosure) on_address, tag));
 		break;
 	}
 	default: {
-		Stress__Req__InputStream *in =
-			stress__stress__echo(svc, NULL, on_rsp, tag);
+		TestUp *in = test_up(&stress__req__descriptor);
 		int i;
 
-		if (in == NULL)
-			break;
+		stress__stress__echo(svc, in->stream, test_responses(
+			&stress__rsp__descriptor, (ProtobufCClosure) on_rsp,
+			tag));
 		for (i = 0; i < cfg.echo_count; i++) {
 			req.sent_ns = now_ns();
-			if (stress__req__input_stream__send(in, &req))
+			if (test_send(in, &req.base))
 				replies_expected++;
 		}
-		stress__req__input_stream__send(in, NULL);	/* the end */
+		test_end(in);
 		break;
 	}
 	}
@@ -312,7 +310,7 @@ static void
 on_call_done(const ProtobufCMethodDescriptor *method,
 	const ProtobufCGrpc2CallStatus *call_status, void *user_data)
 {
-	ProtobufCGrpc2Status status = call_status->code;
+	ProtobufCErrorCode status = call_status->code;
 	const char *message = call_status->message;
 
 	(void) user_data;
@@ -320,7 +318,7 @@ on_call_done(const ProtobufCMethodDescriptor *method,
 		/* The connection is up. Say so, and wait for the others: the
 		 * loop has nothing else to do meanwhile. */
 		warming = 0;
-		if (status != PROTOBUF_C_GRPC2_OK) {
+		if (status != PROTOBUF_C_ERROR_OK) {
 			fprintf(stderr, "client %d: cannot connect: %s\n",
 				(int) getpid(), protobuf_c_grpc2_status_name(status));
 			_exit(1);
@@ -334,7 +332,7 @@ on_call_done(const ProtobufCMethodDescriptor *method,
 	}
 	pending--;
 	completed++;
-	if (status != PROTOBUF_C_GRPC2_OK) {
+	if (status != PROTOBUF_C_ERROR_OK) {
 		if (errors++ == 0)
 			fprintf(stderr, "client %d: %s failed: %s%s%s\n",
 				(int) getpid(), method ? method->name : "?",
@@ -351,9 +349,10 @@ on_call_done(const ProtobufCMethodDescriptor *method,
 
 
 static void
-on_warm(const Stress__Rsp *rsp, void *closure_data)
+on_warm(const Stress__Rsp *rsp, const ProtobufCError *error,
+	void *closure_data)
 {
-	(void) rsp; (void) closure_data;
+	(void) rsp; (void) error; (void) closure_data;
 }
 
 /* Runs in a client process; returns its exit status. */

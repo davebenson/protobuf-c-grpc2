@@ -39,10 +39,38 @@ static int64_t t_start;
 static void *tick_timer;
 
 static void
-on_address(const Stress__Address *a, void *closure_data)
+on_address(ProtobufCPushStream *responses, const ProtobufCMessage *message)
 {
-	(void) a;
-	(void) closure_data;
+	(void) responses;
+	(void) message;
+}
+
+/* The records arrive on a stream: how it finishes is for on_done(). */
+static void
+on_address_end(ProtobufCPushStream *responses)
+{
+	(void) responses;
+}
+
+static void
+on_address_error(ProtobufCPushStream *responses, const ProtobufCError *error)
+{
+	(void) responses; (void) error;
+}
+
+static ProtobufCPushStream *
+address_stream(void *data)
+{
+	ProtobufCPushStream *s = protobuf_c_push_stream_alloc(
+		&stress__address__descriptor, NULL);
+
+	if (s == NULL)
+		abort();
+	s->message = on_address;
+	s->end = on_address_end;
+	s->error = on_address_error;
+	s->reader_data = data;
+	return s;
 }
 
 static void
@@ -56,21 +84,21 @@ call(Conn *c)
 	q.first_name = (char *) first;
 	q.last_name = (char *) last;
 	c->pending++;
-	stress__stress__lookup(c->service, &q, on_address, c);
+	stress__stress__lookup(c->service, &q, address_stream(c));
 }
 
 static void
 on_done(const ProtobufCMethodDescriptor *method,
 	const ProtobufCGrpc2CallStatus *call_status, void *user_data)
 {
-	ProtobufCGrpc2Status status = call_status->code;
+	ProtobufCErrorCode status = call_status->code;
 	const char *message = call_status->message;
 
 	Conn *c = user_data;
 
 	(void) method;
 	c->pending--;
-	if (status != PROTOBUF_C_GRPC2_OK && errors++ == 0)
+	if (status != PROTOBUF_C_ERROR_OK && errors++ == 0)
 		fprintf(stderr, "load: a call failed: %s\n", message ? message : "?");
 	if (warming) {
 		n_warm++;

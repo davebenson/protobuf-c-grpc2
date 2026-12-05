@@ -19,14 +19,6 @@ static const ProtobufCFeatures token_2dresponse_2eproto__features_1_2_2_3_1_2 =
   2 /* json_format */
 };
 
-protobuf_c_boolean grpc2__oauth__token_response__input_stream__send
-                     (Grpc2__Oauth__TokenResponse__InputStream *stream,
-                      const Grpc2__Oauth__TokenResponse *message)
-{
-  assert(stream->base.input_descriptor == &grpc2__oauth__token_response__descriptor);
-  return stream->base.send(&stream->base,
-                           (const ProtobufCMessage *) message);
-}
 void   grpc2__oauth__token_response__init
                      (Grpc2__Oauth__TokenResponse         *message)
 {
@@ -84,7 +76,7 @@ static const ProtobufCFieldDescriptor grpc2__oauth__token_response__field_descri
     NULL,
     NULL,
     0,             /* flags */
-    0,&token_2dresponse_2eproto__features_1_2_2_3_1_2,NULL    /* reserved_flags,features,json_name */
+    0,&token_2dresponse_2eproto__features_1_2_2_3_1_2,"accessToken"    /* reserved_flags,features,json_name */
   },
   {
     "token_type",
@@ -96,7 +88,7 @@ static const ProtobufCFieldDescriptor grpc2__oauth__token_response__field_descri
     NULL,
     NULL,
     0,             /* flags */
-    0,&token_2dresponse_2eproto__features_1_2_2_3_1_2,NULL    /* reserved_flags,features,json_name */
+    0,&token_2dresponse_2eproto__features_1_2_2_3_1_2,"tokenType"    /* reserved_flags,features,json_name */
   },
   {
     "expires_in",
@@ -108,7 +100,7 @@ static const ProtobufCFieldDescriptor grpc2__oauth__token_response__field_descri
     NULL,
     NULL,
     0,             /* flags */
-    0,&token_2dresponse_2eproto__features_1_2_2_3_1_2,NULL    /* reserved_flags,features,json_name */
+    0,&token_2dresponse_2eproto__features_1_2_2_3_1_2,"expiresIn"    /* reserved_flags,features,json_name */
   },
   {
     "refresh_token",
@@ -120,7 +112,7 @@ static const ProtobufCFieldDescriptor grpc2__oauth__token_response__field_descri
     NULL,
     NULL,
     0,             /* flags */
-    0,&token_2dresponse_2eproto__features_1_2_2_3_1_2,NULL    /* reserved_flags,features,json_name */
+    0,&token_2dresponse_2eproto__features_1_2_2_3_1_2,"refreshToken"    /* reserved_flags,features,json_name */
   },
   {
     "error",
@@ -132,7 +124,7 @@ static const ProtobufCFieldDescriptor grpc2__oauth__token_response__field_descri
     NULL,
     NULL,
     0,             /* flags */
-    0,&token_2dresponse_2eproto__features_1_2_2_3_1_2,NULL    /* reserved_flags,features,json_name */
+    0,&token_2dresponse_2eproto__features_1_2_2_3_1_2,"error"    /* reserved_flags,features,json_name */
   },
   {
     "error_description",
@@ -144,7 +136,7 @@ static const ProtobufCFieldDescriptor grpc2__oauth__token_response__field_descri
     NULL,
     NULL,
     0,             /* flags */
-    0,&token_2dresponse_2eproto__features_1_2_2_3_1_2,NULL    /* reserved_flags,features,json_name */
+    0,&token_2dresponse_2eproto__features_1_2_2_3_1_2,"errorDescription"    /* reserved_flags,features,json_name */
   },
 };
 static const unsigned grpc2__oauth__token_response__field_indices_by_name[] = {
@@ -155,10 +147,24 @@ static const unsigned grpc2__oauth__token_response__field_indices_by_name[] = {
   3,   /* field[3] = refresh_token */
   1,   /* field[1] = token_type */
 };
+static const unsigned grpc2__oauth__token_response__field_indices_by_json_name[] = {
+  0,   /* field[0] = accessToken */
+  4,   /* field[4] = error */
+  5,   /* field[5] = errorDescription */
+  2,   /* field[2] = expiresIn */
+  3,   /* field[3] = refreshToken */
+  1,   /* field[1] = tokenType */
+};
 static const ProtobufCIntRange grpc2__oauth__token_response__number_ranges[1 + 1] =
 {
   { 1, 0 },
   { 0, 6 }
+};
+static const Grpc2__Oauth__TokenResponse grpc2__oauth__token_response__default_instance = GRPC2__OAUTH__TOKEN_RESPONSE__INIT;
+static const ProtobufCMessageDescriptorAux grpc2__oauth__token_response__descriptor_aux =
+{
+  sizeof(ProtobufCMessageDescriptorAux),
+  grpc2__oauth__token_response__field_indices_by_json_name
 };
 const ProtobufCMessageDescriptor grpc2__oauth__token_response__descriptor =
 {
@@ -174,5 +180,6 @@ const ProtobufCMessageDescriptor grpc2__oauth__token_response__descriptor =
   1,  grpc2__oauth__token_response__number_ranges,
   (ProtobufCMessageInit) grpc2__oauth__token_response__init,
   &token_2dresponse_2eproto__features_1_2_2_3_1_2,
-  NULL,NULL    /* reserved[23] */
+  &grpc2__oauth__token_response__default_instance,
+  &grpc2__oauth__token_response__descriptor_aux
 };

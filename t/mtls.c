@@ -29,25 +29,25 @@ greeter_say_hello(Example__Greeter_Service *s, const Example__HelloRequest *req,
 
 	snprintf(text, sizeof text, "Hello, %s as %s", req->name, p ? p : "-");
 	reply.message = text;
-	cl(&reply, d);
+	cl(&reply, NULL, d);
 }
 
 static void
 greeter_say_hello_many(Example__Greeter_Service *s,
 		       const Example__HelloRequest *req,
-		       Example__HelloReply_Closure cl, void *d)
+		       ProtobufCPushStream *responses)
 {
 	(void) s; (void) req;
-	cl(NULL, d);
+	protobuf_c_push_stream_end(responses);
 }
 
-static ProtobufCInputStream *
-greeter_collect(Example__Greeter_Service *s, const Example__HelloRequest *first,
+static void
+greeter_collect(Example__Greeter_Service *s, ProtobufCPushStream *requests,
 		Example__HelloReply_Closure cl, void *d)
 {
-	(void) s; (void) first;
-	cl(NULL, d);
-	return NULL;
+	(void) s;
+	protobuf_c_push_stream_discard(requests);
+	cl(NULL, NULL, d);
 }
 
 /* ---- the authenticator: the TLS identity is the principal ---- */
@@ -59,10 +59,10 @@ check(ProtobufCGrpc2ServerAuth *self, const ProtobufCGrpc2AuthCallInfo *info,
 {
 	(void) self; (void) headers; (void) n;
 	if (info->peer == NULL)
-		done(done_data, PROTOBUF_C_GRPC2_UNAUTHENTICATED,
+		done(done_data, PROTOBUF_C_ERROR_UNAUTHENTICATED,
 		     "no client certificate", NULL);
 	else
-		done(done_data, PROTOBUF_C_GRPC2_OK, NULL, info->peer);
+		done(done_data, PROTOBUF_C_ERROR_OK, NULL, info->peer);
 }
 
 static ProtobufCGrpc2ServerAuth peer_auth = { NULL, 0, check, NULL, NULL };
@@ -81,15 +81,15 @@ typedef struct {
 } Case;
 
 static Case cases[] = {
-	{ "required, certificate A",  0, 1, PROTOBUF_C_GRPC2_OK,
+	{ "required, certificate A",  0, 1, PROTOBUF_C_ERROR_OK,
 	  "Hello, c0 as " TEST_CLIENT_A_IDENTITY },
-	{ "required, certificate B",  0, 2, PROTOBUF_C_GRPC2_OK,
+	{ "required, certificate B",  0, 2, PROTOBUF_C_ERROR_OK,
 	  "Hello, c1 as " TEST_CLIENT_B_IDENTITY },
-	{ "required, none",           0, 0, PROTOBUF_C_GRPC2_UNAVAILABLE, NULL },
-	{ "required, untrusted",      0, 3, PROTOBUF_C_GRPC2_UNAVAILABLE, NULL },
-	{ "optional, certificate A",  1, 1, PROTOBUF_C_GRPC2_OK,
+	{ "required, none",           0, 0, PROTOBUF_C_ERROR_UNAVAILABLE, NULL },
+	{ "required, untrusted",      0, 3, PROTOBUF_C_ERROR_UNAVAILABLE, NULL },
+	{ "optional, certificate A",  1, 1, PROTOBUF_C_ERROR_OK,
 	  "Hello, c4 as " TEST_CLIENT_A_IDENTITY },
-	{ "optional, none: auth says no", 1, 0, PROTOBUF_C_GRPC2_UNAUTHENTICATED, NULL },
+	{ "optional, none: auth says no", 1, 0, PROTOBUF_C_ERROR_UNAUTHENTICATED, NULL },
 };
 #define N_CASES (sizeof cases / sizeof cases[0])
 
@@ -126,7 +126,7 @@ static void
 on_done(const ProtobufCMethodDescriptor *m,
 	const ProtobufCGrpc2CallStatus *call_status, void *ud)
 {
-	ProtobufCGrpc2Status status = call_status->code;
+	ProtobufCErrorCode status = call_status->code;
 	const char *msg = call_status->message;
 
 	Case *cs = ud;
@@ -138,8 +138,9 @@ on_done(const ProtobufCMethodDescriptor *m,
 }
 
 static void
-on_reply(const Example__HelloReply *r, void *ud)
+on_reply(const Example__HelloReply *r, const ProtobufCError *error, void *ud)
 {
+	(void) error;
 	Case *cs = ud;
 
 	if (r != NULL)

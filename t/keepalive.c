@@ -35,25 +35,25 @@ greeter_say_hello(Example__Greeter_Service *s, const Example__HelloRequest *req,
 		return;
 	}
 	reply.message = "hello";
-	cl(&reply, d);
+	cl(&reply, NULL, d);
 }
 
 static void
 greeter_say_hello_many(Example__Greeter_Service *s,
 		       const Example__HelloRequest *req,
-		       Example__HelloReply_Closure cl, void *d)
+		       ProtobufCPushStream *responses)
 {
 	(void) s; (void) req;
-	cl(NULL, d);
+	protobuf_c_push_stream_end(responses);
 }
 
-static ProtobufCInputStream *
-greeter_collect(Example__Greeter_Service *s, const Example__HelloRequest *first,
+static void
+greeter_collect(Example__Greeter_Service *s, ProtobufCPushStream *requests,
 		Example__HelloReply_Closure cl, void *d)
 {
-	(void) s; (void) first;
-	cl(NULL, d);
-	return NULL;
+	(void) s;
+	protobuf_c_push_stream_discard(requests);
+	cl(NULL, NULL, d);
 }
 
 /* ---- two connections, joined by hand ---- */
@@ -71,8 +71,9 @@ on_status(const ProtobufCGrpc2CallStatus *status, void *data)
 }
 
 static void
-on_reply(const Example__HelloReply *r, void *d)
+on_reply(const Example__HelloReply *r, const ProtobufCError *error, void *d)
 {
+	(void) error;
 	(void) r; (void) d;
 }
 
@@ -143,7 +144,7 @@ pair_free(Pair *p)
 	protobuf_c_grpc2_conn_free(p->c);
 	protobuf_c_grpc2_conn_free(p->s);
 	if (parked_cl != NULL) {
-		parked_cl(NULL, parked_data);
+		parked_cl(NULL, NULL, parked_data);
 		parked_cl = NULL;
 	}
 	protobuf_c_grpc2_server_free(p->server);
@@ -207,12 +208,12 @@ test_keepalive(void)
 	t = run_timers(&p, p.c, 2000, 0);
 	test_assert(t >= 100);
 	pair_free(&p);
-	test_assert(p.status == PROTOBUF_C_GRPC2_UNAVAILABLE);
+	test_assert(p.status == PROTOBUF_C_ERROR_UNAVAILABLE);
 
 	/* no calls, no pings (so nothing to miss) unless asked for */
 	pair_new(&p, &k, NULL);
 	pair_call(&p, "x");
-	test_assert(p.status == PROTOBUF_C_GRPC2_OK);
+	test_assert(p.status == PROTOBUF_C_ERROR_OK);
 	test_assert(run_timers(&p, p.c, 300, 0) == -1);
 	pair_free(&p);
 	pair_new(&p, &w, NULL);
@@ -230,7 +231,7 @@ test_keepalive(void)
 			.keepalive_without_calls = true }, NULL);
 	test_assert(run_timers(&p, p.c, 600, 1) == -1);
 	pair_call(&p, "x");
-	test_assert(p.status == PROTOBUF_C_GRPC2_OK);
+	test_assert(p.status == PROTOBUF_C_ERROR_OK);
 	pair_free(&p);
 	puts("keepalive: pings ok");
 }
@@ -268,7 +269,7 @@ test_conn_cancel(void)
 	/* the request was reset, and the connection is none the worse */
 	protobuf_c_grpc2_conn_cancel(p.c, id);
 	pair_call(&p, "x");
-	test_assert(p.status == PROTOBUF_C_GRPC2_OK);
+	test_assert(p.status == PROTOBUF_C_ERROR_OK);
 	pair_free(&p);
 	puts("keepalive: conn cancel ok");
 }
@@ -286,7 +287,7 @@ test_limits(void)
 	pair_new(&p, NULL, &idle);
 	pair_call(&p, "park");
 	test_assert(run_timers(&p, p.s, 300, 1) == -1);
-	parked_cl(NULL, parked_data);
+	parked_cl(NULL, NULL, parked_data);
 	parked_cl = NULL;
 	pump(&p);
 	t = run_timers(&p, p.s, 3000, 1);
@@ -303,11 +304,11 @@ test_limits(void)
 		Example__HelloReply reply = EXAMPLE__HELLO_REPLY__INIT;
 
 		reply.message = "late";
-		parked_cl(&reply, parked_data);
+		parked_cl(&reply, NULL, parked_data);
 		parked_cl = NULL;
 	}
 	pump(&p);
-	test_assert(p.status == PROTOBUF_C_GRPC2_OK);
+	test_assert(p.status == PROTOBUF_C_ERROR_OK);
 	test_assert(run_timers(&p, p.s, 3000, 1) >= 0);
 	/* ...and the client, which was told, closes its end too */
 	test_assert(run_timers(&p, p.c, 3000, 0) >= 0);
@@ -338,7 +339,7 @@ static void
 loop_status(const ProtobufCGrpc2CallStatus *status, void *data)
 {
 	(void) data;
-	if (status->code == PROTOBUF_C_GRPC2_OK) {
+	if (status->code == PROTOBUF_C_ERROR_OK) {
 		n_ok++;
 	} else {
 		n_failed++;
@@ -416,7 +417,7 @@ while_backing_off(const ProtobufCGrpc2CallStatus *status, void *data)
 	caller.status = keep_code;
 	caller.data = &n->at_once;
 	example__greeter__say_hello(&caller.service, &req, on_reply, NULL);
-	test_assert(n->at_once == PROTOBUF_C_GRPC2_UNAVAILABLE);
+	test_assert(n->at_once == PROTOBUF_C_ERROR_UNAVAILABLE);
 }
 
 /* protobuf_c_grpc2_client_next_call_id() and no begin_call */
@@ -448,7 +449,7 @@ test_next_call_id(void)
 	caller.data = &n;
 	example__greeter__say_hello(&caller.service, &req, on_reply, NULL);
 	test_loop_run(loop);	/* the failure, and then the backoff */
-	test_assert(n.first == PROTOBUF_C_GRPC2_UNAVAILABLE);
+	test_assert(n.first == PROTOBUF_C_ERROR_UNAVAILABLE);
 
 	/* cancelled by the ID asked for beforehand */
 	id = protobuf_c_grpc2_client_next_call_id(n.client);
@@ -458,7 +459,7 @@ test_next_call_id(void)
 	example__greeter__say_hello(&caller.service, &req, on_reply, NULL);
 	protobuf_c_grpc2_client_cancel(n.client, id);
 	test_loop_run(loop);
-	test_assert(status == PROTOBUF_C_GRPC2_CANCELLED);
+	test_assert(status == PROTOBUF_C_ERROR_CANCELLED);
 
 	protobuf_c_grpc2_client_free(n.client);
 	test_loop_run(loop);

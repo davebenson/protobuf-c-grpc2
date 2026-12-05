@@ -2,8 +2,8 @@
  * protobuf-c-grpc2: gRPC over HTTP/2 for protobuf-c, built on nghttp2-v2.
  *
  * Servers and clients are both described using the standard ProtobufCService
- * interface, including the streaming extensions of ProtobufCService::invoke
- * (see protobuf-c.h). Most programs give a server or client an I/O system and
+ * interface; streaming methods use ProtobufCPushStream (see
+ * protobuf-c-streams.h). Most programs give a server or client an I/O system and
  * let it run its own connections (see README.md).
  *
  * Underneath, the protocol is "sans-I/O", and the protobuf_c_grpc2_conn_*()
@@ -38,8 +38,8 @@
 #include <sys/types.h>
 
 #include <protobuf-c/protobuf-c.h>
+#include <protobuf-c/protobuf-c-streams.h>
 
-#include "protobuf-c-grpc2-status.h"
 #include "protobuf-c-grpc2-io.h"
 #include "protobuf-c-grpc2-stats.h"
 #include "protobuf-c-grpc2-auth.h"
@@ -48,8 +48,19 @@
 extern "C" {
 #endif
 
+/**
+ * How a call ended, as callbacks are told; the codes are gRPC's
+ * (ProtobufCErrorCode). The library fills these in, and may add members at the
+ * end: `struct_size` says how many it knows of.
+ */
+typedef struct ProtobufCGrpc2CallStatus {
+	size_t struct_size;
+	ProtobufCErrorCode code;
+	const char *message;		/* may be NULL */
+} ProtobufCGrpc2CallStatus;
+
 /** Upper-case name of a status code, e.g. "NOT_FOUND". */
-const char *protobuf_c_grpc2_status_name(ProtobufCGrpc2Status status);
+const char *protobuf_c_grpc2_status_name(ProtobufCErrorCode status);
 
 /** A set of services that connections can serve. */
 typedef struct ProtobufCGrpc2Server ProtobufCGrpc2Server;
@@ -57,8 +68,7 @@ typedef struct ProtobufCGrpc2Server ProtobufCGrpc2Server;
 typedef struct ProtobufCGrpc2Conn ProtobufCGrpc2Conn;
 
 /**
- * Called when a call finishes, on the client and the server alike. This is
- * how errors are reported for calls whose closure only sees a NULL message.
+ * Called when a call finishes, on the client and the server alike.
  * `status` is only valid during the callback. `method` is NULL on the server when the request
  * named no known method (or was not gRPC).
  */
@@ -168,6 +178,16 @@ void protobuf_c_grpc2_server_free(ProtobufCGrpc2Server *server);
 
 /**
  * Register a service, which is looked up by its descriptor's full name.
+ *
+ * What a handler is given:
+ *  - a stream of requests is finished with end() only if the client sent all
+ *    it meant to, and otherwise with error(): for a call that was reset, timed
+ *    out or lost its connection. If the handler answers first, the stream is
+ *    finished when the client stops (or when the connection goes).
+ *  - for a stream of responses, if the call is over before the handler
+ *    finishes the stream, its cancel() is called, once, if it set one. The
+ *    handler must still finish the stream. Messages written meanwhile are
+ *    dropped. pause() is never called yet.
  * Returns 0, or -1 if the descriptor has no name (CODE_SIZE) or the name is
  * already registered.
  */
@@ -182,13 +202,13 @@ ProtobufCGrpc2Conn *protobuf_c_grpc2_conn_client_new(const ProtobufCGrpc2ConnOpt
 
 /**
  * Free a connection. Pending client calls are completed with
- * PROTOBUF_C_GRPC2_UNAVAILABLE and pending server input streams are ended. A server
- * handler that still holds a response closure may keep calling it; the calls
- * are ignored, and the final one (NULL message, or the first response of a
- * non-output-streaming method) releases the call's memory. Handlers that
- * never finish their closure leak that memory.
- * ProtobufCInputStream objects still held by the application stay valid
- * (sending on them fails) until the application ends them.
+ * PROTOBUF_C_ERROR_UNAVAILABLE. On the server, streams of requests not yet
+ * complete are finished with an error, and streams of responses are cancelled.
+ * A server handler may go on using its response closure or stream; that is
+ * ignored, but the closure must still be called, and the stream finished, to
+ * release the call's memory.
+ * Streams of requests held by a client application stay valid (what is written
+ * to them is dropped) until the application finishes them.
  */
 void protobuf_c_grpc2_conn_free(ProtobufCGrpc2Conn *conn);
 
@@ -223,9 +243,10 @@ int64_t protobuf_c_grpc2_conn_get_timeout_ns(const ProtobufCGrpc2Conn *conn);
 /**
  * Handle expired timers, including call deadlines: a client call past its
  * deadline is cancelled (RST_STREAM CANCEL) and completes with
- * PROTOBUF_C_GRPC2_DEADLINE_EXCEEDED; a server call is answered with
- * DEADLINE_EXCEEDED. (The service handler is not told: it can keep running
- * and its later responses are ignored.) Returns a negative value if the
+ * PROTOBUF_C_ERROR_DEADLINE_EXCEEDED; a server call is answered with
+ * DEADLINE_EXCEEDED. (A server's handler of a unary method is not told: it can
+ * keep running and its response is ignored. For streaming methods see
+ * protobuf_c_grpc2_server_add_service().) Returns a negative value if the
  * connection must be closed. Must not free the connection from the
  * callbacks it triggers.
  */
@@ -247,10 +268,18 @@ int protobuf_c_grpc2_client_service_set_timeout_ms(ProtobufCService *service,
 /**
  * Get a client-side ProtobufCService for the given service descriptor. Use
  * it with the generated caller functions, or with its `invoke` directly.
- * Streaming flags in the method index are honoured; for a method with
- * INPUT_STREAMING the returned ProtobufCInputStream must be ended, with
- * send(NULL), by the caller; that also releases it. NULL is returned (and the
- * closure is called with NULL) if the call cannot be started.
+ *
+ * Every call has exactly one outcome. For a method with one response, the
+ * closure gets the response, once the server has reported OK, or else an
+ * error. A stream of responses is finished with end() after OK, or else with
+ * error(). Its cancel() (set by this library) cancels the call.
+ *
+ * For a stream of requests: writing to it queues the message (there is no
+ * flow control yet, so pause() is never called); end() half-closes the call;
+ * error() cancels it. The stream must be finished even if the outcome has
+ * arrived. If the call finishes first, the stream's cancel(), if the caller
+ * set one before the call, is called to say that no more is wanted; what is
+ * written after that is dropped.
  *
  * The service is owned by the connection and is freed with it; calling
  * protobuf_c_service_destroy() on it is a no-op.

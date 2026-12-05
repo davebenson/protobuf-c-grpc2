@@ -42,12 +42,6 @@ struct  Grpc2__Oauth__TokenResponse
 , NULL, NULL, 0, 0, NULL, NULL, NULL }
 
 
-typedef struct {
-  ProtobufCInputStream base;
-} Grpc2__Oauth__TokenResponse__InputStream;
-protobuf_c_boolean grpc2__oauth__token_response__input_stream__send
-                     (Grpc2__Oauth__TokenResponse__InputStream *stream,
-                      const Grpc2__Oauth__TokenResponse *message);
 /* Grpc2__Oauth__TokenResponse methods */
 void   grpc2__oauth__token_response__init
                      (Grpc2__Oauth__TokenResponse         *message);
@@ -71,6 +65,7 @@ void   grpc2__oauth__token_response__free_unpacked
 
 typedef void (*Grpc2__Oauth__TokenResponse_Closure)
                  (const Grpc2__Oauth__TokenResponse *message,
+                  const ProtobufCError *error,
                   void *closure_data);
 
 /* --- services --- */

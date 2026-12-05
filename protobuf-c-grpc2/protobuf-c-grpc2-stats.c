@@ -33,7 +33,7 @@ static void
 counters_end(Counters *c, int status)
 {
 	c->completed++;
-	if (status != PROTOBUF_C_GRPC2_OK)
+	if (status != PROTOBUF_C_ERROR_OK)
 		c->failed++;
 }
 
@@ -304,7 +304,7 @@ dclient_output(ProtobufCGrpc2StatsUpdater *u, void *m)
 }
 
 static void
-dserver_end(ProtobufCGrpc2StatsUpdater *u, void *m, ProtobufCGrpc2Status status)
+dserver_end(ProtobufCGrpc2StatsUpdater *u, void *m, ProtobufCErrorCode status)
 {
 	counters_end(&((DefaultServer *) u)->total, status);
 	if (m != NULL)
@@ -312,7 +312,7 @@ dserver_end(ProtobufCGrpc2StatsUpdater *u, void *m, ProtobufCGrpc2Status status)
 }
 
 static void
-dclient_end(ProtobufCGrpc2StatsUpdater *u, void *m, ProtobufCGrpc2Status status)
+dclient_end(ProtobufCGrpc2StatsUpdater *u, void *m, ProtobufCErrorCode status)
 {
 	counters_end(&((DefaultClient *) u)->total, status);
 	if (m != NULL)
@@ -320,7 +320,7 @@ dclient_end(ProtobufCGrpc2StatsUpdater *u, void *m, ProtobufCGrpc2Status status)
 }
 
 static void
-dserver_duration(ProtobufCGrpc2StatsUpdater *u, void *m, ProtobufCGrpc2Status status, uint64_t ns)
+dserver_duration(ProtobufCGrpc2StatsUpdater *u, void *m, ProtobufCErrorCode status, uint64_t ns)
 {
 	(void) status;
 	counters_duration(&((DefaultServer *) u)->total, ns);
@@ -329,7 +329,7 @@ dserver_duration(ProtobufCGrpc2StatsUpdater *u, void *m, ProtobufCGrpc2Status st
 }
 
 static void
-dclient_duration(ProtobufCGrpc2StatsUpdater *u, void *m, ProtobufCGrpc2Status status, uint64_t ns)
+dclient_duration(ProtobufCGrpc2StatsUpdater *u, void *m, ProtobufCErrorCode status, uint64_t ns)
 {
 	(void) status;
 	counters_duration(&((DefaultClient *) u)->total, ns);
@@ -572,28 +572,28 @@ sclient_output(ProtobufCGrpc2StatsUpdater *u, void *m)
 }
 
 static void
-sserver_end(ProtobufCGrpc2StatsUpdater *u, void *m, ProtobufCGrpc2Status status)
+sserver_end(ProtobufCGrpc2StatsUpdater *u, void *m, ProtobufCErrorCode status)
 {
 	(void) m;
 	counters_end(&((SmallServer *) u)->total, status);
 }
 
 static void
-sclient_end(ProtobufCGrpc2StatsUpdater *u, void *m, ProtobufCGrpc2Status status)
+sclient_end(ProtobufCGrpc2StatsUpdater *u, void *m, ProtobufCErrorCode status)
 {
 	(void) m;
 	counters_end(&((SmallClient *) u)->total, status);
 }
 
 static void
-sserver_duration(ProtobufCGrpc2StatsUpdater *u, void *m, ProtobufCGrpc2Status status, uint64_t ns)
+sserver_duration(ProtobufCGrpc2StatsUpdater *u, void *m, ProtobufCErrorCode status, uint64_t ns)
 {
 	(void) m; (void) status;
 	counters_duration(&((SmallServer *) u)->total, ns);
 }
 
 static void
-sclient_duration(ProtobufCGrpc2StatsUpdater *u, void *m, ProtobufCGrpc2Status status, uint64_t ns)
+sclient_duration(ProtobufCGrpc2StatsUpdater *u, void *m, ProtobufCErrorCode status, uint64_t ns)
 {
 	(void) m; (void) status;
 	counters_duration(&((SmallClient *) u)->total, ns);

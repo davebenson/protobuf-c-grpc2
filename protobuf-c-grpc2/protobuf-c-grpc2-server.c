@@ -76,22 +76,59 @@ protobuf_c_grpc2__server_shared_unref(ServerShared *shared)
 }
 
 /* What a handler of a thread_safe server calls instead of the call's own
- * closure. One per call, alive until the final response has been given, and
- * holding a reference to `shared` so that it works even if the server is
- * freed first. (The call itself is kept alive by the reference the closure
- * holds, as for any closure.) */
+ * closure. One per call, alive until the response has been given, and holding
+ * a reference to `shared` so that it works even if the server is freed first.
+ * (The call itself is kept alive by the reference the closure holds, as for
+ * any closure.) */
 typedef struct {
 	ServerShared *shared;
 	struct Call *call;
 	const ProtobufCMessageDescriptor *output;	/* of the response */
-	bool output_streaming;
 } SafeClosure;
+
+/* A message and an error, copied so as to cross to the loop thread. */
+typedef struct {
+	uint8_t *data;			/* the packed message, if any */
+	size_t len;
+	bool has_message;
+	bool has_error;
+	ProtobufCErrorCode code;
+	char *text;
+} Parcel;
+
+static void
+parcel_clear(Parcel *p)
+{
+	free(p->data);
+	free(p->text);
+}
+
+static int
+parcel_fill(Parcel *p, const ProtobufCMessage *msg, const ProtobufCError *error)
+{
+	if (msg != NULL) {
+		size_t n = protobuf_c_message_get_packed_size(msg);
+
+		p->data = malloc(n ? n : 1);
+		if (p->data == NULL)
+			return -1;
+		protobuf_c_message_pack(msg, p->data);
+		p->len = n;
+		p->has_message = true;
+	}
+	if (error != NULL) {
+		p->has_error = true;
+		p->code = error->code;
+		if (error->message != NULL &&
+		    (p->text = strdup(error->message)) == NULL)
+			return -1;
+	}
+	return 0;
+}
 
 typedef struct {
 	SafeClosure *sc;
-	uint8_t *data;			/* the packed response, if any */
-	size_t len;
-	bool has_message;
+	Parcel parcel;
 } Response;
 
 static void
@@ -101,16 +138,9 @@ safe_closure_free(SafeClosure *sc)
 	free(sc);
 }
 
-static int
-safe_closure_is_final(const SafeClosure *sc, const ProtobufCMessage *msg)
-{
-	return msg == NULL || !sc->output_streaming;
-}
-
 void *
 protobuf_c_grpc2__safe_closure_new(ServerShared *shared, struct Call *call,
-				   const ProtobufCMessageDescriptor *output,
-				   bool output_streaming)
+				   const ProtobufCMessageDescriptor *output)
 {
 	SafeClosure *sc = calloc(1, sizeof(*sc));
 
@@ -120,7 +150,6 @@ protobuf_c_grpc2__safe_closure_new(ServerShared *shared, struct Call *call,
 	shared->refs++;
 	sc->call = call;
 	sc->output = output;
-	sc->output_streaming = output_streaming;
 	return sc;
 }
 
@@ -130,58 +159,215 @@ response_run(void *arg)
 	Response *r = arg;
 	SafeClosure *sc = r->sc;
 	ProtobufCMessage *m = NULL;
-	bool final;
+	ProtobufCError error = { r->parcel.code, r->parcel.text };
 
-	if (r->has_message)
-		m = protobuf_c_message_unpack(sc->output, NULL, r->len, r->data);
-	final = safe_closure_is_final(sc, r->has_message ? (void *) r : NULL);
 	/* a response that cannot be unpacked (it was packed from a valid
 	 * message, so only out of memory) ends the call as a failure */
-	protobuf_c_grpc2__server_respond(sc->call,
-					 r->has_message && m == NULL ? NULL : m);
+	if (r->parcel.has_message)
+		m = protobuf_c_message_unpack(sc->output, NULL, r->parcel.len,
+					      r->parcel.data);
+	protobuf_c_grpc2__server_respond(sc->call, m,
+					 r->parcel.has_error ? &error : NULL);
 	if (m != NULL)
 		protobuf_c_message_free_unpacked(m, NULL);
-	free(r->data);
+	parcel_clear(&r->parcel);
 	free(r);
-	if (final)
-		safe_closure_free(sc);
+	safe_closure_free(sc);
 }
 
 void
-protobuf_c_grpc2__safe_closure(const ProtobufCMessage *msg, void *data)
+protobuf_c_grpc2__safe_closure(const ProtobufCMessage *msg,
+			       const ProtobufCError *error, void *data)
 {
 	SafeClosure *sc = data;
 	Response *r;
 
 	if (pthread_equal(pthread_self(), sc->shared->home)) {
-		bool final = safe_closure_is_final(sc, msg);
-
-		protobuf_c_grpc2__server_respond(sc->call, msg);
-		if (final)
-			safe_closure_free(sc);
+		protobuf_c_grpc2__server_respond(sc->call, msg, error);
+		safe_closure_free(sc);
 		return;
 	}
 	r = calloc(1, sizeof(*r));
-	if (r != NULL && msg != NULL) {
-		size_t n = protobuf_c_message_get_packed_size(msg);
-
-		r->data = malloc(n ? n : 1);
-		if (r->data != NULL) {
-			protobuf_c_message_pack(msg, r->data);
-			r->len = n;
-			r->has_message = true;
-		}
-		else {
-			free(r);
-			r = NULL;
-		}
-	}
-	if (r != NULL)
-		r->sc = sc;
 	/* nowhere to report a failure to: the response would be lost and the
 	 * call would never end */
-	if (r == NULL || sc->shared->io->post(sc->shared->io, response_run, r) != 0)
+	if (r == NULL || parcel_fill(&r->parcel, msg, error) != 0)
 		abort();
+	r->sc = sc;
+	if (sc->shared->io->post(sc->shared->io, response_run, r) != 0)
+		abort();
+}
+
+/* ------------------------------------------------------------------ */
+/* streams of responses */
+
+/* Freed on the loop thread, once the handler has finished the stream. With a
+ * thread_safe server `mu` guards `stream`: the loop holds it while calling the
+ * stream's cancel(), so that the handler's thread cannot finish (and free) the
+ * stream meanwhile. */
+struct ResponseStream {
+	ServerShared *shared;		/* NULL unless thread_safe */
+	struct Call *call;
+	const ProtobufCMessageDescriptor *output;
+	pthread_mutex_t mu;
+	ProtobufCPushStream *stream;	/* NULL once finished */
+};
+
+typedef struct {
+	ResponseStream *rs;
+	bool last;			/* end() or error() */
+	Parcel parcel;
+} StreamOp;
+
+static void
+responses_free(ResponseStream *rs)
+{
+	if (rs->shared != NULL) {
+		pthread_mutex_destroy(&rs->mu);
+		protobuf_c_grpc2__server_shared_unref(rs->shared);
+	}
+	free(rs);
+}
+
+static void
+stream_op_run(void *arg)
+{
+	StreamOp *op = arg;
+	ResponseStream *rs = op->rs;
+	ProtobufCError error = { op->parcel.code, op->parcel.text };
+	ProtobufCMessage *m;
+
+	if (op->last) {
+		protobuf_c_grpc2__server_stream_done(
+			rs->call, op->parcel.has_error ? &error : NULL);
+		responses_free(rs);
+	} else {
+		m = protobuf_c_message_unpack(rs->output, NULL, op->parcel.len,
+					      op->parcel.data);
+		if (m != NULL) {
+			protobuf_c_grpc2__server_stream_message(rs->call, m);
+			protobuf_c_message_free_unpacked(m, NULL);
+		} else {
+			abort();	/* as below */
+		}
+	}
+	parcel_clear(&op->parcel);
+	free(op);
+}
+
+static int
+responses_foreign(const ResponseStream *rs)
+{
+	return rs->shared != NULL &&
+	       !pthread_equal(pthread_self(), rs->shared->home);
+}
+
+static void
+stream_op_post(ResponseStream *rs, bool last, const ProtobufCMessage *msg,
+	       const ProtobufCError *error)
+{
+	StreamOp *op = calloc(1, sizeof(*op));
+
+	/* a response lost in silence would look like success */
+	if (op == NULL || parcel_fill(&op->parcel, msg, error) != 0)
+		abort();
+	op->rs = rs;
+	op->last = last;
+	if (rs->shared->io->post(rs->shared->io, stream_op_run, op) != 0)
+		abort();
+}
+
+static void
+responses_message(ProtobufCPushStream *stream, const ProtobufCMessage *msg)
+{
+	ResponseStream *rs = stream->reader_data;
+
+	if (responses_foreign(rs))
+		stream_op_post(rs, false, msg, NULL);
+	else
+		protobuf_c_grpc2__server_stream_message(rs->call, msg);
+}
+
+static void
+responses_finish(ProtobufCPushStream *stream, const ProtobufCError *error)
+{
+	ResponseStream *rs = stream->reader_data;
+
+	if (rs->shared != NULL) {
+		pthread_mutex_lock(&rs->mu);
+		rs->stream = NULL;
+		pthread_mutex_unlock(&rs->mu);
+	} else {
+		rs->stream = NULL;
+	}
+	if (responses_foreign(rs)) {
+		stream_op_post(rs, true, NULL, error);
+		return;
+	}
+	protobuf_c_grpc2__server_stream_done(rs->call, error);
+	responses_free(rs);
+}
+
+static void
+responses_end(ProtobufCPushStream *stream)
+{
+	responses_finish(stream, NULL);
+}
+
+static void
+responses_error(ProtobufCPushStream *stream, const ProtobufCError *error)
+{
+	static const ProtobufCError unknown = {
+		PROTOBUF_C_ERROR_UNKNOWN, "method failed"
+	};
+
+	/* a failure must never look like success */
+	responses_finish(stream, error != NULL ? error : &unknown);
+}
+
+ResponseStream *
+protobuf_c_grpc2__responses_new(ServerShared *shared, struct Call *call,
+				const ProtobufCMessageDescriptor *output,
+				ProtobufCPushStream **stream)
+{
+	ResponseStream *rs = calloc(1, sizeof(*rs));
+	ProtobufCPushStream *s;
+
+	if (rs == NULL)
+		return NULL;
+	s = protobuf_c_push_stream_alloc(output, NULL);
+	if (s == NULL || (shared != NULL &&
+			  pthread_mutex_init(&rs->mu, NULL) != 0)) {
+		if (s != NULL)
+			protobuf_c_push_stream_free(s);
+		free(rs);
+		return NULL;
+	}
+	rs->shared = shared;
+	if (shared != NULL)
+		shared->refs++;
+	rs->call = call;
+	rs->output = output;
+	rs->stream = s;
+	s->message = responses_message;
+	s->end = responses_end;
+	s->error = responses_error;
+	s->reader_data = rs;
+	*stream = s;
+	return rs;
+}
+
+void
+protobuf_c_grpc2__responses_cancel(ResponseStream *rs)
+{
+	if (rs->shared == NULL) {
+		if (rs->stream != NULL)
+			protobuf_c_push_stream_cancel(rs->stream);
+		return;
+	}
+	pthread_mutex_lock(&rs->mu);
+	if (rs->stream != NULL)
+		protobuf_c_push_stream_cancel(rs->stream);
+	pthread_mutex_unlock(&rs->mu);
 }
 
 /* ------------------------------------------------------------------ */

@@ -590,31 +590,75 @@ protobuf_c_grpc2__client_is_foreign(const ProtobufCGrpc2Client *c)
 	return c->thread_safe && !pthread_equal(pthread_self(), c->home);
 }
 
-/* The request side of a call started from another thread: what is sent on it
- * is queued behind the call itself, and the loop passes it to the real stream
- * (which only the loop thread touches). */
+/*
+ * The request stream of a call started from another thread. The application
+ * writes its stream on its own thread; what it writes is queued behind the
+ * call itself, and the loop passes it on to `real`, a stream of the loop
+ * thread's own which the call reads. `mu` guards `user`: the loop holds it
+ * while passing a cancel() on, so that the application's thread cannot finish
+ * (and free) its stream meanwhile.
+ */
 typedef struct {
-	ProtobufCInputStream base;	/* must be first */
 	ProtobufCGrpc2Client *client;
-	ProtobufCInputStream *real;	/* NULL if the call did not start */
+	pthread_mutex_t mu;
+	ProtobufCPushStream *user;	/* NULL once finished */
+	bool lost;			/* a message could not be queued */
+	ProtobufCPushStream *real;	/* loop thread only */
 } ForeignSink;
 
-enum { OP_CALL, OP_SEND, OP_END, OP_CANCEL };
+enum { OP_CALL, OP_SEND, OP_END, OP_ABORT, OP_CANCEL };
 
 typedef struct Op {
 	int64_t cancel_id;		/* OP_CANCEL */
 	ProtobufCGrpc2Client *client;
 	int kind;
 	ProtobufCGrpc2__Target target;	/* OP_CALL */
-	unsigned index_and_flags;
-	ProtobufCClosure closure;
-	void *closure_data;
-	ForeignSink *sink;		/* OP_SEND, OP_END; OP_CALL if streaming */
+	ProtobufCInvokeData data;	/* OP_CALL */
+	ForeignSink *sink;		/* not OP_CANCEL, if requests stream */
 	const ProtobufCMessageDescriptor *desc;	/* of the packed message */
-	uint8_t *data;
+	uint8_t *data_packed;
 	size_t len;
 	bool has_message;
 } Op;
+
+/* What the cancel() of a stream of responses needs, on whatever thread. */
+typedef struct {
+	ProtobufCGrpc2Client *client;
+	int64_t call_id;
+} ResponsesWriter;
+
+static void
+foreign_responses_cancel(ProtobufCPushStream *s)
+{
+	ResponsesWriter *w = s->writer_data;
+
+	protobuf_c_grpc2_client_cancel(w->client, w->call_id);
+}
+
+static void
+foreign_responses_destroy(ProtobufCPushStream *s)
+{
+	free(s->writer_data);
+}
+
+static void
+foreign_sink_free(ForeignSink *fs)
+{
+	pthread_mutex_destroy(&fs->mu);
+	free(fs);
+}
+
+/* The cancel() of `real`: the call wants no more requests. */
+static void
+foreign_real_cancel(ProtobufCPushStream *real)
+{
+	ForeignSink *fs = real->writer_data;
+
+	pthread_mutex_lock(&fs->mu);
+	if (fs->user != NULL)
+		protobuf_c_push_stream_cancel(fs->user);
+	pthread_mutex_unlock(&fs->mu);
+}
 
 int64_t
 protobuf_c_grpc2__client_new_call_id(ProtobufCGrpc2Client *c)
@@ -645,6 +689,7 @@ op_run(void *arg)
 {
 	Op *op = arg;
 	ProtobufCGrpc2Client *c = op->client;
+	ForeignSink *fs = op->sink;
 	ProtobufCMessage *m = NULL;
 
 	if (op->kind == OP_CALL) {
@@ -653,43 +698,59 @@ op_run(void *arg)
 		protobuf_c_grpc2__idmap_remove(&c->queued, op->target.call_id);
 		pthread_mutex_unlock(&c->mu);
 	}
-	if (op->has_message) {
-		m = protobuf_c_message_unpack(op->desc, NULL, op->len, op->data);
-		if (m == NULL && op->kind == OP_CALL)
-			protobuf_c_grpc2__fail_unstarted(
-				&op->target, NULL, NULL, NULL, op->closure,
-				op->closure_data, PROTOBUF_C_GRPC2_INTERNAL,
-				"cannot send request");
-	}
+	if (op->has_message)
+		m = protobuf_c_message_unpack(op->desc, NULL, op->len,
+					      op->data_packed);
 	switch (op->kind) {
 	case OP_CALL:
-		if (!op->has_message || m != NULL) {
-			ProtobufCInputStream *real =
-				protobuf_c_grpc2__client_invoke_local(
-					&op->target, op->index_and_flags, m,
-					op->closure, op->closure_data);
-			if (op->sink != NULL)
-				op->sink->real = real;
-			else if (real != NULL)
-				real->send(real, NULL);	/* cannot happen */
+		if (op->has_message && m == NULL) {
+			protobuf_c_grpc2__fail_unstarted(
+				&op->target, NULL, NULL, NULL, &op->data,
+				PROTOBUF_C_ERROR_INTERNAL,
+				"cannot send request");
+			break;
 		}
+		op->data.input = m;
+		op->data.requests = fs != NULL ? fs->real : NULL;
+		protobuf_c_grpc2__client_invoke_local(&op->target, &op->data,
+						      true);
 		break;
 	case OP_SEND:
-		if (op->sink->real != NULL && m != NULL)
-			op->sink->real->send(op->sink->real, m);
+		if (m != NULL)
+			protobuf_c_push_stream_message(fs->real, m);
+		else {			/* out of memory: not a whole upload */
+			ProtobufCError error = {
+				PROTOBUF_C_ERROR_RESOURCE_EXHAUSTED,
+				"out of memory"
+			};
+
+			protobuf_c_push_stream_error(fs->real, &error);
+			fs->real = protobuf_c_push_stream_alloc(op->desc, NULL);
+			if (fs->real == NULL)
+				abort();
+			protobuf_c_push_stream_discard(fs->real);
+		}
 		break;
 	case OP_END:
-		if (op->sink->real != NULL)
-			op->sink->real->send(op->sink->real, NULL);
-		free(op->sink);
+		protobuf_c_push_stream_end(fs->real);
+		foreign_sink_free(fs);
 		break;
+	case OP_ABORT: {
+		ProtobufCError error = {
+			PROTOBUF_C_ERROR_CANCELLED, "cancelled"
+		};
+
+		protobuf_c_push_stream_error(fs->real, &error);
+		foreign_sink_free(fs);
+		break;
+	}
 	case OP_CANCEL:
 		client_cancel_started(c, op->cancel_id);
 		break;
 	}
 	if (m != NULL)
 		protobuf_c_message_free_unpacked(m, NULL);
-	free(op->data);
+	free(op->data_packed);
 	free(op);
 
 	/* the client may only go once nothing posted is left to run */
@@ -732,12 +793,12 @@ op_new(ProtobufCGrpc2Client *c, int kind, const ProtobufCMessageDescriptor *desc
 	if (msg != NULL) {
 		size_t n = protobuf_c_message_get_packed_size(msg);
 
-		op->data = malloc(n ? n : 1);
-		if (op->data == NULL) {
+		op->data_packed = malloc(n ? n : 1);
+		if (op->data_packed == NULL) {
 			free(op);
 			return NULL;
 		}
-		protobuf_c_message_pack(msg, op->data);
+		protobuf_c_message_pack(msg, op->data_packed);
 		op->len = n;
 		op->desc = desc;
 		op->has_message = true;
@@ -745,22 +806,81 @@ op_new(ProtobufCGrpc2Client *c, int kind, const ProtobufCMessageDescriptor *desc
 	return op;
 }
 
-static protobuf_c_boolean
-foreign_sink_send(ProtobufCInputStream *s, const ProtobufCMessage *msg)
-{
-	ForeignSink *fs = (ForeignSink *) s;
-	Op *op = op_new(fs->client, msg != NULL ? OP_SEND : OP_END,
-			s->input_descriptor, msg);
+/* The reader's methods of the application's own request stream. */
 
-	if (op == NULL)
-		return 0;
-	op->sink = fs;
-	if (op_post(fs->client, op) != 0) {
-		free(op->data);
+static void
+foreign_sink_message(ProtobufCPushStream *s, const ProtobufCMessage *msg)
+{
+	ForeignSink *fs = s->reader_data;
+	Op *op;
+
+	if (fs->lost)
+		return;
+	op = op_new(fs->client, OP_SEND, s->descriptor, msg);
+	if (op != NULL) {
+		op->sink = fs;
+		if (op_post(fs->client, op) == 0)
+			return;
+		free(op->data_packed);
 		free(op);
-		return 0;
 	}
-	return 1;	/* the end of the stream frees `fs` when it has run */
+	fs->lost = true;	/* so the upload must not look complete */
+}
+
+static void
+foreign_sink_finish(ProtobufCPushStream *s, int kind)
+{
+	ForeignSink *fs = s->reader_data;
+	Op *op;
+
+	pthread_mutex_lock(&fs->mu);
+	fs->user = NULL;
+	pthread_mutex_unlock(&fs->mu);
+	if (fs->lost)
+		kind = OP_ABORT;
+	op = op_new(fs->client, kind, NULL, NULL);
+	if (op == NULL)
+		return;			/* the call is left to its deadline */
+	op->sink = fs;
+	if (op_post(fs->client, op) != 0)
+		free(op);		/* the client is closing */
+}
+
+static void
+foreign_sink_end(ProtobufCPushStream *s)
+{
+	foreign_sink_finish(s, OP_END);
+}
+
+static void
+foreign_sink_error(ProtobufCPushStream *s, const ProtobufCError *error)
+{
+	(void) error;
+	foreign_sink_finish(s, OP_ABORT);
+}
+
+/* The two streams of a ForeignSink, wired to each other. */
+static ForeignSink *
+foreign_sink_new(ProtobufCGrpc2Client *c, ProtobufCPushStream *user)
+{
+	ForeignSink *fs = calloc(1, sizeof(*fs));
+
+	if (fs == NULL)
+		return NULL;
+	fs->client = c;
+	fs->user = user;
+	if (pthread_mutex_init(&fs->mu, NULL) != 0) {
+		free(fs);
+		return NULL;
+	}
+	fs->real = protobuf_c_push_stream_alloc(user->descriptor, NULL);
+	if (fs->real == NULL) {
+		foreign_sink_free(fs);
+		return NULL;
+	}
+	fs->real->cancel = foreign_real_cancel;
+	fs->real->writer_data = fs;
+	return fs;
 }
 
 void
@@ -792,56 +912,73 @@ protobuf_c_grpc2_client_cancel(ProtobufCGrpc2Client *c, int64_t call_id)
 	client_cancel_started(c, call_id);
 }
 
-ProtobufCInputStream *
+void
 protobuf_c_grpc2__client_invoke_foreign(const ProtobufCGrpc2__Target *t,
-					unsigned index_and_flags,
-					const ProtobufCMessage *input,
-					ProtobufCClosure closure,
-					void *closure_data)
+					const ProtobufCInvokeData *data)
 {
 	ProtobufCGrpc2Client *c = t->client;
 	ProtobufCService *service = t->handle;
-	int status = PROTOBUF_C_GRPC2_RESOURCE_EXHAUSTED;
+	int status = PROTOBUF_C_ERROR_RESOURCE_EXHAUSTED;
 	const char *why = "out of memory";
-	unsigned index = index_and_flags & ~PROTOBUF_C_STREAMING_MASK;
-	const ProtobufCMethodDescriptor *m = &service->descriptor->methods[index];
+	const ProtobufCMethodDescriptor *m =
+		&service->descriptor->methods[data->method_index];
 	ForeignSink *sink = NULL;
+	ResponsesWriter *writer = NULL;
 	ProtobufCGrpc2__Target failed = *t;
-	Op *op = op_new(c, OP_CALL, m->input, input);
+	Op *op = op_new(c, OP_CALL, m->input, data->input);
 
 	if (op == NULL)
 		goto fail;
 	op->target = *t;
-	op->index_and_flags = index_and_flags;
-	op->closure = closure;
-	op->closure_data = closure_data;
-	if (index_and_flags & PROTOBUF_C_INPUT_STREAMING) {
-		sink = calloc(1, sizeof(*sink));
+	op->data = *data;
+	if (data->requests != NULL) {
+		sink = foreign_sink_new(c, data->requests);
 		if (sink == NULL)
 			goto fail;
-		sink->base.send = foreign_sink_send;
-		sink->base.input_descriptor = m->input;
-		sink->client = c;
 		op->sink = sink;
 	}
-	/* The ID is given out here, before the loop has the call: it is listed
-	 * first, so that a cancellation finds it. */
-	if (op->target.begin_call != NULL) {
+	/* The ID is given out here, before the loop has the call, if it is
+	 * needed here: it is listed first, so that a cancellation finds it. */
+	if (op->target.begin_call != NULL || data->responses != NULL) {
 		int listed;
 
 		op->target.call_id = protobuf_c_grpc2__client_new_call_id(c);
+		if (data->responses != NULL) {
+			writer = malloc(sizeof(*writer));
+			if (writer == NULL) {
+				failed.call_id = 0;
+				goto fail;
+			}
+			writer->client = c;
+			writer->call_id = op->target.call_id;
+			data->responses->cancel = foreign_responses_cancel;
+			data->responses->writer_data = writer;
+			data->responses->writer_destroy =
+				foreign_responses_destroy;
+		}
 		pthread_mutex_lock(&c->mu);
 		listed = protobuf_c_grpc2__idmap_insert(&c->queued,
 							op->target.call_id, op);
 		pthread_mutex_unlock(&c->mu);
-		protobuf_c_grpc2__tell_begin(&op->target, op->target.call_id, m);
+		if (op->target.begin_call != NULL)
+			protobuf_c_grpc2__tell_begin(&op->target,
+						     op->target.call_id, m);
 		if (listed != 0) {
 			failed = op->target;
 			goto fail;
 		}
 	}
+	/* the reader's part of the requests, before invoke() returns */
+	if (sink != NULL) {
+		ProtobufCPushStream *s = data->requests;
+
+		s->message = foreign_sink_message;
+		s->end = foreign_sink_end;
+		s->error = foreign_sink_error;
+		s->reader_data = sink;
+	}
 	if (op_post(c, op) != 0) {
-		status = PROTOBUF_C_GRPC2_UNAVAILABLE;
+		status = PROTOBUF_C_ERROR_UNAVAILABLE;
 		why = "the client is closing";
 		pthread_mutex_lock(&c->mu);
 		protobuf_c_grpc2__idmap_remove(&c->queued, op->target.call_id);
@@ -849,18 +986,21 @@ protobuf_c_grpc2__client_invoke_foreign(const ProtobufCGrpc2__Target *t,
 		failed = op->target;	/* begin_call is not to run again */
 		goto fail;
 	}
-	return sink != NULL ? &sink->base : NULL;
+	return;
 fail:
 	if (op != NULL) {
-		free(op->data);
+		free(op->data_packed);
 		free(op);
 	}
-	free(sink);
+	if (sink != NULL) {
+		protobuf_c_push_stream_free(sink->real);
+		foreign_sink_free(sink);
+	}
 	/* the client is closing, or out of memory: reported here, on the
 	 * calling thread, as the loop cannot be asked */
-	protobuf_c_grpc2__fail_unstarted(&failed, NULL, NULL, m, closure,
-					 closure_data, status, why);
-	return NULL;
+	protobuf_c_grpc2__refuse_requests(data->requests);
+	protobuf_c_grpc2__fail_unstarted(&failed, NULL, NULL, m, data, status,
+					 why);
 }
 
 /* ------------------------------------------------------------------ */
@@ -882,9 +1022,12 @@ sync_destroy(ProtobufCMessage *response)
 }
 
 static void
-sync_response(const ProtobufCMessage *msg, void *data)
+sync_response(const ProtobufCMessage *msg, const ProtobufCError *error,
+	      void *data)
 {
 	SyncCall *s = data;
+
+	(void) error;		/* the status says the same */
 
 	if (msg != NULL)
 		s->result.response =
@@ -895,13 +1038,13 @@ sync_response(const ProtobufCMessage *msg, void *data)
 
 /* used when there is no memory for a copy */
 static const ProtobufCGrpc2CallStatus status_no_memory = {
-	sizeof status_no_memory, PROTOBUF_C_GRPC2_RESOURCE_EXHAUSTED,
+	sizeof status_no_memory, PROTOBUF_C_ERROR_RESOURCE_EXHAUSTED,
 	"out of memory"
 };
 
 /* A result's own copy: the struct and its message in one allocation. */
 static const ProtobufCGrpc2CallStatus *
-status_new(ProtobufCGrpc2Status code, const char *message)
+status_new(ProtobufCErrorCode code, const char *message)
 {
 	size_t n = message != NULL ? strlen(message) + 1 : 0;
 	ProtobufCGrpc2CallStatus *st = malloc(sizeof(*st) + n);
@@ -920,17 +1063,17 @@ static void
 sync_status(const ProtobufCGrpc2CallStatus *status, void *data)
 {
 	SyncCall *s = data;
-	ProtobufCGrpc2Status code = status->code;
+	ProtobufCErrorCode code = status->code;
 	const char *message = status->message;
 
 	if (s->status_fn != NULL)
 		s->status_fn(status, s->status_data);
-	if (code == PROTOBUF_C_GRPC2_OK && s->result.response == NULL) {
-		code = PROTOBUF_C_GRPC2_INTERNAL;
+	if (code == PROTOBUF_C_ERROR_OK && s->result.response == NULL) {
+		code = PROTOBUF_C_ERROR_INTERNAL;
 		message = "no response";
 	}
 	s->result.status = status_new(code, message);
-	if (s->result.status->code != PROTOBUF_C_GRPC2_OK &&
+	if (s->result.status->code != PROTOBUF_C_ERROR_OK &&
 	    s->result.response != NULL) {
 		sync_destroy(s->result.response);
 		s->result.response = NULL;
@@ -944,7 +1087,7 @@ sync_status(const ProtobufCGrpc2CallStatus *status, void *data)
 }
 
 static ProtobufCGrpc2SyncCallResult
-sync_refused(ProtobufCGrpc2Status code, const char *message)
+sync_refused(ProtobufCErrorCode code, const char *message)
 {
 	ProtobufCGrpc2SyncCallResult r;
 
@@ -963,34 +1106,41 @@ protobuf_c_grpc2_client_call_sync(ProtobufCService *service,
 	SyncCall s;
 
 	if (protobuf_c_grpc2__resolve(service, &t) != 0)
-		return sync_refused(PROTOBUF_C_GRPC2_INVALID_ARGUMENT,
+		return sync_refused(PROTOBUF_C_ERROR_INVALID_ARGUMENT,
 				    "not a client service");
 	if (method_index >= service->descriptor->n_methods)
-		return sync_refused(PROTOBUF_C_GRPC2_INVALID_ARGUMENT,
+		return sync_refused(PROTOBUF_C_ERROR_INVALID_ARGUMENT,
 				    "no such method");
 	m = &service->descriptor->methods[method_index];
-	if ((m->flags & PROTOBUF_C_STREAMING_MASK) != 0)
-		return sync_refused(PROTOBUF_C_GRPC2_INVALID_ARGUMENT,
+	if (m->flags != 0)
+		return sync_refused(PROTOBUF_C_ERROR_INVALID_ARGUMENT,
 				    "a streaming method");
 	if (input == NULL || input->descriptor != m->input)
-		return sync_refused(PROTOBUF_C_GRPC2_INVALID_ARGUMENT,
+		return sync_refused(PROTOBUF_C_ERROR_INVALID_ARGUMENT,
 				    "wrong request type");
 	if (t.client == NULL || !protobuf_c_grpc2__client_is_foreign(t.client))
-		return sync_refused(PROTOBUF_C_GRPC2_FAILED_PRECONDITION,
+		return sync_refused(PROTOBUF_C_ERROR_FAILED_PRECONDITION,
 				    "needs a thread_safe client and a thread "
 				    "other than its loop's");
 	memset(&s, 0, sizeof s);
 	if (pthread_mutex_init(&s.mu, NULL) != 0)
-		return sync_refused(PROTOBUF_C_GRPC2_RESOURCE_EXHAUSTED, NULL);
+		return sync_refused(PROTOBUF_C_ERROR_RESOURCE_EXHAUSTED, NULL);
 	if (pthread_cond_init(&s.cond, NULL) != 0) {
 		pthread_mutex_destroy(&s.mu);
-		return sync_refused(PROTOBUF_C_GRPC2_RESOURCE_EXHAUSTED, NULL);
+		return sync_refused(PROTOBUF_C_ERROR_RESOURCE_EXHAUSTED, NULL);
 	}
 	s.status_fn = t.status_fn;
 	s.status_data = t.status_data;
 	t.status_fn = sync_status;
 	t.status_data = &s;
-	protobuf_c_grpc2__invoke(&t, method_index, input, sync_response, &s);
+	{
+		ProtobufCInvokeData data = {
+			sizeof data, method_index, input, NULL, NULL,
+			sync_response, &s
+		};
+
+		protobuf_c_grpc2__invoke(&t, &data);
+	}
 	pthread_mutex_lock(&s.mu);
 	while (!s.done)
 		pthread_cond_wait(&s.cond, &s.mu);
