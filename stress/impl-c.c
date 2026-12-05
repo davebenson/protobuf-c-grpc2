@@ -309,9 +309,12 @@ finish(void *arg)
 
 /* Called once for every finished call, whatever its type. */
 static void
-on_call_done(const ProtobufCMethodDescriptor *method, ProtobufCGrpc2Status status,
-	     const char *message, void *user_data)
+on_call_done(const ProtobufCMethodDescriptor *method,
+	const ProtobufCGrpc2CallStatus *call_status, void *user_data)
 {
+	ProtobufCGrpc2Status status = call_status->code;
+	const char *message = call_status->message;
+
 	(void) user_data;
 	if (warming) {
 		/* The connection is up. Say so, and wait for the others: the

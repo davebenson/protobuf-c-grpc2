@@ -45,9 +45,12 @@ finish_cb(uv_timer_t *t)
 /* Called once for every finished call, whatever its type. This is also
  * where errors show up: closures only see a NULL message. */
 static void
-on_call_done(const ProtobufCMethodDescriptor *method, ProtobufCGrpc2Status status,
-	     const char *message, void *user_data)
+on_call_done(const ProtobufCMethodDescriptor *method,
+	const ProtobufCGrpc2CallStatus *call_status, void *user_data)
 {
+	ProtobufCGrpc2Status status = call_status->code;
+	const char *message = call_status->message;
+
 	(void) user_data;
 
 	printf("client: %s finished: %s%s%s\n", method->name,

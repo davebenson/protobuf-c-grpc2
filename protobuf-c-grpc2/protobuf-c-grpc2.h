@@ -59,12 +59,11 @@ typedef struct ProtobufCGrpc2Conn ProtobufCGrpc2Conn;
 /**
  * Called when a call finishes, on the client and the server alike. This is
  * how errors are reported for calls whose closure only sees a NULL message.
- * `message` may be NULL. `method` is NULL on the server when the request
+ * `status` is only valid during the callback. `method` is NULL on the server when the request
  * named no known method (or was not gRPC).
  */
 typedef void (*ProtobufCGrpc2CallDoneFn)(const ProtobufCMethodDescriptor *method,
-					 ProtobufCGrpc2Status status,
-					 const char *message,
+					 const ProtobufCGrpc2CallStatus *status,
 					 void *user_data);
 
 /*
@@ -473,13 +472,9 @@ void protobuf_c_grpc2_client_free(ProtobufCGrpc2Client *client);
 /* ------------------------------------------------------------------ */
 /* Per-call settings and status */
 
-/**
- * The final status of one call. `message` may be NULL, and is only valid
- * during the callback.
- */
-typedef void (*ProtobufCGrpc2StatusFn)(ProtobufCGrpc2Status status,
-				       const char *message,
-				       void *status_data);
+/** The final status of one call; `status` is only valid during it. */
+typedef void (*ProtobufCGrpc2StatusFn)(const ProtobufCGrpc2CallStatus *status,
+				       void *data);
 
 /**
  * A service handle with settings of its own, which the program allocates
@@ -489,8 +484,8 @@ typedef void (*ProtobufCGrpc2StatusFn)(ProtobufCGrpc2Status status,
  *
  *   ProtobufCGrpc2ClientCaller caller;
  *   protobuf_c_grpc2_client_caller_init(&caller, handle);
- *   caller.status_fn = on_status;
- *   caller.status_data = state;
+ *   caller.status = on_status;
+ *   caller.data = state;
  *   example__greeter__say_hello(&caller.service, &req, on_reply, state);
  *
  * A call takes what it needs from the caller as it is made, so the caller may
@@ -507,8 +502,8 @@ typedef struct ProtobufCGrpc2ClientCaller {
 	 * caller, after the last invocation of its response closure, calls
 	 * that could not be started included. It runs where the closure does.
 	 */
-	ProtobufCGrpc2StatusFn status_fn;
-	void *status_data;
+	ProtobufCGrpc2StatusFn status;
+	void *data;			/* passed to the callbacks */
 	ProtobufCService *handle;	/* private */
 } ProtobufCGrpc2ClientCaller;
 
@@ -525,8 +520,8 @@ int protobuf_c_grpc2_client_caller_init_sized(
 
 /** What protobuf_c_grpc2_client_call_sync() returns. */
 typedef struct ProtobufCGrpc2SyncCallResult {
-	ProtobufCGrpc2Status status;
-	char *status_message;		/* may be NULL */
+	/** Never NULL until the result is cleared. */
+	const ProtobufCGrpc2CallStatus *status;
 	ProtobufCMessage *response;	/* NULL unless status is OK */
 	void (*destroy)(ProtobufCMessage *response);
 } ProtobufCGrpc2SyncCallResult;
@@ -536,7 +531,7 @@ typedef struct ProtobufCGrpc2SyncCallResult {
  * of a `thread_safe` client: elsewhere (where waiting would deadlock, or
  * nothing could deliver the answer) it returns FAILED_PRECONDITION at once.
  * `service` is a client's service handle, or the `service` of a
- * ProtobufCGrpc2ClientCaller (whose timeout applies, and whose status_fn is
+ * ProtobufCGrpc2ClientCaller (whose timeout applies, and whose status callback is
  * called, on the loop thread, before this returns). A method that streams, an
  * index out of range or a request of the wrong type gives INVALID_ARGUMENT.
  *
@@ -551,7 +546,7 @@ ProtobufCGrpc2SyncCallResult protobuf_c_grpc2_client_call_sync(
 	ProtobufCService *service, unsigned method_index,
 	const ProtobufCMessage *input);
 
-/** Free the message and the response; the result may be cleared again. */
+/** Free the status and the response; the result may be cleared again. */
 void protobuf_c_grpc2_sync_call_result_clear(
 	ProtobufCGrpc2SyncCallResult *result);
 

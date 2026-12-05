@@ -340,6 +340,29 @@ nv_lit(const char *name, const char *value)
 	return nv;
 }
 
+void
+protobuf_c_grpc2__tell_status(ProtobufCGrpc2StatusFn fn, int code,
+			      const char *message, void *data)
+{
+	ProtobufCGrpc2CallStatus st = {
+		sizeof st, (ProtobufCGrpc2Status) code, message
+	};
+
+	fn(&st, data);
+}
+
+void
+protobuf_c_grpc2__call_done(ProtobufCGrpc2CallDoneFn fn,
+			    const ProtobufCMethodDescriptor *method, int code,
+			    const char *message, void *user_data)
+{
+	ProtobufCGrpc2CallStatus st = {
+		sizeof st, (ProtobufCGrpc2Status) code, message
+	};
+
+	fn(method, &st, user_data);
+}
+
 /* ------------------------------------------------------------------ */
 /* call lifetime */
 
@@ -656,10 +679,9 @@ static void
 call_report_done(Call *c, int status, const char *message)
 {
 	if (c->conn != NULL && c->conn->options.on_call_done != NULL)
-		c->conn->options.on_call_done(c->method,
-					      (ProtobufCGrpc2Status) status,
-					      message,
-					      c->conn->options.user_data);
+		protobuf_c_grpc2__call_done(c->conn->options.on_call_done,
+					    c->method, status, message,
+					    c->conn->options.user_data);
 }
 
 static void
@@ -1195,8 +1217,8 @@ client_complete(Call *c, int status, const char *message)
 			c->closure(NULL, c->closure_data);
 	}
 	if (c->status_fn != NULL)	/* the very last thing */
-		c->status_fn((ProtobufCGrpc2Status) status, message,
-			     c->status_data);
+		protobuf_c_grpc2__tell_status(c->status_fn, status, message,
+					      c->status_data);
 	call_unref(c);
 }
 
@@ -1448,13 +1470,14 @@ protobuf_c_grpc2__client_invoke_local(ProtobufCService *service,
 			protobuf_c_grpc2__client_options(cs->client);
 		count_instant_failure(su, d, index);
 		if (o->on_call_done != NULL)
-			o->on_call_done(m, PROTOBUF_C_GRPC2_UNAVAILABLE,
-					"connection failed; backing off",
-					o->user_data);
+			protobuf_c_grpc2__call_done(o->on_call_done, m,
+						    PROTOBUF_C_GRPC2_UNAVAILABLE,
+						    "connection failed; backing off",
+						    o->user_data);
 		if (closure != NULL)
 			closure(NULL, closure_data);
 		if (status_fn != NULL)
-			status_fn(PROTOBUF_C_GRPC2_UNAVAILABLE,
+			protobuf_c_grpc2__tell_status(status_fn, PROTOBUF_C_GRPC2_UNAVAILABLE,
 				  "connection failed; backing off", status_data);
 		return NULL;
 	}
@@ -1463,7 +1486,7 @@ protobuf_c_grpc2__client_invoke_local(ProtobufCService *service,
 		if (closure != NULL)
 			closure(NULL, closure_data);
 		if (status_fn != NULL)
-			status_fn(PROTOBUF_C_GRPC2_UNAVAILABLE,
+			protobuf_c_grpc2__tell_status(status_fn, PROTOBUF_C_GRPC2_UNAVAILABLE,
 				  "no connection", status_data);
 		return NULL;
 	}
@@ -1478,7 +1501,7 @@ protobuf_c_grpc2__client_invoke_local(ProtobufCService *service,
 		if (closure != NULL)
 			closure(NULL, closure_data);
 		if (status_fn != NULL)
-			status_fn(PROTOBUF_C_GRPC2_RESOURCE_EXHAUSTED,
+			protobuf_c_grpc2__tell_status(status_fn, PROTOBUF_C_GRPC2_RESOURCE_EXHAUSTED,
 				  "out of memory", status_data);
 		return NULL;
 	}
@@ -1594,8 +1617,8 @@ protobuf_c_grpc2__resolve(ProtobufCService *service, ProtobufCGrpc2__Target *t)
 			? given->struct_size : sizeof caller);
 		t->handle = caller.handle;
 		t->timeout_ms = caller.timeout_ms;
-		t->status_fn = caller.status_fn;
-		t->status_data = caller.status_data;
+		t->status_fn = caller.status;
+		t->status_data = caller.data;
 	} else if (service->invoke == client_invoke) {
 		t->handle = service;
 		t->timeout_ms = ((ClientService *) service)->timeout_ms;

@@ -153,11 +153,11 @@ status callback, and works with the generated callers:
     ProtobufCGrpc2ClientCaller caller;
     protobuf_c_grpc2_client_caller_init(&caller, svc);
     caller.timeout_ms = 500;
-    caller.status_fn = on_status;       /* (status, message, status_data) */
-    caller.status_data = state;
+    caller.status = on_status;      /* (const ProtobufCGrpc2CallStatus *, data) */
+    caller.data = state;
     example__greeter__say_hello(&caller.service, &req, on_reply, state);
 
-`status_fn` runs exactly once for every call, after the last invocation of the
+The `status` callback runs exactly once for every call, after the last invocation of the
 response closure, calls that could not be started included. A call copies what
 it needs, so the caller may go out of scope while the call is in flight.
 

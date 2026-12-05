@@ -82,9 +82,12 @@ start_server(void)
 }
 
 static void
-on_call_done(const ProtobufCMethodDescriptor *m, ProtobufCGrpc2Status status, const char *msg,
-	     void *ud)
+on_call_done(const ProtobufCMethodDescriptor *m,
+	const ProtobufCGrpc2CallStatus *call_status, void *ud)
 {
+	ProtobufCGrpc2Status status = call_status->code;
+	const char *msg = call_status->message;
+
 	(void) m; (void) msg; (void) ud;
 	if (probing) {
 		sync_status = status;
@@ -192,9 +195,12 @@ static int free_test_done;
 static int free_test_status = -1;
 
 static void
-free_test_call_done(const ProtobufCMethodDescriptor *m, ProtobufCGrpc2Status status,
-		    const char *msg, void *ud)
+free_test_call_done(const ProtobufCMethodDescriptor *m,
+	const ProtobufCGrpc2CallStatus *call_status, void *ud)
 {
+	ProtobufCGrpc2Status status = call_status->code;
+	const char *msg = call_status->message;
+
 	(void) m; (void) msg; (void) ud;
 	free_test_done++;
 	free_test_status = status;

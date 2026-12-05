@@ -146,9 +146,12 @@ greeter_collect(Example__Greeter_Service *service, const Example__HelloRequest *
 /* ---- assembling the server ---- */
 
 static void
-on_call_done(const ProtobufCMethodDescriptor *method, ProtobufCGrpc2Status status,
-	     const char *message, void *user_data)
+on_call_done(const ProtobufCMethodDescriptor *method,
+	const ProtobufCGrpc2CallStatus *call_status, void *user_data)
 {
+	ProtobufCGrpc2Status status = call_status->code;
+	const char *message = call_status->message;
+
 	(void) user_data;
 	fprintf(stderr, "server: %s finished: %s%s%s\n",
 		method ? method->name : "(unknown method)",

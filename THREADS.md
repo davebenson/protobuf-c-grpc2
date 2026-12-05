@@ -41,11 +41,12 @@ call and wait for it:
 
     ProtobufCGrpc2SyncCallResult r =
         protobuf_c_grpc2_client_call_sync(svc, 0 /* method index */, &req.base);
-    if (r.status == PROTOBUF_C_GRPC2_OK)
+    if (r.status->code == PROTOBUF_C_GRPC2_OK)
         use((Example__HelloReply *) r.response);
     else
-        fprintf(stderr, "%s: %s\n", protobuf_c_grpc2_status_name(r.status),
-                r.status_message ? r.status_message : "");
+        fprintf(stderr, "%s: %s\n",
+                protobuf_c_grpc2_status_name(r.status->code),
+                r.status->message ? r.status->message : "");
     protobuf_c_grpc2_sync_call_result_clear(&r);
 
 The response is a copy in one allocation, freed by `clear` (through

@@ -267,8 +267,12 @@ watchdog_cb(void *unused)
 }
 
 static void
-on_done(const ProtobufCMethodDescriptor *m, ProtobufCGrpc2Status status, const char *msg, void *ud)
+on_done(const ProtobufCMethodDescriptor *m,
+	const ProtobufCGrpc2CallStatus *call_status, void *ud)
 {
+	ProtobufCGrpc2Status status = call_status->code;
+	const char *msg = call_status->message;
+
 	(void) m; (void) msg; (void) ud;
 	if (finished)		/* the parked call, ended by the client's free */
 		return;

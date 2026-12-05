@@ -170,6 +170,14 @@ ProtobufCInputStream *protobuf_c_grpc2__client_invoke_local(
 	ProtobufCClosure closure, void *closure_data,
 	ProtobufCGrpc2StatusFn status_fn, void *status_data);
 
+/* Build the struct and call `fn` (not NULL) with it. */
+void protobuf_c_grpc2__tell_status(ProtobufCGrpc2StatusFn fn, int code,
+				   const char *message, void *data);
+void protobuf_c_grpc2__call_done(ProtobufCGrpc2CallDoneFn fn,
+				 const ProtobufCMethodDescriptor *method,
+				 int code, const char *message,
+				 void *user_data);
+
 /* A client service handle, or a caller around one, taken apart. */
 typedef struct {
 	ProtobufCService *handle;	/* the client service handle */

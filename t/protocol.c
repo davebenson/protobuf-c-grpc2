@@ -598,8 +598,12 @@ static uint32_t seen_reset_code;
 static int got_reply;
 
 static void
-cb_done(const ProtobufCMethodDescriptor *m, ProtobufCGrpc2Status status, const char *msg, void *ud)
+cb_done(const ProtobufCMethodDescriptor *m,
+	const ProtobufCGrpc2CallStatus *call_status, void *ud)
 {
+	ProtobufCGrpc2Status status = call_status->code;
+	const char *msg = call_status->message;
+
 	(void) m; (void) ud;
 	last_status = status;
 	snprintf(last_msg, sizeof last_msg, "%s", msg ? msg : "");

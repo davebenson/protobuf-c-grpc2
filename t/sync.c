@@ -138,14 +138,14 @@ rec_reply(const Example__HelloReply *r, void *d)
 }
 
 static void
-rec_status(ProtobufCGrpc2Status status, const char *message, void *d)
+rec_status(const ProtobufCGrpc2CallStatus *status, void *d)
 {
 	Record *rec = d;
-	(void) message;
 
 	test_assert(pthread_equal(pthread_self(), main_thread));
 	rec->statuses++;
-	rec->status = status;
+	test_assert(status->struct_size >= sizeof *status);
+	rec->status = status->code;
 	rec->replies_at_status = rec->replies;
 	rec->ends_at_status = rec->ends;
 }
@@ -167,8 +167,8 @@ caller_for(ProtobufCGrpc2ClientCaller *caller, ProtobufCService *handle,
 	   Record *rec)
 {
 	test_assert(protobuf_c_grpc2_client_caller_init(caller, handle) == 0);
-	caller->status_fn = rec_status;
-	caller->status_data = rec;
+	caller->status = rec_status;
+	caller->data = rec;
 }
 
 /* each call's caller is gone (and scribbled on) before the call is over */
@@ -227,16 +227,16 @@ say(ProtobufCService *service, const char *name)
 static void
 expect(ProtobufCGrpc2SyncCallResult r, ProtobufCGrpc2Status status)
 {
-	if (r.status != status)
+	if (r.status->code != status)
 		fprintf(stderr, "sync: status %s (%s), want %s\n",
-			protobuf_c_grpc2_status_name(r.status),
-			r.status_message ? r.status_message : "",
+			protobuf_c_grpc2_status_name(r.status->code),
+			r.status->message ? r.status->message : "",
 			protobuf_c_grpc2_status_name(status));
-	test_assert(r.status == status);
+	test_assert(r.status->code == status);
 	test_assert((r.response != NULL) == (status == PROTOBUF_C_GRPC2_OK));
 	test_assert((r.destroy != NULL) == (r.response != NULL));
 	protobuf_c_grpc2_sync_call_result_clear(&r);
-	test_assert(r.response == NULL && r.status_message == NULL);
+	test_assert(r.response == NULL && r.status == NULL);
 	protobuf_c_grpc2_sync_call_result_clear(&r);	/* harmless */
 }
 
@@ -256,7 +256,7 @@ worker(void *unused)
 		snprintf(name, sizeof name, "w%d", i);
 		snprintf(want, sizeof want, "Hello, w%d!", i);
 		r = say(svc, name);
-		test_assert(r.status == PROTOBUF_C_GRPC2_OK);
+		test_assert(r.status->code == PROTOBUF_C_GRPC2_OK);
 		test_assert(r.response->descriptor == &example__hello_reply__descriptor);
 		test_assert(strcmp(((Example__HelloReply *) r.response)->message,
 				   want) == 0);
@@ -264,7 +264,7 @@ worker(void *unused)
 	}
 
 	r = say(svc, "none");
-	test_assert(r.status != PROTOBUF_C_GRPC2_OK && r.response == NULL);
+	test_assert(r.status->code != PROTOBUF_C_GRPC2_OK && r.response == NULL);
 	protobuf_c_grpc2_sync_call_result_clear(&r);
 
 	/* a caller's timeout applies, and its status_fn has run on return */

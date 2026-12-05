@@ -60,9 +60,12 @@ call(Conn *c)
 }
 
 static void
-on_done(const ProtobufCMethodDescriptor *method, ProtobufCGrpc2Status status,
-	const char *message, void *user_data)
+on_done(const ProtobufCMethodDescriptor *method,
+	const ProtobufCGrpc2CallStatus *call_status, void *user_data)
 {
+	ProtobufCGrpc2Status status = call_status->code;
+	const char *message = call_status->message;
+
 	Conn *c = user_data;
 
 	(void) method;

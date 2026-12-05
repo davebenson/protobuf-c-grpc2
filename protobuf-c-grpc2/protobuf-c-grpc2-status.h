@@ -2,6 +2,8 @@
 #ifndef PROTOBUF_C_GRPC2_STATUS_H
 #define PROTOBUF_C_GRPC2_STATUS_H
 
+#include <stddef.h>
+
 /** gRPC status codes. */
 typedef enum {
 	PROTOBUF_C_GRPC2_OK = 0,
@@ -22,5 +24,15 @@ typedef enum {
 	PROTOBUF_C_GRPC2_DATA_LOSS = 15,
 	PROTOBUF_C_GRPC2_UNAUTHENTICATED = 16
 } ProtobufCGrpc2Status;
+
+/**
+ * How a call ended, as callbacks are told. The library fills these in, and
+ * may add members at the end: `struct_size` says how many it knows of.
+ */
+typedef struct ProtobufCGrpc2CallStatus {
+	size_t struct_size;
+	ProtobufCGrpc2Status code;
+	const char *message;		/* may be NULL */
+} ProtobufCGrpc2CallStatus;
 
 #endif

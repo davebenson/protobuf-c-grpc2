@@ -20,9 +20,12 @@ on_address(const Stress__Address *a, void *closure_data)
 }
 
 static void
-on_done(const ProtobufCMethodDescriptor *method, ProtobufCGrpc2Status code,
-	const char *message, void *user_data)
+on_done(const ProtobufCMethodDescriptor *method,
+	const ProtobufCGrpc2CallStatus *call_status, void *user_data)
 {
+	ProtobufCGrpc2Status code = call_status->code;
+	const char *message = call_status->message;
+
 	(void) method;
 	(void) user_data;
 	if (code != PROTOBUF_C_GRPC2_OK)

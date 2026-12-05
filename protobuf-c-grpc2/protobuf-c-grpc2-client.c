@@ -550,9 +550,10 @@ op_run(void *arg)
 			if (op->closure != NULL)
 				op->closure(NULL, op->closure_data);
 			if (op->status_fn != NULL)
-				op->status_fn(PROTOBUF_C_GRPC2_INTERNAL,
-					      "cannot send request",
-					      op->status_data);
+				protobuf_c_grpc2__tell_status(op->status_fn,
+							      PROTOBUF_C_GRPC2_INTERNAL,
+							      "cannot send request",
+							      op->status_data);
 		}
 	}
 	switch (op->kind) {
@@ -709,7 +710,8 @@ fail:
 	if (closure != NULL)
 		closure(NULL, closure_data);
 	if (status_fn != NULL)
-		status_fn((ProtobufCGrpc2Status) status, why, status_data);
+		protobuf_c_grpc2__tell_status(status_fn, status, why,
+					      status_data);
 	return NULL;
 }
 
@@ -743,20 +745,45 @@ sync_response(const ProtobufCMessage *msg, void *data)
 		s->result.destroy = sync_destroy;
 }
 
+/* used when there is no memory for a copy */
+static const ProtobufCGrpc2CallStatus status_no_memory = {
+	sizeof status_no_memory, PROTOBUF_C_GRPC2_RESOURCE_EXHAUSTED,
+	"out of memory"
+};
+
+/* A result's own copy: the struct and its message in one allocation. */
+static const ProtobufCGrpc2CallStatus *
+status_new(ProtobufCGrpc2Status code, const char *message)
+{
+	size_t n = message != NULL ? strlen(message) + 1 : 0;
+	ProtobufCGrpc2CallStatus *st = malloc(sizeof(*st) + n);
+
+	if (st == NULL)
+		return &status_no_memory;
+	st->struct_size = sizeof(*st);
+	st->code = code;
+	st->message = NULL;
+	if (message != NULL)
+		st->message = memcpy(st + 1, message, n);
+	return st;
+}
+
 static void
-sync_status(ProtobufCGrpc2Status status, const char *message, void *data)
+sync_status(const ProtobufCGrpc2CallStatus *status, void *data)
 {
 	SyncCall *s = data;
+	ProtobufCGrpc2Status code = status->code;
+	const char *message = status->message;
 
 	if (s->status_fn != NULL)
-		s->status_fn(status, message, s->status_data);
-	if (status == PROTOBUF_C_GRPC2_OK && s->result.response == NULL) {
-		status = PROTOBUF_C_GRPC2_INTERNAL;
+		s->status_fn(status, s->status_data);
+	if (code == PROTOBUF_C_GRPC2_OK && s->result.response == NULL) {
+		code = PROTOBUF_C_GRPC2_INTERNAL;
 		message = "no response";
 	}
-	s->result.status = status;
-	s->result.status_message = dup_or_null(message);
-	if (status != PROTOBUF_C_GRPC2_OK && s->result.response != NULL) {
+	s->result.status = status_new(code, message);
+	if (s->result.status->code != PROTOBUF_C_GRPC2_OK &&
+	    s->result.response != NULL) {
 		sync_destroy(s->result.response);
 		s->result.response = NULL;
 		s->result.destroy = NULL;
@@ -769,13 +796,12 @@ sync_status(ProtobufCGrpc2Status status, const char *message, void *data)
 }
 
 static ProtobufCGrpc2SyncCallResult
-sync_refused(ProtobufCGrpc2Status status, const char *message)
+sync_refused(ProtobufCGrpc2Status code, const char *message)
 {
 	ProtobufCGrpc2SyncCallResult r;
 
 	memset(&r, 0, sizeof r);
-	r.status = status;
-	r.status_message = dup_or_null(message);
+	r.status = status_new(code, message);
 	return r;
 }
 
@@ -833,6 +859,7 @@ protobuf_c_grpc2_sync_call_result_clear(ProtobufCGrpc2SyncCallResult *result)
 		result->destroy(result->response);
 	result->response = NULL;
 	result->destroy = NULL;
-	free(result->status_message);
-	result->status_message = NULL;
+	if (result->status != &status_no_memory)
+		free((void *) result->status);
+	result->status = NULL;
 }

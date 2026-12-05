@@ -120,9 +120,12 @@ static int fast_fail_status;
 static void finish_cb(void *unused);
 
 static void
-on_call_done(const ProtobufCMethodDescriptor *m, ProtobufCGrpc2Status status, const char *msg,
-	     void *ud)
+on_call_done(const ProtobufCMethodDescriptor *m,
+	const ProtobufCGrpc2CallStatus *call_status, void *ud)
 {
+	ProtobufCGrpc2Status status = call_status->code;
+	const char *msg = call_status->message;
+
 	(void) m; (void) msg; (void) ud;
 	if (probing) {
 		fast_fail_status = status;

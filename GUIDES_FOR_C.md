@@ -250,20 +250,21 @@ time remaining is sent as `grpc-timeout`. Servers enforce it, and have
 
 [Guide](https://grpc.io/docs/guides/error/)
 
-**Clients** get every call's status and message, from `status_fn`,
+**Clients** get every call's status and message, from the caller's `status`,
 `on_call_done`, or the result of `protobuf_c_grpc2_client_call_sync()`:
 
     static void
-    on_status(ProtobufCGrpc2Status status, const char *message, void *data)
+    on_status(const ProtobufCGrpc2CallStatus *status, void *data)
     {
-        if (status != PROTOBUF_C_GRPC2_OK)
-            fprintf(stderr, "%s: %s\n", protobuf_c_grpc2_status_name(status),
-                    message ? message : "");
+        if (status->code != PROTOBUF_C_GRPC2_OK)
+            fprintf(stderr, "%s: %s\n",
+                    protobuf_c_grpc2_status_name(status->code),
+                    status->message ? status->message : "");
     }
 
 The response closure alone only sees `NULL` on failure. For a unary call the
-response can arrive and the status still be an error, so decide success in
-`status_fn`.
+response can arrive and the status still be an error, so decide success in the
+`status` callback.
 
 **Servers cannot choose a status.** A handler can respond, or call its closure
 with `NULL`, which for a unary method is `UNKNOWN` ("method failed"), and for a
@@ -506,7 +507,7 @@ To retry yourself:
 
 * Retry only operations that are safe to repeat, normally on `UNAVAILABLE`.
 * Retry **from a timer**, with a growing, randomised delay. Do not call again
-  directly from `status_fn`: while the client is backing off, a call fails
+  directly from the `status` callback: while the client is backing off, a call fails
   inside the call itself, so that would recurse without end.
 
 **To improve**
