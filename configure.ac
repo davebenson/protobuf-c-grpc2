@@ -176,10 +176,14 @@ AM_CONDITIONAL([BUILD_EPOLL_TESTS],
                [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a "$have_epoll" = yes])
 AM_CONDITIONAL([BUILD_EPOLL_ENDPOINTS_TEST],
                [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a "$have_epoll" = yes -a "$have_openssl" = yes])
+AM_CONDITIONAL([BUILD_EPOLL_GNUTLS_ENDPOINTS_TEST],
+               [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a "$have_epoll" = yes -a "$have_gnutls" = yes])
 AM_CONDITIONAL([BUILD_URING_TESTS],
                [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a "$have_uring" = yes])
 AM_CONDITIONAL([BUILD_URING_ENDPOINTS_TEST],
                [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a "$have_uring" = yes -a "$have_openssl" = yes])
+AM_CONDITIONAL([BUILD_URING_GNUTLS_ENDPOINTS_TEST],
+               [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a "$have_uring" = yes -a "$have_gnutls" = yes])
 AM_CONDITIONAL([BUILD_DISPATCH_TESTS],
                [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a "$have_dispatch" = yes])
 AM_CONDITIONAL([BUILD_DISPATCH_ENDPOINTS_TEST],

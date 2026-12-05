@@ -31,7 +31,7 @@ EXTRA_DIST = CMakeLists.txt \
 	libprotobuf-c-grpc2-dispatch.pc.in libprotobuf-c-grpc2-gnutls.pc.in \
 	libprotobuf-c-grpc2-glib.pc.in libprotobuf-c-grpc2-descriptors.pc.in \
 	reflection/grpc2-descriptor.proto reflection/grpc2-reflection.proto \
-	t/reflection.c t/reflection/a1.proto t/reflection/a2.proto t/reflection/b1.proto \
+	t/reflection.c t/reflection-test.sh t/reflection/a1.proto t/reflection/a2.proto t/reflection/b1.proto \
 	t/reflection/b2.proto t/reflection/main.proto \
 	protobuf-c-grpc2/protobuf-c-grpc2-internal.h \
 	t/loopback.proto t/loopback.c t/endpoints.c t/client.c t/protocol.c \
@@ -192,6 +192,23 @@ TESTS += t/test-loopback
 t_test_loopback_SOURCES = t/loopback.c t/loopback.pb-c.c
 nodist_t_test_loopback_SOURCES = t/loopback.pb-c.h
 t_test_loopback_LDADD = libprotobuf-c-grpc2.la $(PROTOBUF_C_LIBS)
+
+check_PROGRAMS += t/test-reflection
+TESTS += t/reflection-test.sh
+t_test_reflection_SOURCES = t/reflection.c
+nodist_t_test_reflection_SOURCES = t/reflection/a1.pb-c.c t/reflection/a2.pb-c.c t/reflection/b1.pb-c.c t/reflection/b2.pb-c.c t/reflection/main.pb-c.c \
+	t/reflection/a1.pb-c.h t/reflection/a2.pb-c.h t/reflection/b1.pb-c.h t/reflection/b2.pb-c.h t/reflection/main.pb-c.h
+t_test_reflection_CPPFLAGS = $(AM_CPPFLAGS) -I$(srcdir)/t -I$(builddir)/t/reflection
+t_test_reflection_LDADD = libprotobuf-c-grpc2.la libprotobuf-c-grpc2-descriptors.la $(PROTOBUF_C_LIBS)
+AM_TESTS_ENVIRONMENT = PROTOC='$(PROTOC)'; export PROTOC;
+# one protoc run makes all of these, and the descriptor set to compare with
+t/reflection/stamp: $(top_srcdir)/t/reflection/a1.proto $(top_srcdir)/t/reflection/a2.proto $(top_srcdir)/t/reflection/b1.proto $(top_srcdir)/t/reflection/b2.proto $(top_srcdir)/t/reflection/main.proto
+	$(AM_V_GEN)$(MKDIR_P) t/reflection && $(PROTOC) --plugin=protoc-gen-c=$(PROTOC_GEN_C) -I$(top_srcdir)/t/reflection --c_out=t/reflection --include_imports --descriptor_set_out=t/reflection/protoc.desc $(top_srcdir)/t/reflection/a1.proto $(top_srcdir)/t/reflection/a2.proto $(top_srcdir)/t/reflection/b1.proto $(top_srcdir)/t/reflection/b2.proto $(top_srcdir)/t/reflection/main.proto && touch $@
+t/reflection/a1.pb-c.c t/reflection/a1.pb-c.h t/reflection/a2.pb-c.c t/reflection/a2.pb-c.h t/reflection/b1.pb-c.c t/reflection/b1.pb-c.h t/reflection/b2.pb-c.c t/reflection/b2.pb-c.h t/reflection/main.pb-c.c t/reflection/main.pb-c.h: t/reflection/stamp
+BUILT_SOURCES += t/reflection/stamp
+CLEANFILES += t/reflection/stamp t/reflection/protoc.desc t/reflection/ours.desc t/reflection/checked.desc \
+	t/reflection/a1.pb-c.c t/reflection/a2.pb-c.c t/reflection/b1.pb-c.c t/reflection/b2.pb-c.c t/reflection/main.pb-c.c \
+	t/reflection/a1.pb-c.h t/reflection/a2.pb-c.h t/reflection/b1.pb-c.h t/reflection/b2.pb-c.h t/reflection/main.pb-c.h
 
 check_PROGRAMS += t/test-protocol
 TESTS += t/test-protocol
@@ -745,6 +762,31 @@ t_test_endpoints_epoll_CPPFLAGS = $(AM_CPPFLAGS) $(OPENSSL_CFLAGS) -I$(srcdir)/t
 t_test_endpoints_epoll_LDADD = libprotobuf-c-grpc2-epoll.la libprotobuf-c-grpc2-openssl.la \
 	libprotobuf-c-grpc2.la $(OPENSSL_LIBS) $(PROTOBUF_C_LIBS)
 endif
+if BUILD_EPOLL_ENDPOINTS_TEST
+check_PROGRAMS += t/test-mtls-epoll
+TESTS += t/test-mtls-epoll
+t_test_mtls_epoll_SOURCES = t/mtls.c t/loop-backend-epoll.c t/tls-backend-openssl.c
+nodist_t_test_mtls_epoll_SOURCES = examples/greeter.pb-c.c examples/greeter.pb-c.h
+t_test_mtls_epoll_CPPFLAGS = $(AM_CPPFLAGS) $(OPENSSL_CFLAGS) -I$(srcdir)/t -I$(builddir)/examples
+t_test_mtls_epoll_LDADD = libprotobuf-c-grpc2-epoll.la libprotobuf-c-grpc2-openssl.la \
+	libprotobuf-c-grpc2.la $(OPENSSL_LIBS) $(PROTOBUF_C_LIBS)
+endif
+if BUILD_EPOLL_GNUTLS_ENDPOINTS_TEST
+check_PROGRAMS += t/test-endpoints-epoll-gnutls
+TESTS += t/test-endpoints-epoll-gnutls
+t_test_endpoints_epoll_gnutls_SOURCES = t/endpoints.c t/loop-backend-epoll.c t/tls-backend-gnutls.c
+nodist_t_test_endpoints_epoll_gnutls_SOURCES = examples/greeter.pb-c.c examples/greeter.pb-c.h
+t_test_endpoints_epoll_gnutls_CPPFLAGS = $(AM_CPPFLAGS) $(GNUTLS_CFLAGS) -I$(srcdir)/t -I$(builddir)/examples
+t_test_endpoints_epoll_gnutls_LDADD = libprotobuf-c-grpc2-epoll.la \
+	libprotobuf-c-grpc2-gnutls.la libprotobuf-c-grpc2.la $(GNUTLS_LIBS) $(PROTOBUF_C_LIBS)
+check_PROGRAMS += t/test-mtls-epoll-gnutls
+TESTS += t/test-mtls-epoll-gnutls
+t_test_mtls_epoll_gnutls_SOURCES = t/mtls.c t/loop-backend-epoll.c t/tls-backend-gnutls.c
+nodist_t_test_mtls_epoll_gnutls_SOURCES = examples/greeter.pb-c.c examples/greeter.pb-c.h
+t_test_mtls_epoll_gnutls_CPPFLAGS = $(AM_CPPFLAGS) $(GNUTLS_CFLAGS) -I$(srcdir)/t -I$(builddir)/examples
+t_test_mtls_epoll_gnutls_LDADD = libprotobuf-c-grpc2-epoll.la \
+	libprotobuf-c-grpc2-gnutls.la libprotobuf-c-grpc2.la $(GNUTLS_LIBS) $(PROTOBUF_C_LIBS)
+endif
 
 # ---- io_uring ----
 if BUILD_URING_TESTS
@@ -791,6 +833,31 @@ nodist_t_test_endpoints_uring_SOURCES = examples/greeter.pb-c.c examples/greeter
 t_test_endpoints_uring_CPPFLAGS = $(AM_CPPFLAGS) $(OPENSSL_CFLAGS) -I$(srcdir)/t -I$(builddir)/examples
 t_test_endpoints_uring_LDADD = libprotobuf-c-grpc2-uring.la libprotobuf-c-grpc2-openssl.la \
 	libprotobuf-c-grpc2.la $(OPENSSL_LIBS) $(PROTOBUF_C_LIBS)
+endif
+if BUILD_URING_ENDPOINTS_TEST
+check_PROGRAMS += t/test-mtls-uring
+TESTS += t/test-mtls-uring
+t_test_mtls_uring_SOURCES = t/mtls.c t/loop-backend-uring.c t/tls-backend-openssl.c
+nodist_t_test_mtls_uring_SOURCES = examples/greeter.pb-c.c examples/greeter.pb-c.h
+t_test_mtls_uring_CPPFLAGS = $(AM_CPPFLAGS) $(OPENSSL_CFLAGS) -I$(srcdir)/t -I$(builddir)/examples
+t_test_mtls_uring_LDADD = libprotobuf-c-grpc2-uring.la libprotobuf-c-grpc2-openssl.la \
+	libprotobuf-c-grpc2.la $(OPENSSL_LIBS) $(PROTOBUF_C_LIBS)
+endif
+if BUILD_URING_GNUTLS_ENDPOINTS_TEST
+check_PROGRAMS += t/test-endpoints-uring-gnutls
+TESTS += t/test-endpoints-uring-gnutls
+t_test_endpoints_uring_gnutls_SOURCES = t/endpoints.c t/loop-backend-uring.c t/tls-backend-gnutls.c
+nodist_t_test_endpoints_uring_gnutls_SOURCES = examples/greeter.pb-c.c examples/greeter.pb-c.h
+t_test_endpoints_uring_gnutls_CPPFLAGS = $(AM_CPPFLAGS) $(GNUTLS_CFLAGS) -I$(srcdir)/t -I$(builddir)/examples
+t_test_endpoints_uring_gnutls_LDADD = libprotobuf-c-grpc2-uring.la \
+	libprotobuf-c-grpc2-gnutls.la libprotobuf-c-grpc2.la $(GNUTLS_LIBS) $(PROTOBUF_C_LIBS)
+check_PROGRAMS += t/test-mtls-uring-gnutls
+TESTS += t/test-mtls-uring-gnutls
+t_test_mtls_uring_gnutls_SOURCES = t/mtls.c t/loop-backend-uring.c t/tls-backend-gnutls.c
+nodist_t_test_mtls_uring_gnutls_SOURCES = examples/greeter.pb-c.c examples/greeter.pb-c.h
+t_test_mtls_uring_gnutls_CPPFLAGS = $(AM_CPPFLAGS) $(GNUTLS_CFLAGS) -I$(srcdir)/t -I$(builddir)/examples
+t_test_mtls_uring_gnutls_LDADD = libprotobuf-c-grpc2-uring.la \
+	libprotobuf-c-grpc2-gnutls.la libprotobuf-c-grpc2.la $(GNUTLS_LIBS) $(PROTOBUF_C_LIBS)
 endif
 
 # ---- examples ----
