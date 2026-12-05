@@ -185,6 +185,19 @@ struct ProtobufCGrpc2IoSystem {
 	 * with `thread_safe`.
 	 */
 	int (*post)(ProtobufCGrpc2IoSystem *io, void (*fn)(void *), void *data);
+
+	/**
+	 * Optional: run one iteration of the loop, dispatching what is due and
+	 * ready, after waiting at most `timeout_ms` milliseconds for
+	 * something to happen (0: do not wait, -1: no limit). Returns at once
+	 * if the loop has nothing to wait for. A post() ends the wait.
+	 *
+	 * A system that has this lets its loop be run by different threads in
+	 * turn: never by two at once, and whoever calls has synchronized with
+	 * the one that ran it last. A system without it cannot serve a
+	 * ProtobufCGrpc2SyncClient.
+	 */
+	int (*run_once)(ProtobufCGrpc2IoSystem *io, int timeout_ms);
 };
 
 /* ------------------------------------------------------------------ */

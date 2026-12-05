@@ -1125,6 +1125,13 @@ epoll_destroy(ProtobufCGrpc2IoSystem *io)
 	free(p);
 }
 
+static int
+epoll_io_run_once(ProtobufCGrpc2IoSystem *io, int timeout_ms)
+{
+	return protobuf_c_grpc2_epoll_loop_run_once(((EpollIo *) io)->loop,
+						   timeout_ms);
+}
+
 ProtobufCGrpc2IoSystem *
 protobuf_c_grpc2_io_system_new_epoll(const ProtobufCGrpc2EpollOptions *options)
 {
@@ -1157,6 +1164,7 @@ protobuf_c_grpc2_io_system_new_epoll(const ProtobufCGrpc2EpollOptions *options)
 	io->base.destroy = epoll_destroy;
 	io->base.ref = epoll_ref;
 	io->base.post = epoll_post;
+	io->base.run_once = epoll_io_run_once;
 	io->refs = 1;
 	io->floating = true;
 	loop->n_objects++;

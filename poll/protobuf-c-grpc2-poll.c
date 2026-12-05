@@ -1107,6 +1107,13 @@ poll_destroy(ProtobufCGrpc2IoSystem *io)
 	free(p);
 }
 
+static int
+poll_io_run_once(ProtobufCGrpc2IoSystem *io, int timeout_ms)
+{
+	return protobuf_c_grpc2_poll_loop_run_once(((PollIo *) io)->loop,
+						   timeout_ms);
+}
+
 ProtobufCGrpc2IoSystem *
 protobuf_c_grpc2_io_system_new_poll(const ProtobufCGrpc2PollOptions *options)
 {
@@ -1139,6 +1146,7 @@ protobuf_c_grpc2_io_system_new_poll(const ProtobufCGrpc2PollOptions *options)
 	io->base.destroy = poll_destroy;
 	io->base.ref = poll_ref;
 	io->base.post = poll_post;
+	io->base.run_once = poll_io_run_once;
 	io->refs = 1;
 	io->floating = true;
 	loop->n_objects++;
