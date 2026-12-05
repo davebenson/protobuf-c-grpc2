@@ -15,7 +15,7 @@ AM_CFLAGS = -Wall -Wextra
 grpc2includedir = $(includedir)/protobuf-c-grpc2
 
 EXTRA_DIST = CMakeLists.txt \
-	AUTH.md BENCHMARKS.md COMPARISONS.md \
+	AUTH.md BENCHMARKS.md COMPARISONS.md GUIDES_FOR_C.md \
 	stress/compare/README.md stress/compare/compare.py stress/compare/load.c stress/compare/stress-main.c \
 	stress/compare/min-c/server.c stress/compare/min-c/client.c stress/compare/min-cpp/server.cc stress/compare/min-cpp/client.cc \
 	stress/go/min-server/main.go stress/go/min-client/main.go stress/rust/src/bin/min-server.rs stress/rust/src/bin/min-client.rs \

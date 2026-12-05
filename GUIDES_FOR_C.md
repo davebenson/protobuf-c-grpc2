@@ -1,0 +1,602 @@
+# The gRPC guides, for protobuf-c-grpc2
+
+[grpc.io/docs/guides](https://grpc.io/docs/guides/) describes the features
+people expect of a gRPC library. For each guide, this says what you can do with
+protobuf-c-grpc2 today, and then, under **To improve**, what the library would
+need.
+
+It describes the code as of December 2026. Behaviour marked *(from the code)*
+was found by reading it and has not been tested.
+
+## At a glance
+
+| Guide | Today |
+|---|---|
+| [Authentication](#authentication) | Supported |
+| [Benchmarking](#benchmarking) | Own stress test; not gRPC's benchmark harness |
+| [Cancellation](#cancellation) | **Missing**, and one hazard |
+| [Compression](#compression) | Missing |
+| [Custom Backend Metrics](#custom-backend-metrics) | Missing |
+| [Custom Load Balancing Policies](#custom-load-balancing-policies) | Missing |
+| [Custom Name Resolution](#custom-name-resolution) | By hand |
+| [Deadlines](#deadlines) | Mostly supported |
+| [Debugging](#debugging) | Minimal |
+| [Error Handling](#error-handling) | **Handlers cannot choose a status** |
+| [Flow Control](#flow-control) | **No backpressure** |
+| [Graceful Shutdown](#graceful-shutdown) | Missing |
+| [Health Checking](#health-checking) | Cannot yet be implemented correctly |
+| [Interceptors](#interceptors) | By wrapping services |
+| [Keepalive](#keepalive) | Missing |
+| [Metadata](#metadata) | Authentication headers only |
+| [OpenTelemetry Metrics](#opentelemetry-metrics) | By writing a stats updater |
+| [Performance Best Practices](#performance-best-practices) | See below |
+| [Reflection](#reflection) | Supported |
+| [Request Hedging](#request-hedging) | Missing |
+| [Retry](#retry) | By hand |
+| [Service Config](#service-config) | Missing |
+| [Status Codes](#status-codes) | Supported on the client |
+| [Wait-for-Ready](#wait-for-ready) | Missing |
+
+**If you are deploying now**, the things to know are:
+
+1. A client-streaming handler cannot tell a cancelled upload from a complete
+   one ([Cancellation](#cancellation)).
+2. A handler can only succeed, or fail with `UNKNOWN`
+   ([Error Handling](#error-handling)).
+3. Nothing slows a fast sender down, so memory can grow without limit
+   ([Flow Control](#flow-control)).
+4. Set a timeout on every call: nothing else notices a dead connection
+   ([Keepalive](#keepalive)).
+
+[A suggested order of work](#a-suggested-order-of-work) is at the end.
+
+---
+
+## Authentication
+
+[Guide](https://grpc.io/docs/guides/auth/)
+
+TLS (OpenSSL or GnuTLS), mutual TLS with peer identity, and per-call
+credentials are supported; [AUTH.md](AUTH.md) and
+[TRANSPORTS.md](TRANSPORTS.md) have the details.
+
+* **Clients** attach *call credentials*: bearer token, basic authentication,
+  OAuth 2.0 (client-credentials and refresh-token grants), or your own plugin.
+* **Servers** check them with an *authenticator*, which is told the service,
+  method and TLS peer identity, may answer later, and chooses the status of a
+  refusal. A handler reads the identity with
+  `protobuf_c_grpc2_current_call_principal()`.
+
+Without `secure_transport`, connections are cleartext. A client refuses to send
+credentials over them unless `allow_insecure_credentials` is set.
+
+**To improve**
+
+* Credentials for a single call (a field of `ProtobufCGrpc2ClientCaller`);
+  today they belong to the client.
+* An authorization layer: rules by method and principal, so that each program
+  does not write its own.
+* Reloading certificates without recreating the server.
+* ALTS and Google's compute-engine credentials are not planned unless wanted.
+
+## Benchmarking
+
+[Guide](https://grpc.io/docs/guides/benchmarking/)
+
+`stress/` drives this library against gRPC C++, Rust, Go, Java, Python, Node
+and C#; results are in [BENCHMARKS.md](BENCHMARKS.md) (throughput and latency)
+and [COMPARISONS.md](COMPARISONS.md) (size, memory, CPU time).
+
+**To improve**
+
+* gRPC publishes comparable numbers using its `WorkerService` and
+  `BenchmarkService` protocol. Implementing those would let their driver
+  measure us under their scenarios.
+* Measure what is not measured: TLS, large messages, long streams, and
+  connections over a network with real latency (see the window limit under
+  [Flow Control](#flow-control)).
+* Run a benchmark regularly, to catch regressions.
+
+## Cancellation
+
+[Guide](https://grpc.io/docs/guides/cancellation/)
+
+There is no way to cancel a call, and handlers are not told when one is
+cancelled.
+
+* **Clients:** a call ends early only by its timeout, or by
+  `protobuf_c_grpc2_client_free()`, which ends them all.
+* **Unary and server-streaming handlers:** nothing says the call is gone. Later
+  responses are silently dropped. A handler must still make the final call of
+  its closure, or the call is never freed. A stream that never ends on its own
+  (a "watch") cannot be stopped.
+* **Client-streaming and bidirectional handlers:** when a call is cancelled,
+  times out or loses its connection, the input stream gets `send(NULL)`, **the
+  same as a normal end of input**.
+
+> **Hazard.** A handler that commits on `send(NULL)` can commit a partial
+> upload. This is confirmed: with a 100 ms client timeout, the handler saw one
+> message and then the end of input, while the client saw `DEADLINE_EXCEEDED`.
+> Until it is fixed, have the protocol say when an upload is complete (a final
+> "commit" message, or an expected count).
+
+**To improve**
+
+* Tell an input stream that it was aborted, differently from ending it. This
+  needs a change in protobuf-c: another member of `ProtobufCInputStream`.
+* Tell other handlers: a cancel callback they can register.
+* Let clients cancel one call.
+* The design sketched in November 2026 covers the last two: `invoke` returns a
+  `ProtobufCCall` with `cancel()`, handlers register one, and a deadline
+  cancels it. It was not built.
+
+## Compression
+
+[Guide](https://grpc.io/docs/guides/compression/)
+
+Not supported. A compressed message is rejected with `UNIMPLEMENTED`. Peers
+normally compress only when told to, so they interoperate; leave compression off
+on their side.
+
+**To improve**
+
+* `grpc-encoding` and `grpc-accept-encoding`, with gzip, through a compressor
+  plugin so that the core does not depend on zlib.
+* A per-call and per-message way to turn it off (compressing secrets beside
+  attacker-chosen data leaks them).
+* A limit on the *decompressed* size.
+
+## Custom Backend Metrics
+
+[Guide](https://grpc.io/docs/guides/custom-backend-metrics/)
+
+Not supported: this is the ORCA load reports that a load-balancing policy
+reads.
+
+**To improve**
+
+Needs trailing [metadata](#metadata) and
+[load balancing](#custom-load-balancing-policies) first. Low priority.
+
+## Custom Load Balancing Policies
+
+[Guide](https://grpc.io/docs/guides/custom-load-balancing/)
+
+A client has one connection to one server. It tries the addresses of a name in
+order until one connects.
+
+* A proxy or L4 load balancer in front of the servers works. An L4 balancer
+  spreads connections, not calls, so one client stays on one server.
+* To spread calls yourself, make one client per server and take turns among
+  their service handles.
+
+**To improve**
+
+* `round_robin` over all the addresses of a name, then a picker plugin.
+* This needs a resolver that returns addresses to the core, which today never
+  sees them: the I/O adapter resolves and connects.
+
+## Custom Name Resolution
+
+[Guide](https://grpc.io/docs/guides/custom-name-resolution/)
+
+`host` is a name or address, resolved by the I/O adapter at each connection
+attempt. There are no target URIs (`dns:`, `unix:`, `xds:`).
+
+To use your own discovery, look the address up yourself and give it as `host`,
+setting `server_name` (for TLS) and `authority` to the name. A client cannot
+change address: make a new one.
+
+The `poll`, `epoll`, `uring` and `dispatch` adapters resolve with a blocking
+`getaddrinfo()`, which stalls the whole loop. `uv` and GLib do not block.
+
+**To improve**
+
+* Asynchronous resolution in the four blocking adapters.
+* Unix-domain sockets.
+* A resolver plugin that can report changes.
+
+## Deadlines
+
+[Guide](https://grpc.io/docs/guides/deadlines/)
+
+Supported. gRPC has no default deadline, here too, so set one:
+
+    protobuf_c_grpc2_client_service_set_timeout_ms(svc, 2000);
+
+or for particular calls:
+
+    ProtobufCGrpc2ClientCaller caller;
+    protobuf_c_grpc2_client_caller_init(&caller, svc);
+    caller.timeout_ms = 500;
+    example__greeter__say_hello(&caller.service, &req, on_reply, data);
+
+(`default_timeout_ms` in the client options sets what handles start with.) The
+time remaining is sent as `grpc-timeout`. Servers enforce it, and have
+`default_timeout_ms` and `max_timeout_ms`.
+
+**Limits**
+
+* A handler cannot read its deadline, is not told when it passes
+  ([Cancellation](#cancellation)), and so cannot pass it on to calls it makes.
+* A call without credentials is queued as soon as it is made. If the loop is
+  held up past the deadline before writing it, the server can still receive it,
+  with the full timeout *(from the code)*.
+* The loop enforces timeouts: a loop that is not running enforces nothing.
+
+**To improve**
+
+* `protobuf_c_grpc2_current_call_deadline()` for handlers, and a way to give an
+  outgoing call "what is left" of it.
+* Close the queued-call gap.
+
+## Debugging
+
+[Guide](https://grpc.io/docs/guides/debugging/)
+
+* `on_call_done` (client and server options) reports every call's method,
+  status and message. Logging it is the first step.
+* [Statistics](METRICS.md) count calls and connections.
+* With `reflection`, `grpcurl` can call your server.
+* Wireshark decodes cleartext (h2c) traffic.
+
+**To improve**
+
+* A log hook for what is now silent: failed connections and their reason, TLS
+  errors, protocol errors, a peer's GOAWAY. This is the most useful item here.
+* The channelz service, which `grpcdebug` reads.
+
+## Error Handling
+
+[Guide](https://grpc.io/docs/guides/error/)
+
+**Clients** get every call's status and message, from `status_fn`,
+`on_call_done`, or the result of `protobuf_c_grpc2_client_call_sync()`:
+
+    static void
+    on_status(ProtobufCGrpc2Status status, const char *message, void *data)
+    {
+        if (status != PROTOBUF_C_GRPC2_OK)
+            fprintf(stderr, "%s: %s\n", protobuf_c_grpc2_status_name(status),
+                    message ? message : "");
+    }
+
+The response closure alone only sees `NULL` on failure. For a unary call the
+response can arrive and the status still be an error, so decide success in
+`status_fn`.
+
+**Servers cannot choose a status.** A handler can respond, or call its closure
+with `NULL`, which for a unary method is `UNKNOWN` ("method failed"), and for a
+streaming one is *success*. A streaming handler therefore cannot fail at all.
+Only authenticators choose a status. Until this changes, put application errors
+in your response message.
+
+The richer error model (`grpc-status-details-bin`) is not supported.
+
+**To improve**
+
+* A way for handlers to finish with a status and message. This is the first
+  thing to build.
+* Then error details, as trailing metadata.
+
+## Flow Control
+
+[Guide](https://grpc.io/docs/guides/flow-control/)
+
+HTTP/2 limits what is on the wire, but no backpressure reaches your program.
+
+* **Sending:** the closure and the input stream's `send()` queue the message and
+  return. A producer faster than the network or the peer grows the queue without
+  limit, both in the call and in the I/O adapter's write buffer
+  *(from the code)*.
+* **Receiving:** data is acknowledged as it arrives, and messages are delivered
+  as fast as they come. You cannot ask for a pause.
+* The window is HTTP/2's default 64 KiB and cannot be changed, which limits
+  throughput to about 64 KiB per round trip on a distant connection
+  *(from the code)*.
+
+For long streams, build acknowledgements into your protocol: with a
+bidirectional method, send the next batch only when the last has been
+acknowledged.
+
+**To improve**
+
+* Sending: the bytes pending for a call, and a callback when they fall below a
+  low-water mark (sketched in November 2026).
+* Receiving: a way to pause an input, holding back flow-control credit until it
+  resumes. The server already does this while an authenticator decides.
+* A hard limit on queued data per connection, as a safety net.
+* Configurable windows.
+
+## Graceful Shutdown
+
+[Guide](https://grpc.io/docs/guides/server-graceful-stop/)
+
+Not supported. `protobuf_c_grpc2_server_free()` stops listening and closes every
+connection at once: no GOAWAY, and calls in flight fail.
+
+The best you can do is to take the server out of your load balancer, wait until
+`pending` in its [statistics](METRICS.md) is 0, then free it. Calls arriving
+meanwhile are still accepted.
+
+On the client, a server's GOAWAY is not noticed as such: new calls are likely to
+fail with `UNAVAILABLE` until the server closes the connection
+*(from the code)*.
+
+**To improve**
+
+* `protobuf_c_grpc2_server_shutdown(server, grace_ms, done, data)`: stop
+  listening, send GOAWAY, let calls finish, close at the deadline. nghttp2
+  provides the GOAWAY calls.
+* Clients: on GOAWAY, connect anew for new calls and let old ones finish.
+
+## Health Checking
+
+[Guide](https://grpc.io/docs/guides/health-checking/)
+
+There is no built-in `grpc.health.v1.Health` service. You can compile
+`health.proto` and implement it, but only partly:
+
+* `Check` that answers `SERVING` or `NOT_SERVING` works, which is enough for
+  Kubernetes probes.
+* `Check` cannot return `NOT_FOUND` for an unknown service, as the protocol
+  requires ([Error Handling](#error-handling)).
+* `Watch` cannot learn that its client has gone
+  ([Cancellation](#cancellation)).
+
+Clients do no health checking.
+
+**To improve**
+
+* A built-in service (`o.health = true`) with a call to set each service's
+  status, after handler status and cancellation exist.
+* Report `NOT_SERVING` automatically during graceful shutdown.
+
+## Interceptors
+
+[Guide](https://grpc.io/docs/guides/interceptors/)
+
+There is no interceptor API, but a service is a small struct, so you can wrap
+one: your `invoke` does its work, then forwards.
+
+    typedef struct {
+        ProtobufCService base;      /* descriptor, invoke, destroy */
+        ProtobufCService *next;
+    } Logging;
+
+    static ProtobufCInputStream *
+    logging_invoke(ProtobufCService *service, unsigned index_and_flags,
+                   const ProtobufCMessage *input, ProtobufCClosure closure,
+                   void *closure_data)
+    {
+        Logging *l = (Logging *) service;
+        unsigned i = index_and_flags & ~PROTOBUF_C_STREAMING_MASK;
+
+        fprintf(stderr, "call %s\n", service->descriptor->methods[i].name);
+        return l->next->invoke(l->next, index_and_flags, input, closure,
+                               closure_data);
+    }
+
+Give the server the wrapper in place of your service; on a client, call through
+a wrapper of the handle. To see responses, wrap the closure and its data too.
+
+Limits: a wrapper sees no metadata or deadline. A client wrapper cannot be given
+to `protobuf_c_grpc2_client_caller_init()` or `_call_sync()`, which want a real
+handle.
+
+**To improve**
+
+* An interceptor interface in the options, given a per-call context (method,
+  metadata, deadline, status), which stacks and works with callers.
+
+## Keepalive
+
+[Guide](https://grpc.io/docs/guides/keepalive/)
+
+Not supported: no HTTP/2 PINGs, no `SO_KEEPALIVE` or `TCP_USER_TIMEOUT`, and no
+idle or maximum connection age on servers.
+
+A connection that dies silently (a NAT or firewall dropping it) is not detected
+until TCP gives up. Calls with timeouts fail, but the connection is kept, so the
+next ones fail too; calls without hang *(from the code)*. If that happens,
+replace the client.
+
+**To improve**
+
+* Client pings with a timeout that closes the connection (nghttp2 provides
+  PING).
+* Server: limits on pings, maximum connection idle and age.
+* `TCP_USER_TIMEOUT` on Linux.
+
+## Metadata
+
+[Guide](https://grpc.io/docs/guides/metadata/)
+
+There is no metadata API: no custom headers or trailers for calls or handlers.
+
+A limited way to send *request* headers is through authentication: a custom call
+credentials plugin may add headers (lower-case names, not starting `grpc-`), and
+an authenticator that names them in `header_names` receives them. It can pass
+one string on to the handler as the principal. Values of `-bin` headers are not
+encoded or decoded for you.
+
+**To improve**
+
+* A per-call context: request metadata for handlers; initial and trailing
+  metadata from handlers; the same on the client through the caller.
+* `-bin` encoding.
+
+Metadata, deadlines and cancellation all want the same per-call context, so they
+should be designed together.
+
+## OpenTelemetry Metrics
+
+[Guide](https://grpc.io/docs/guides/opentelemetry-metrics/)
+
+There is no OpenTelemetry plugin. You can write a *stats updater*
+([METRICS.md](METRICS.md)) that records into your OpenTelemetry meter: it is
+told when each call starts, sends or receives a message, and ends, with status
+and duration. That covers the call-started counters and duration histograms.
+
+**To improve**
+
+* Message sizes in bytes, which the standard instruments want and the updater is
+  not given.
+* An optional library implementing an updater with the standard instrument
+  names (`grpc.client.attempt.duration` and so on).
+* Tracing needs [metadata](#metadata), to carry the trace context.
+
+## Performance Best Practices
+
+[Guide](https://grpc.io/docs/guides/performance/)
+
+* **Reuse the client and its service handles.** A client keeps one connection.
+* **Concurrency:** a server accepts 100 concurrent calls per connection. Calls
+  beyond that **fail** with `UNAVAILABLE`; gRPC's own libraries queue them.
+  Bound what you have in flight, or use several clients.
+* **Streams** save the per-call cost, but see
+  [Flow Control](#flow-control).
+* **Event loop:** on Linux use `epoll`, unless your program already has a loop.
+* **Do not block** in handlers or closures: they run on the loop. With
+  `thread_safe`, a handler can hand work to other threads
+  ([THREADS.md](THREADS.md)).
+* **One thread:** a server uses one core. For more, run several loops, each with
+  its own server, on different ports or in different processes.
+
+**To improve**
+
+* Queue calls over the stream limit; make the limit configurable.
+* `TCP_NODELAY` in the `uv` adapter, which, unlike the others, does not set it
+  *(from the code)*.
+* `SO_REUSEPORT`, so that several loops can share a port.
+
+## Reflection
+
+[Guide](https://grpc.io/docs/guides/reflection/)
+
+Supported: set `reflection = true` in the server options, and `grpc.reflection.v1`
+and `v1alpha` are served. The descriptors are rebuilt from the generated code, so
+file names and oneof names are made up, and comments and custom options are
+lost. If the server has an authenticator, it applies to reflection too. Consider
+leaving it off on public servers.
+
+**To improve**
+
+* Optionally embed protoc's real descriptors, for full fidelity.
+
+## Request Hedging
+
+[Guide](https://grpc.io/docs/guides/request-hedging/)
+
+Not supported.
+
+**To improve**
+
+Needs [retry](#retry), [cancellation](#cancellation) and, to be worth much,
+[load balancing](#custom-load-balancing-policies). Low priority.
+
+## Retry
+
+[Guide](https://grpc.io/docs/guides/retry/)
+
+There are no automatic retries, including gRPC's "transparent" ones for calls
+that never reached a server.
+
+To retry yourself:
+
+* Retry only operations that are safe to repeat, normally on `UNAVAILABLE`.
+* Retry **from a timer**, with a growing, randomised delay. Do not call again
+  directly from `status_fn`: while the client is backing off, a call fails
+  inside the call itself, so that would recurse without end.
+
+**To improve**
+
+* A retry policy (attempts, backoff, retryable codes) in the caller or client
+  options, with throttling and `grpc-retry-pushback-ms`.
+* Transparent retry of unsent calls and refused streams.
+* Jitter in the reconnection backoff, which has none.
+
+## Service Config
+
+[Guide](https://grpc.io/docs/guides/service-config/)
+
+Not supported. Timeouts are set in code, per handle or caller.
+
+**To improve**
+
+Only worth doing once retry and load balancing exist. A first step would be
+per-method timeouts and retry policy given in a C struct; reading the JSON form
+(protobuf-c-text-formats can) could follow.
+
+## Status Codes
+
+[Guide](https://grpc.io/docs/guides/status-codes/)
+
+The codes are the `ProtobufCGrpc2Status` enum;
+`protobuf_c_grpc2_status_name()` names them. A code a server sends that is not
+among them becomes `UNKNOWN`.
+
+Codes the library produces include:
+
+| Code | When |
+|---|---|
+| `CANCELLED` | the peer reset the stream; on a server, the call was abandoned |
+| `UNKNOWN` | a unary handler failed |
+| `DEADLINE_EXCEEDED` | the timeout passed |
+| `RESOURCE_EXHAUSTED` | a received message is over `max_message_size` |
+| `UNIMPLEMENTED` | no such service or method; wrong number of requests; compression |
+| `INTERNAL` | a message would not parse, or could not be sent |
+| `UNAVAILABLE` | cannot connect, connection lost, backing off, too many streams |
+| `UNAUTHENTICATED` and others | credentials, authenticators, HTTP errors from proxies |
+
+**To improve**
+
+* A request too large to *send* gives `INTERNAL`; `RESOURCE_EXHAUSTED` would be
+  better.
+* Handler-chosen codes ([Error Handling](#error-handling)).
+
+## Wait-for-Ready
+
+[Guide](https://grpc.io/docs/guides/wait-for-ready/)
+
+Not supported; calls "fail fast". A call made while a connection is being set up
+waits for it. If the attempt fails, the call fails with `UNAVAILABLE`, and while
+the client backs off (1 s at first, up to 2 minutes) new calls fail at once.
+
+**To improve**
+
+* A `wait_for_ready` field in the caller: hold the call through failed attempts,
+  until its deadline.
+* A way to ask for, and be told of, the connection's state.
+
+---
+
+## A suggested order of work
+
+Ordered by risk to a user, then by what unblocks the most.
+
+| | Work | Unblocks |
+|--:|---|---|
+| 1 | Tell input streams about an abort (**data safety**) | |
+| 2 | Handlers finish with a status and message | health checking, error details |
+| 3 | A per-call context: cancellation, deadline, metadata | interceptors, tracing, deadline propagation |
+| 4 | Backpressure, and a limit on queued data | long streams |
+| 5 | Graceful shutdown and client GOAWAY handling | safe deployments |
+| 6 | Keepalive and connection limits | long-lived and NAT'ed connections |
+| 7 | A log hook | debugging all of the above |
+| 8 | Queue calls over the stream limit; `uv` `TCP_NODELAY` | performance (both small) |
+| 9 | Health service; retry and wait-for-ready | |
+| 10 | Compression | |
+| 11 | Resolver, load balancing, service config, hedging, backend metrics | large deployments |
+
+Items 1 to 3 touch the same interface (what a handler is given and what it
+returns), partly in protobuf-c itself, so they are best designed together.
+
+### Since the review of November 2026
+
+An earlier comparison with gRPC C++ listed gaps. Done since: server deadlines,
+protocol corrections, the client with reconnection and backoff, call
+credentials and authentication, TLS peer identity, reflection, statistics, and
+per-call status on the client. Still open: handler cancellation, metadata,
+backpressure, graceful shutdown, keepalive, compression, error details, health
+checking and interceptors.

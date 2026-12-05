@@ -234,6 +234,12 @@ Stress testing against this and other gRPC implementations is described in
 [BENCHMARKS.md](BENCHMARKS.md). Code size, disk, memory and CPU time are
 compared in [COMPARISONS.md](COMPARISONS.md).
 
+## The gRPC guides
+
+[GUIDES_FOR_C.md](GUIDES_FOR_C.md) goes through
+[gRPC's guides](https://grpc.io/docs/guides/) one by one: what this library
+does for each, and what it still lacks.
+
 ## Limitations
 
 There is no message compression, no general metadata API (only the
