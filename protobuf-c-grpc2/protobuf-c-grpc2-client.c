@@ -55,6 +55,7 @@ struct ProtobufCGrpc2Client {
 	ConnPump *pump;
 	void *connect_handle;
 	void *connect_timer, *backoff_timer, *hook;
+	void *call_timer;	/* call deadlines while there is no stream */
 	size_t pending_closes;			/* pumps still closing */
 
 	ProtobufCService **handles;
@@ -209,6 +210,7 @@ protobuf_c_grpc2_client_new(const ProtobufCGrpc2ClientOptions *options)
 static void client_connect_timeout(void *arg);
 static void client_backoff_done(void *arg);
 static void client_hook(void *arg);
+static void client_call_timeout(void *arg);
 
 static int
 client_setup(ProtobufCGrpc2Client *c)
@@ -217,16 +219,38 @@ client_setup(ProtobufCGrpc2Client *c)
 		return 0;
 	c->connect_timer = c->io->timer_new(c->io, client_connect_timeout, c);
 	c->backoff_timer = c->io->timer_new(c->io, client_backoff_done, c);
+	c->call_timer = c->io->timer_new(c->io, client_call_timeout, c);
 	c->hook = c->io->add_iteration_hook(c->io, client_hook, c);
-	return (c->connect_timer && c->backoff_timer && c->hook) ? 0 : -1;
+	return (c->connect_timer && c->backoff_timer && c->call_timer &&
+		c->hook) ? 0 : -1;
 }
 
 static void
 client_hook(void *arg)
 {
 	ProtobufCGrpc2Client *c = arg;
-	if (c->pump != NULL)
+	int64_t t = -1;
+
+	if (c->pump != NULL)		/* its timer sees to the calls too */
 		protobuf_c_grpc2__pump_flush(c->pump);
+	else if (c->conn != NULL)	/* still connecting */
+		t = protobuf_c_grpc2__conn_calls_timeout_ns(c->conn);
+	if (c->call_timer == NULL)
+		return;
+	if (t < 0)
+		c->io->timer_stop(c->io, c->call_timer);
+	else
+		c->io->timer_start(c->io, c->call_timer,
+				   t > 0 ? (uint64_t) t / 1000000u + 1 : 0);
+}
+
+static void
+client_call_timeout(void *arg)
+{
+	ProtobufCGrpc2Client *c = arg;
+
+	if (c->pump == NULL && c->conn != NULL && !c->shutting_down)
+		protobuf_c_grpc2__conn_expire_calls(c->conn);
 }
 
 static void
@@ -252,6 +276,8 @@ client_finalize_if_done(ProtobufCGrpc2Client *c)
 		c->io->timer_free(c->io, c->connect_timer);
 	if (c->backoff_timer != NULL)
 		c->io->timer_free(c->io, c->backoff_timer);
+	if (c->call_timer != NULL)
+		c->io->timer_free(c->io, c->call_timer);
 	if (c->io->destroy != NULL)
 		c->io->destroy(c->io);
 	if (c->sts != NULL && c->sts->destroy != NULL)
@@ -493,6 +519,8 @@ protobuf_c_grpc2_client_free(ProtobufCGrpc2Client *c)
 		c->io->timer_stop(c->io, c->connect_timer);
 	if (c->backoff_timer != NULL)
 		c->io->timer_stop(c->io, c->backoff_timer);
+	if (c->call_timer != NULL)
+		c->io->timer_stop(c->io, c->call_timer);
 	if (c->pump != NULL)
 		protobuf_c_grpc2__pump_close(c->pump);
 	else if (c->conn != NULL)
@@ -523,13 +551,10 @@ enum { OP_CALL, OP_SEND, OP_END };
 typedef struct {
 	ProtobufCGrpc2Client *client;
 	int kind;
-	ProtobufCService *service;	/* OP_CALL */
+	ProtobufCGrpc2__Target target;	/* OP_CALL */
 	unsigned index_and_flags;
-	uint64_t timeout_ms;
 	ProtobufCClosure closure;
 	void *closure_data;
-	ProtobufCGrpc2StatusFn status_fn;	/* OP_CALL */
-	void *status_data;
 	ForeignSink *sink;		/* OP_SEND, OP_END; OP_CALL if streaming */
 	const ProtobufCMessageDescriptor *desc;	/* of the packed message */
 	uint8_t *data;
@@ -546,25 +571,19 @@ op_run(void *arg)
 
 	if (op->has_message) {
 		m = protobuf_c_message_unpack(op->desc, NULL, op->len, op->data);
-		if (m == NULL && op->kind == OP_CALL) {
-			if (op->closure != NULL)
-				op->closure(NULL, op->closure_data);
-			if (op->status_fn != NULL)
-				protobuf_c_grpc2__tell_status(op->status_fn,
-							      PROTOBUF_C_GRPC2_INTERNAL,
-							      "cannot send request",
-							      op->status_data);
-		}
+		if (m == NULL && op->kind == OP_CALL)
+			protobuf_c_grpc2__fail_unstarted(
+				&op->target, NULL, NULL, NULL, op->closure,
+				op->closure_data, PROTOBUF_C_GRPC2_INTERNAL,
+				"cannot send request");
 	}
 	switch (op->kind) {
 	case OP_CALL:
 		if (!op->has_message || m != NULL) {
 			ProtobufCInputStream *real =
 				protobuf_c_grpc2__client_invoke_local(
-					op->service, op->timeout_ms,
-					op->index_and_flags, m, op->closure,
-					op->closure_data, op->status_fn,
-					op->status_data);
+					&op->target, op->index_and_flags, m,
+					op->closure, op->closure_data);
 			if (op->sink != NULL)
 				op->sink->real = real;
 			else if (real != NULL)
@@ -658,16 +677,14 @@ foreign_sink_send(ProtobufCInputStream *s, const ProtobufCMessage *msg)
 }
 
 ProtobufCInputStream *
-protobuf_c_grpc2__client_invoke_foreign(ProtobufCGrpc2Client *c,
-					ProtobufCService *service,
+protobuf_c_grpc2__client_invoke_foreign(const ProtobufCGrpc2__Target *t,
 					unsigned index_and_flags,
-					uint64_t timeout_ms,
 					const ProtobufCMessage *input,
 					ProtobufCClosure closure,
-					void *closure_data,
-					ProtobufCGrpc2StatusFn status_fn,
-					void *status_data)
+					void *closure_data)
 {
+	ProtobufCGrpc2Client *c = t->client;
+	ProtobufCService *service = t->handle;
 	int status = PROTOBUF_C_GRPC2_RESOURCE_EXHAUSTED;
 	const char *why = "out of memory";
 	unsigned index = index_and_flags & ~PROTOBUF_C_STREAMING_MASK;
@@ -677,13 +694,10 @@ protobuf_c_grpc2__client_invoke_foreign(ProtobufCGrpc2Client *c,
 
 	if (op == NULL)
 		goto fail;
-	op->service = service;
+	op->target = *t;
 	op->index_and_flags = index_and_flags;
-	op->timeout_ms = timeout_ms;
 	op->closure = closure;
 	op->closure_data = closure_data;
-	op->status_fn = status_fn;
-	op->status_data = status_data;
 	if (index_and_flags & PROTOBUF_C_INPUT_STREAMING) {
 		sink = calloc(1, sizeof(*sink));
 		if (sink == NULL)
@@ -707,11 +721,8 @@ fail:
 	free(sink);
 	/* the client is closing, or out of memory: reported here, on the
 	 * calling thread, as the loop cannot be asked */
-	if (closure != NULL)
-		closure(NULL, closure_data);
-	if (status_fn != NULL)
-		protobuf_c_grpc2__tell_status(status_fn, status, why,
-					      status_data);
+	protobuf_c_grpc2__fail_unstarted(t, NULL, NULL, m, closure,
+					 closure_data, status, why);
 	return NULL;
 }
 

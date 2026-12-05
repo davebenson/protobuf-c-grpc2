@@ -476,6 +476,21 @@ void protobuf_c_grpc2_client_free(ProtobufCGrpc2Client *client);
 typedef void (*ProtobufCGrpc2StatusFn)(const ProtobufCGrpc2CallStatus *status,
 				       void *data);
 
+/** One call made through a caller, while it is in flight. */
+typedef struct ProtobufCGrpc2Invocation ProtobufCGrpc2Invocation;
+
+/** Hands the program a call's Invocation; see ProtobufCGrpc2ClientCaller. */
+typedef void (*ProtobufCGrpc2BeginCallFn)(ProtobufCGrpc2Invocation *inv,
+					  void *data);
+
+/**
+ * Cancel a call: it ends with CANCELLED. No further responses are delivered;
+ * the last closure call (if one is due) and the caller's `status` come from
+ * the event loop, never from inside this function. Does nothing if the call
+ * is already over or cancelled. On the loop thread only.
+ */
+void protobuf_c_grpc2_invocation_cancel(ProtobufCGrpc2Invocation *inv);
+
 /**
  * A service handle with settings of its own, which the program allocates
  * (on the stack, say) and need not clear. Initialise it from a handle of
@@ -497,6 +512,18 @@ typedef struct ProtobufCGrpc2ClientCaller {
 	size_t struct_size;
 	/** Timeout (ms, 0 = none); starts as that of the handle. */
 	uint64_t timeout_ms;
+	/**
+	 * Optional. Called once for every call made through this caller,
+	 * before any other callback of that call (calls that fail at once
+	 * included), with its Invocation. That stays valid until the call's
+	 * `status` callback returns, whether or not you set one; there is
+	 * nothing to free. It runs on the loop thread, as does everything
+	 * done with the Invocation: a call made from another thread has it
+	 * when the loop takes the call up. (Only if such a call cannot even
+	 * be handed to the loop does it run on the calling thread, with the
+	 * failure.)
+	 */
+	ProtobufCGrpc2BeginCallFn begin_call;
 	/**
 	 * Optional. Called exactly once for every call made through this
 	 * caller, after the last invocation of its response closure, calls

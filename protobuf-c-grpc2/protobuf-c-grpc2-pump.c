@@ -168,7 +168,8 @@ protobuf_c_grpc2__pump_flush(ConnPump *p)
 	if (t < 0)
 		io->timer_stop(io, p->timer);
 	else
-		io->timer_start(io, p->timer, (uint64_t) t / 1000000u + 1);
+		io->timer_start(io, p->timer,
+				t > 0 ? (uint64_t) t / 1000000u + 1 : 0);
 }
 
 static void

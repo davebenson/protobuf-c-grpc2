@@ -155,34 +155,13 @@ ProtobufCGrpc2CallCredentials *protobuf_c_grpc2__client_credentials(
 ProtobufCGrpc2IoSystem *protobuf_c_grpc2__client_io(
 	const ProtobufCGrpc2Client *client);
 
-/* A thread_safe client, called from a thread other than its home thread. */
-int protobuf_c_grpc2__client_is_foreign(const ProtobufCGrpc2Client *client);
-ProtobufCInputStream *protobuf_c_grpc2__client_invoke_foreign(
-	ProtobufCGrpc2Client *client, ProtobufCService *service,
-	unsigned index_and_flags, uint64_t timeout_ms,
-	const ProtobufCMessage *input, ProtobufCClosure closure,
-	void *closure_data, ProtobufCGrpc2StatusFn status_fn,
-	void *status_data);
-/* What client_invoke does on the loop thread, with the timeout to use. */
-ProtobufCInputStream *protobuf_c_grpc2__client_invoke_local(
-	ProtobufCService *service, uint64_t timeout_ms,
-	unsigned index_and_flags, const ProtobufCMessage *input,
-	ProtobufCClosure closure, void *closure_data,
-	ProtobufCGrpc2StatusFn status_fn, void *status_data);
-
-/* Build the struct and call `fn` (not NULL) with it. */
-void protobuf_c_grpc2__tell_status(ProtobufCGrpc2StatusFn fn, int code,
-				   const char *message, void *data);
-void protobuf_c_grpc2__call_done(ProtobufCGrpc2CallDoneFn fn,
-				 const ProtobufCMethodDescriptor *method,
-				 int code, const char *message,
-				 void *user_data);
-
 /* A client service handle, or a caller around one, taken apart. */
 typedef struct {
 	ProtobufCService *handle;	/* the client service handle */
 	ProtobufCGrpc2Client *client;	/* NULL: a handle of a connection */
 	uint64_t timeout_ms;
+	ProtobufCGrpc2BeginCallFn begin_call;
+	void *begin_data;
 	ProtobufCGrpc2StatusFn status_fn;
 	void *status_data;
 } ProtobufCGrpc2__Target;
@@ -195,6 +174,30 @@ ProtobufCInputStream *protobuf_c_grpc2__invoke(
 	const ProtobufCGrpc2__Target *target, unsigned index_and_flags,
 	const ProtobufCMessage *input, ProtobufCClosure closure,
 	void *closure_data);
+
+/* A thread_safe client, called from a thread other than its home thread. */
+int protobuf_c_grpc2__client_is_foreign(const ProtobufCGrpc2Client *client);
+ProtobufCInputStream *protobuf_c_grpc2__client_invoke_foreign(
+	const ProtobufCGrpc2__Target *target, unsigned index_and_flags,
+	const ProtobufCMessage *input, ProtobufCClosure closure,
+	void *closure_data);
+/* What client_invoke does on the loop thread. */
+ProtobufCInputStream *protobuf_c_grpc2__client_invoke_local(
+	const ProtobufCGrpc2__Target *target, unsigned index_and_flags,
+	const ProtobufCMessage *input, ProtobufCClosure closure,
+	void *closure_data);
+
+/* A call that never got under way: tell all who are to be told. */
+void protobuf_c_grpc2__fail_unstarted(
+	const ProtobufCGrpc2__Target *target,
+	ProtobufCGrpc2CallDoneFn on_call_done, void *user_data,
+	const ProtobufCMethodDescriptor *method, ProtobufCClosure closure,
+	void *closure_data, int code, const char *message);
+
+/* Deadlines (and cancellations) of calls on a connection that has no stream
+ * under it yet: ns until the next, or -1; and act on those that are due. */
+int64_t protobuf_c_grpc2__conn_calls_timeout_ns(const ProtobufCGrpc2Conn *conn);
+void protobuf_c_grpc2__conn_expire_calls(ProtobufCGrpc2Conn *conn);
 
 /* the client's stats updater (the base of it) */
 ProtobufCGrpc2StatsUpdater *protobuf_c_grpc2__client_stats_updater(

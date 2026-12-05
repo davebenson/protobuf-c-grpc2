@@ -36,6 +36,10 @@ struct ProtobufCGrpc2Conn {
 	void *wake_data;
 };
 
+struct ProtobufCGrpc2Invocation {
+	Call *call;			/* NULL: the call never began */
+};
+
 struct ClientService {
 	ProtobufCService base;		/* must be first */
 	uint64_t timeout_ms;		/* 0: calls have no deadline */
@@ -147,6 +151,8 @@ struct Call {
 	void *closure_data;
 	ProtobufCGrpc2StatusFn status_fn;	/* NULL: nobody asked */
 	void *status_data;
+	ProtobufCGrpc2Invocation invocation;
+	bool cancelled;			/* by the program; not yet or just done */
 	bool delivered;			/* a response message was delivered */
 	int http_status;
 	int grpc_status;		/* -1 until seen */
@@ -1208,6 +1214,10 @@ client_complete(Call *c, int status, const char *message)
 {
 	if (c->done)
 		return;
+	if (c->cancelled) {	/* whatever else has happened meanwhile */
+		status = PROTOBUF_C_GRPC2_CANCELLED;
+		message = "cancelled";
+	}
 	call_mark_done(c, status);
 	call_report_done(c, status, message);
 	c->refs++;		/* `message` may be the call's */
@@ -1227,7 +1237,7 @@ client_on_message(Call *c, const uint8_t *data, size_t len)
 {
 	ProtobufCMessage *msg;
 
-	if (c->done)
+	if (c->done || c->cancelled)
 		return 0;
 	if (!(c->stream_flags & PROTOBUF_C_OUTPUT_STREAMING) && c->delivered)
 		return PROTOBUF_C_GRPC2_INTERNAL;
@@ -1276,7 +1286,8 @@ client_sink_send(ProtobufCInputStream *s, const ProtobufCMessage *msg)
 	int ok = 0;
 
 	if (msg != NULL) {
-		if (c->conn == NULL || c->stream_gone || c->out_finished || c->done)
+		if (c->conn == NULL || c->stream_gone || c->out_finished ||
+		    c->done || c->cancelled)
 			return 0;
 		return call_queue_message(c, msg) == 0;
 	}
@@ -1392,7 +1403,7 @@ client_credentials_done(void *data, ProtobufCGrpc2Status status, const char *mes
 	if (!fast && c->cred_state != CRED_PENDING)
 		return;				/* answered twice: ignore */
 	c->cred_state = CRED_DONE;
-	if (c->done || c->conn == NULL)
+	if (c->done || c->cancelled || c->conn == NULL)
 		goto out;		/* nobody is waiting any more */
 	if (status == PROTOBUF_C_GRPC2_OK) {
 		for (i = 0; i < n_headers; i++)
@@ -1434,16 +1445,52 @@ out:
 		call_unref(c);			/* the reference it was waiting with */
 }
 
+void
+protobuf_c_grpc2__fail_unstarted(const ProtobufCGrpc2__Target *t,
+				 ProtobufCGrpc2CallDoneFn on_call_done,
+				 void *user_data,
+				 const ProtobufCMethodDescriptor *method,
+				 ProtobufCClosure closure, void *closure_data,
+				 int code, const char *message)
+{
+	/* lasts, as promised, until the status callback has returned */
+	ProtobufCGrpc2Invocation none = { NULL };
+
+	if (t->begin_call != NULL)
+		t->begin_call(&none, t->begin_data);
+	if (on_call_done != NULL)
+		protobuf_c_grpc2__call_done(on_call_done, method, code, message,
+					    user_data);
+	if (closure != NULL)
+		closure(NULL, closure_data);
+	if (t->status_fn != NULL)
+		protobuf_c_grpc2__tell_status(t->status_fn, code, message,
+					      t->status_data);
+}
+
+void
+protobuf_c_grpc2_invocation_cancel(ProtobufCGrpc2Invocation *inv)
+{
+	Call *c = inv != NULL ? inv->call : NULL;
+
+	if (c == NULL || c->done || c->cancelled || c->conn == NULL)
+		return;
+	/* handle_expiry() finishes the job, so that no callback runs from in
+	 * here: make this call due at once */
+	c->cancelled = true;
+	c->deadline_ns = 1;
+	(void) ng_out(c->conn);		/* have the connection looked at */
+}
+
 ProtobufCInputStream *
-protobuf_c_grpc2__client_invoke_local(ProtobufCService *service,
-				      uint64_t timeout_ms,
+protobuf_c_grpc2__client_invoke_local(const ProtobufCGrpc2__Target *t,
 				      unsigned index_and_flags,
 				      const ProtobufCMessage *input,
 				      ProtobufCClosure closure,
-				      void *closure_data,
-				      ProtobufCGrpc2StatusFn status_fn,
-				      void *status_data)
+				      void *closure_data)
 {
+	ProtobufCService *service = t->handle;
+	uint64_t timeout_ms = t->timeout_ms;
 	ClientService *cs = (ClientService *) service;
 	ProtobufCGrpc2Conn *conn = cs->client
 		? protobuf_c_grpc2__client_acquire_conn(cs->client) : cs->conn;
@@ -1469,25 +1516,17 @@ protobuf_c_grpc2__client_invoke_local(ProtobufCService *service,
 		const ProtobufCGrpc2ConnOptions *o =
 			protobuf_c_grpc2__client_options(cs->client);
 		count_instant_failure(su, d, index);
-		if (o->on_call_done != NULL)
-			protobuf_c_grpc2__call_done(o->on_call_done, m,
-						    PROTOBUF_C_GRPC2_UNAVAILABLE,
-						    "connection failed; backing off",
-						    o->user_data);
-		if (closure != NULL)
-			closure(NULL, closure_data);
-		if (status_fn != NULL)
-			protobuf_c_grpc2__tell_status(status_fn, PROTOBUF_C_GRPC2_UNAVAILABLE,
-				  "connection failed; backing off", status_data);
+		protobuf_c_grpc2__fail_unstarted(
+			t, o->on_call_done, o->user_data, m, closure,
+			closure_data, PROTOBUF_C_GRPC2_UNAVAILABLE,
+			"connection failed; backing off");
 		return NULL;
 	}
 	if (conn == NULL || conn->ng == NULL || m->name == NULL || d->name == NULL) {
 		count_instant_failure(su, d, index);
-		if (closure != NULL)
-			closure(NULL, closure_data);
-		if (status_fn != NULL)
-			protobuf_c_grpc2__tell_status(status_fn, PROTOBUF_C_GRPC2_UNAVAILABLE,
-				  "no connection", status_data);
+		protobuf_c_grpc2__fail_unstarted(
+			t, NULL, NULL, m, closure, closure_data,
+			PROTOBUF_C_GRPC2_UNAVAILABLE, "no connection");
 		return NULL;
 	}
 	plen = strlen(d->name) + strlen(m->name) + 3;
@@ -1498,11 +1537,9 @@ protobuf_c_grpc2__client_invoke_local(ProtobufCService *service,
 		free(path);
 		if (c != NULL)
 			call_unref(c);
-		if (closure != NULL)
-			closure(NULL, closure_data);
-		if (status_fn != NULL)
-			protobuf_c_grpc2__tell_status(status_fn, PROTOBUF_C_GRPC2_RESOURCE_EXHAUSTED,
-				  "out of memory", status_data);
+		protobuf_c_grpc2__fail_unstarted(
+			t, NULL, NULL, m, closure, closure_data,
+			PROTOBUF_C_GRPC2_RESOURCE_EXHAUSTED, "out of memory");
 		return NULL;
 	}
 	snprintf(path, plen, "/%s/%s", d->name, m->name);
@@ -1512,12 +1549,27 @@ protobuf_c_grpc2__client_invoke_local(ProtobufCService *service,
 	c->stream_flags = flags;
 	c->closure = closure;
 	c->closure_data = closure_data;
-	c->status_fn = status_fn;
-	c->status_data = status_data;
+	c->status_fn = t->status_fn;
+	c->status_data = t->status_data;
+	c->invocation.call = c;
+	c->req_path = path;		/* owned by the call from here on */
+	if (timeout_ms > 0)
+		c->deadline_ns = add_sat(now_ns(),
+					 timeout_ms > UINT64_MAX / 1000000u
+						 ? UINT64_MAX
+						 : timeout_ms * 1000000u);
+	if (t->begin_call != NULL) {
+		c->refs++;
+		t->begin_call(&c->invocation, t->begin_data);
+		if (c->done) {	/* it freed the client, say */
+			call_unref(c);
+			return NULL;
+		}
+		call_unref(c);
+	}
 
 	if (input != NULL && call_queue_message(c, input) != 0) {
 		/* can't happen before submission except for size/ENOMEM */
-		c->req_path = path;
 		c->stream_gone = true;
 		client_complete(c, PROTOBUF_C_GRPC2_INTERNAL, "cannot send request");
 		call_unref(c);
@@ -1526,16 +1578,11 @@ protobuf_c_grpc2__client_invoke_local(ProtobufCService *service,
 	if (!(flags & PROTOBUF_C_INPUT_STREAMING))
 		c->out_finished = true;
 
-	c->req_path = path;		/* owned by the call from here on */
-	if (timeout_ms > 0)
-		c->deadline_ns = add_sat(now_ns(),
-					 timeout_ms > UINT64_MAX / 1000000u
-						 ? UINT64_MAX
-						 : timeout_ms * 1000000u);
-
 	creds = cs->client != NULL ? protobuf_c_grpc2__client_credentials(cs->client)
 				   : NULL;
-	if (creds == NULL) {
+	if (c->cancelled) {
+		/* from begin_call: nothing is sent; the loop completes it */
+	} else if (creds == NULL) {
 		sid = client_submit(c, timeout_ms, NULL, 0);
 		if (sid < 0) {
 			c->stream_gone = true;
@@ -1617,6 +1664,8 @@ protobuf_c_grpc2__resolve(ProtobufCService *service, ProtobufCGrpc2__Target *t)
 			? given->struct_size : sizeof caller);
 		t->handle = caller.handle;
 		t->timeout_ms = caller.timeout_ms;
+		t->begin_call = caller.begin_call;
+		t->begin_data = caller.data;
 		t->status_fn = caller.status;
 		t->status_data = caller.data;
 	} else if (service->invoke == client_invoke) {
@@ -1638,12 +1687,9 @@ protobuf_c_grpc2__invoke(const ProtobufCGrpc2__Target *t,
 {
 	if (t->client != NULL && protobuf_c_grpc2__client_is_foreign(t->client))
 		return protobuf_c_grpc2__client_invoke_foreign(
-			t->client, t->handle, index_and_flags, t->timeout_ms,
-			input, closure, closure_data, t->status_fn,
-			t->status_data);
+			t, index_and_flags, input, closure, closure_data);
 	return protobuf_c_grpc2__client_invoke_local(
-		t->handle, t->timeout_ms, index_and_flags, input, closure,
-		closure_data, t->status_fn, t->status_data);
+		t, index_and_flags, input, closure, closure_data);
 }
 
 static ProtobufCInputStream *
@@ -2196,11 +2242,9 @@ find_expired_call(const ProtobufCGrpc2Conn *conn, uint64_t now)
 	return NULL;
 }
 
-int
-protobuf_c_grpc2_conn_handle_expiry(ProtobufCGrpc2Conn *conn)
+static void
+expire_calls(ProtobufCGrpc2Conn *conn, uint64_t now)
 {
-	uint64_t now = now_ns();
-	int rv = nghttp2_conn_handle_expiry(conn->ng, now);
 	Call *c;
 
 	/* Fire expired deadlines one at a time: the callbacks they cause may
@@ -2227,7 +2271,35 @@ protobuf_c_grpc2_conn_handle_expiry(ProtobufCGrpc2Conn *conn)
 			}
 		}
 	}
+}
+
+int
+protobuf_c_grpc2_conn_handle_expiry(ProtobufCGrpc2Conn *conn)
+{
+	uint64_t now = now_ns();
+	int rv = nghttp2_conn_handle_expiry(conn->ng, now);
+
+	expire_calls(conn, now);
 	return rv;
+}
+
+int64_t
+protobuf_c_grpc2__conn_calls_timeout_ns(const ProtobufCGrpc2Conn *conn)
+{
+	uint64_t dl = earliest_deadline(conn), now;
+
+	if (dl == 0)
+		return -1;
+	now = now_ns();
+	if (dl <= now)
+		return 0;
+	return dl - now > (uint64_t) INT64_MAX ? INT64_MAX : (int64_t) (dl - now);
+}
+
+void
+protobuf_c_grpc2__conn_expire_calls(ProtobufCGrpc2Conn *conn)
+{
+	expire_calls(conn, now_ns());
 }
 
 void

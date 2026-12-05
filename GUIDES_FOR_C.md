@@ -14,7 +14,7 @@ was found by reading it and has not been tested.
 |---|---|
 | [Authentication](#authentication) | Supported |
 | [Benchmarking](#benchmarking) | Own stress test; not gRPC's benchmark harness |
-| [Cancellation](#cancellation) | **Missing**, and one hazard |
+| [Cancellation](#cancellation) | Clients only; **one hazard** |
 | [Compression](#compression) | Missing |
 | [Custom Backend Metrics](#custom-backend-metrics) | Missing |
 | [Custom Load Balancing Policies](#custom-load-balancing-policies) | Missing |
@@ -101,11 +101,12 @@ and [COMPARISONS.md](COMPARISONS.md) (size, memory, CPU time).
 
 [Guide](https://grpc.io/docs/guides/cancellation/)
 
-There is no way to cancel a call, and handlers are not told when one is
-cancelled.
+Clients can cancel a call. Handlers are not told when one is cancelled.
 
-* **Clients:** a call ends early only by its timeout, or by
-  `protobuf_c_grpc2_client_free()`, which ends them all.
+* **Clients:** a `ProtobufCGrpc2ClientCaller`'s `begin_call` hands you the
+  call's Invocation; `protobuf_c_grpc2_invocation_cancel()` ends it with
+  `CANCELLED`, and tells the server. Loop thread only, and only until the call's
+  `status` callback returns. The waiting call can be cancelled this way too.
 * **Unary and server-streaming handlers:** nothing says the call is gone. Later
   responses are silently dropped. A handler must still make the final call of
   its closure, or the call is never freed. A stream that never ends on its own
@@ -125,10 +126,8 @@ cancelled.
 * Tell an input stream that it was aborted, differently from ending it. This
   needs a change in protobuf-c: another member of `ProtobufCInputStream`.
 * Tell other handlers: a cancel callback they can register.
-* Let clients cancel one call.
-* The design sketched in November 2026 covers the last two: `invoke` returns a
-  `ProtobufCCall` with `cancel()`, handlers register one, and a deadline
-  cancels it. It was not built.
+* Cancelling from other threads, which needs a reference-counted Invocation.
+* Pass a server's cancellations on to the calls its handlers make.
 
 ## Compression
 

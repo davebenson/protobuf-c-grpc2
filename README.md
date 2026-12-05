@@ -161,6 +161,17 @@ The `status` callback runs exactly once for every call, after the last invocatio
 response closure, calls that could not be started included. A call copies what
 it needs, so the caller may go out of scope while the call is in flight.
 
+To be able to cancel a call, have the caller hand you its *Invocation*:
+
+    caller.begin_call = on_begin;       /* (ProtobufCGrpc2Invocation *, data) */
+    ...
+    protobuf_c_grpc2_invocation_cancel(inv);    /* ends with CANCELLED */
+
+`begin_call` comes before any other callback of the call, and the Invocation is
+valid until the call's `status` callback returns. Use it on the loop thread
+only. After `cancel`, no more responses are delivered; the final callbacks come
+from the loop, never from inside `cancel` itself.
+
 A thread other than the loop's can also simply wait for a unary call; see
 [THREADS.md](THREADS.md).
 
@@ -243,8 +254,8 @@ does for each, and what it still lacks.
 ## Limitations
 
 There is no message compression, no general metadata API (only the
-authentication headers above), and no cancellation
-or deadline notification for handlers. The client has no retries, load
+authentication headers above), and handlers are not told of cancellation or of
+a passed deadline. The client has no retries, load
 balancing or name-resolution policies, and uses a single connection. Apart
 from thread safe clients and servers, nothing is thread safe.
 

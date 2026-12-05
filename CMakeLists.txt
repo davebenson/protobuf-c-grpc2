@@ -617,6 +617,18 @@ if(BUILD_TESTS)
       add_test(NAME sync-${backend}
         COMMAND test-sync-${backend})
       set_tests_properties(sync-${backend} PROPERTIES TIMEOUT 60)
+
+      add_executable(test-cancel-${backend} t/cancel.c
+        t/loop-backend-${backend}.c
+        ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.pb-c.c)
+      target_include_directories(test-cancel-${backend} PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/t
+        ${CMAKE_CURRENT_BINARY_DIR}/examples)
+      target_link_libraries(test-cancel-${backend}
+        protobuf-c-grpc2-${lib})
+      add_test(NAME cancel-${backend}
+        COMMAND test-cancel-${backend})
+      set_tests_properties(cancel-${backend} PROPERTIES TIMEOUT 60)
     endif()
 
     add_executable(test-auth-${backend} t/auth.c
