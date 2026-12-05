@@ -187,7 +187,16 @@ void protobuf_c_grpc2_server_free(ProtobufCGrpc2Server *server);
  *  - for a stream of responses, if the call is over before the handler
  *    finishes the stream, its cancel() is called, once, if it set one. The
  *    handler must still finish the stream. Messages written meanwhile are
- *    dropped. pause() is never called yet.
+ *    dropped.
+ *
+ * Sending is flow controlled for a producer that sets pause() on the stream:
+ * it is called (true) once 64 KiB wait to be sent, and (false) when no more
+ * than 32 KiB do, or when the call is over, after any cancel(). Nothing is
+ * refused or lost if it writes on regardless. As protobuf-c-streams.h says,
+ * do not write from inside pause(): have the loop do it (a timer, or the I/O
+ * system's post()). Both are called on the loop thread, so a producer on
+ * another thread should only set a flag or signal from them, and what it has
+ * written that the loop has not yet taken is not counted.
  * Returns 0, or -1 if the descriptor has no name (CODE_SIZE) or the name is
  * already registered.
  */
@@ -277,12 +286,16 @@ int protobuf_c_grpc2_client_service_set_timeout_ms(ProtobufCService *service,
  * error. A stream of responses is finished with end() after OK, or else with
  * error(). Its cancel() (set by this library) cancels the call.
  *
- * For a stream of requests: writing to it queues the message (there is no
- * flow control yet, so pause() is never called); end() half-closes the call;
+ * For a stream of requests: writing to it queues the message; end()
+ * half-closes the call;
  * error() cancels it. The stream must be finished even if the outcome has
  * arrived. If the call finishes first, the stream's cancel(), if the caller
  * set one before the call, is called to say that no more is wanted; what is
  * written after that is dropped.
+ *
+ * Set pause() on a stream of requests, before the call, to be told when to
+ * stop writing: see protobuf_c_grpc2_server_add_service(), whose rules for a
+ * stream of responses apply to it too.
  *
  * The service is owned by the connection and is freed with it; calling
  * protobuf_c_service_destroy() on it is a no-op.

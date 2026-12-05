@@ -22,7 +22,7 @@ was found by reading it and has not been tested.
 | [Deadlines](#deadlines) | Mostly supported |
 | [Debugging](#debugging) | Minimal |
 | [Error Handling](#error-handling) | Supported |
-| [Flow Control](#flow-control) | **No backpressure** |
+| [Flow Control](#flow-control) | Advisory when sending; client only when receiving |
 | [Graceful Shutdown](#graceful-shutdown) | Missing |
 | [Health Checking](#health-checking) | By implementing the service yourself |
 | [Interceptors](#interceptors) | By wrapping services |
@@ -39,8 +39,8 @@ was found by reading it and has not been tested.
 
 **If you are deploying now**, the things to know are:
 
-1. Nothing slows a fast sender down, so memory can grow without limit
-   ([Flow Control](#flow-control)).
+1. A producer that ignores `pause()`, and a server's streams of requests, are
+   not held back ([Flow Control](#flow-control)).
 2. A handler of a unary or client-streaming method is not told that its caller
    has given up ([Cancellation](#cancellation)).
 3. Set a timeout on every call, and turn on [keepalive](#keepalive): without it
@@ -274,32 +274,22 @@ The richer error model (`grpc-status-details-bin`) is not supported.
 
 [Guide](https://grpc.io/docs/guides/flow-control/)
 
-HTTP/2 limits what is on the wire, but no backpressure reaches your program.
-
-* **Sending:** the closure and a stream's `message()` queue the message and
-  return. A stream's `pause()` is never called. A producer faster than the network or the peer grows the queue without
-  limit, both in the call and in the I/O adapter's write buffer
-  *(from the code)*.
-* **Receiving:** data is acknowledged as it arrives, and messages are delivered
-  as fast as they come. You cannot ask for a pause.
+* **Sending:** a producer that sets `pause()` on its stream is told to stop once
+  64 KiB wait to be sent for the call, and to go on at 32 KiB: a server's
+  responses and a client's requests alike. It is advice: one that writes on, or
+  sets no `pause()`, grows the queue without limit, as does the response of a
+  unary call. A client's calls that wait take requests only as fast as they go.
+* **Receiving:** a client can `pause()` a stream of responses, and the server
+  is then made to wait. A server cannot pause a stream of requests.
 * The window is HTTP/2's default 64 KiB and cannot be changed, which limits
   throughput to about 64 KiB per round trip on a distant connection
   *(from the code)*.
 
-For long streams, build acknowledgements into your protocol: with a
-bidirectional method, send the next batch only when the last has been
-acknowledged.
-
 **To improve**
 
-* Sending: the bytes pending for a call, and a callback when they fall below a
-  low-water mark (sketched in November 2026).
-* Sending: call a stream producer's `pause()` as the queue fills and empties.
-* Receiving: `pause()` on a stream of requests or responses, holding back
-  flow-control credit until it
-  resumes. The server already does this while an authenticator decides.
+* Receiving on a server: `pause()` on a stream of requests.
 * A hard limit on queued data per connection, as a safety net.
-* Configurable windows.
+* Configurable windows and water marks.
 
 ## Graceful Shutdown
 
@@ -573,7 +563,7 @@ Ordered by risk to a user, then by what unblocks the most.
 | | Work | Unblocks |
 |--:|---|---|
 | 1 | A per-call context: deadline, metadata, cancellation for unary handlers | interceptors, tracing, deadline propagation |
-| 2 | Backpressure, and a limit on queued data | long streams |
+| 2 | Backpressure on a server's requests, and a limit on queued data | long uploads |
 | 3 | Graceful shutdown | safe deployments |
 | 4 | A log hook | debugging all of the above |
 | 5 | Queue calls over the stream limit; `uv` `TCP_NODELAY` | performance (both small) |

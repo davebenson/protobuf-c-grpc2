@@ -277,7 +277,9 @@ times out or loses its connection gives `error()` instead. For a response
 stream, set `cancel` on it to be told that the call is over; the stream must
 still be finished, but not from inside `cancel`.
 
-There is no backpressure yet: `pause` is never called.
+To keep a fast producer from filling memory, set `pause` too: it is called with
+true once 64 KiB wait to be sent, and with false when it is time to write again
+(from the loop, not from inside `pause`).
 
 ## Examples
 

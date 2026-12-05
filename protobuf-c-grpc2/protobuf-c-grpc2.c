@@ -15,6 +15,10 @@
 
 #define DEFAULT_MAX_MESSAGE_SIZE ((size_t) 4 * 1024 * 1024)
 #define FRAME_HEADER_LEN 5
+/* the producer of a call's messages is paused when this much waits to be sent,
+ * and resumed when no more than the second does */
+#define SEND_HIGH_WATER ((size_t) 64 * 1024)
+#define SEND_LOW_WATER ((size_t) 32 * 1024)
 #define HTTP2_CANCEL 8u
 
 typedef struct Call Call;
@@ -175,6 +179,7 @@ struct Call {
 	ProtobufCClosure closure;
 	void *closure_data;
 	ProtobufCPushStream *responses;	/* until finished */
+	bool send_paused;		/* we have paused our producer */
 	bool paused;			/* by their consumer... */
 	size_t held_credit;		/* ...so this much window is kept */
 	void (*drained)(void *);	/* once the requests have gone out */
@@ -564,6 +569,43 @@ call_pend_reserve(Call *c, size_t extra)
 	return 0;
 }
 
+/* Call the pause() of whoever produces what the call sends: of a server's
+ * stream of responses, or a client's of requests. False if there is none. */
+static bool
+call_pause_producer(Call *c, bool paused)
+{
+	if (c->is_server)
+		return c->response_stream != NULL &&
+		       protobuf_c_grpc2__responses_pause(c->response_stream,
+							 paused);
+	if (c->requests == NULL || c->requests->pause == NULL)
+		return false;
+	protobuf_c_push_stream_pause(c->requests, paused);
+	return true;
+}
+
+/* More has been queued to send. */
+static void
+call_check_high_water(Call *c)
+{
+	if (c->send_paused || c->done ||
+	    c->pend_len + c->infl_len < SEND_HIGH_WATER)
+		return;
+	c->send_paused = true;		/* first, as pause() may look */
+	if (!call_pause_producer(c, true))
+		c->send_paused = false;
+}
+
+/* Resume a paused producer: some has gone, or nothing more ever will. */
+static void
+call_resume_producer(Call *c)
+{
+	if (!c->send_paused)
+		return;
+	c->send_paused = false;
+	call_pause_producer(c, false);
+}
+
 /* Frame `msg` (gRPC length-prefixed) and queue it. */
 static int
 call_queue_message(Call *c, const ProtobufCMessage *msg)
@@ -671,6 +713,8 @@ write_stream_data_offset_cb(nghttp2_conn *ng, int64_t stream_id,
 		c->infl_len = c->infl_written = 0;
 		if (c->pend_len == 0)
 			call_drained(c);
+		if (c->pend_len <= SEND_LOW_WATER)
+			call_resume_producer(c);
 	}
 	return 0;
 }
@@ -830,6 +874,9 @@ server_tell_producer(Call *c)
 		return;
 	c->producer_told = true;
 	protobuf_c_grpc2__responses_cancel(c->response_stream);
+	/* one without a cancel() must not be left waiting */
+	if (c->response_stream != NULL)
+		call_resume_producer(c);
 }
 
 /* The call has failed under the handler's feet: tell it, by way of whatever
@@ -940,7 +987,9 @@ protobuf_c_grpc2__server_stream_message(Call *c, const ProtobufCMessage *msg)
 			      "cannot send response");
 		server_tell_producer(c);
 		call_unref(c);
+		return;
 	}
+	call_check_high_water(c);
 }
 
 void
@@ -1030,6 +1079,8 @@ server_invoke(Call *c, const ProtobufCMessage *input)
 	}
 	if (c->done)			/* with responses still being written */
 		server_tell_producer(c);
+	else if (c->response_stream != NULL)
+		call_check_high_water(c);	/* a pause() set late */
 	call_unref(c);
 	return;
 
@@ -1401,8 +1452,10 @@ client_complete(Call *c, int status, const char *message)
 	c->refs++;		/* `message` may be the call's */
 	call_drained(c);
 	/* the producer of the requests is told that no more are wanted... */
-	if (c->requests != NULL)
+	if (c->requests != NULL) {
 		protobuf_c_push_stream_cancel(c->requests);
+		call_resume_producer(c);
+	}
 	/* ...and then the outcome is delivered */
 	{
 		ProtobufCError error = { (ProtobufCErrorCode) status, message };
@@ -1499,6 +1552,8 @@ client_requests_message(ProtobufCPushStream *s, const ProtobufCMessage *msg)
 	if (call_queue_message(c, msg) != 0)
 		call_cancel_with(c, PROTOBUF_C_ERROR_INTERNAL,
 				 "cannot send request");
+	else
+		call_check_high_water(c);
 }
 
 static void

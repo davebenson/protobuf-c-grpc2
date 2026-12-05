@@ -708,6 +708,18 @@ foreign_responses_destroy(ProtobufCPushStream *s)
 	free(s->producer_data);
 }
 
+/* The pause() of `real`, passed on likewise. */
+static void
+foreign_real_pause(ProtobufCPushStream *real, protobuf_c_boolean paused)
+{
+	ForeignSink *fs = real->producer_data;
+
+	pthread_mutex_lock(&fs->mu);
+	if (fs->user != NULL)
+		protobuf_c_push_stream_pause(fs->user, paused);
+	pthread_mutex_unlock(&fs->mu);
+}
+
 static void
 foreign_sink_free(ForeignSink *fs)
 {
@@ -970,6 +982,7 @@ foreign_sink_new(ProtobufCGrpc2Client *c, ProtobufCPushStream *user)
 		return NULL;
 	}
 	fs->real->cancel = foreign_real_cancel;
+	fs->real->pause = foreign_real_pause;
 	fs->real->producer_data = fs;
 	return fs;
 }

@@ -150,6 +150,9 @@ ResponseStream *protobuf_c_grpc2__responses_new(
 /* Tell the handler, if it has not finished the stream, that no more is wanted.
  * Loop thread only. */
 void protobuf_c_grpc2__responses_cancel(ResponseStream *rs);
+/* Call the stream's pause(), if it is unfinished and has one: else false.
+ * Loop thread only. */
+bool protobuf_c_grpc2__responses_pause(ResponseStream *rs, bool paused);
 
 /* protobuf-c-grpc2.c, for the loop thread: the outcome of a call with one
  * response; and for a stream of responses, one of them, and its finish

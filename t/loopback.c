@@ -146,6 +146,75 @@ impl_both(Loopback__Counter_Service *s, ProtobufCPushStream *requests,
 	new_server_stream(requests, 1)->responses = responses;
 }
 
+/*
+ * Wide again, as a producer that heeds pause(): it writes until told to stop,
+ * and the test, standing in for the loop, has it go on.
+ */
+typedef struct {
+	ProtobufCPushStream *stream;	/* NULL once finished */
+	int next, total;
+	int paused, pauses, resumes, cancelled;
+} Producer;
+
+static Producer flood;
+
+static void
+flood_pause(ProtobufCPushStream *s, protobuf_c_boolean paused)
+{
+	Producer *p = s->producer_data;
+
+	p->paused = paused;
+	if (paused)
+		p->pauses++;
+	else
+		p->resumes++;
+}
+
+static void
+flood_cancel(ProtobufCPushStream *s)
+{
+	((Producer *) s->producer_data)->cancelled++;
+}
+
+static void
+flood_run(Producer *p, const ProtobufCMessageDescriptor *type)
+{
+	static char text[100];
+
+	memset(text, 'p', sizeof text - 1);
+	while (p->stream != NULL && !p->paused && p->next < p->total) {
+		if (type == &loopback__rsp__descriptor) {
+			Loopback__Rsp rsp = LOOPBACK__RSP__INIT;
+
+			rsp.n = p->next++;
+			rsp.text = text;
+			protobuf_c_push_stream_message(p->stream, &rsp.base);
+		} else {
+			Loopback__Req req = LOOPBACK__REQ__INIT;
+
+			p->next++;
+			req.n = 1;
+			req.text = text;
+			protobuf_c_push_stream_message(p->stream, &req.base);
+		}
+	}
+	if (p->stream != NULL && !p->paused) {
+		protobuf_c_push_stream_end(p->stream);
+		p->stream = NULL;
+	}
+}
+
+static void
+flood_start(Producer *p, ProtobufCPushStream *stream, int total)
+{
+	memset(p, 0, sizeof *p);
+	p->stream = stream;
+	p->total = total;
+	stream->pause = flood_pause;
+	stream->cancel = flood_cancel;
+	stream->producer_data = p;
+}
+
 /* Wide: `n` responses with some bulk to them. */
 static void
 impl_wide(Loopback__Counter_Service *s, const Loopback__Req *in,
@@ -155,6 +224,11 @@ impl_wide(Loopback__Counter_Service *s, const Loopback__Req *in,
 	int i;
 	(void) s;
 
+	if (in->n < 0) {
+		flood_start(&flood, responses, -in->n);
+		flood_run(&flood, &loopback__rsp__descriptor);
+		return;
+	}
 	memset(text, 'w', sizeof text - 1);
 	for (i = 0; i < in->n; i++) {
 		Loopback__Rsp rsp = LOOPBACK__RSP__INIT;
@@ -419,6 +493,108 @@ test_pause(ProtobufCGrpc2Conn *cc, ProtobufCGrpc2Conn *sc,
 	test_assert(paused_got == 3000 && paused_ended == 1);
 	check_still_works(cc, sc, client);
 	puts("paused responses ok");
+}
+
+/* ---- paused producers ---- */
+
+static int many_got, many_ends, many_errors;
+
+static void
+many_message(ProtobufCPushStream *r, const ProtobufCMessage *m)
+{
+	(void) r;
+	test_assert(((const Loopback__Rsp *) m)->n == many_got);
+	many_got++;
+}
+
+static void
+many_end(ProtobufCPushStream *r)
+{
+	(void) r;
+	many_ends++;
+}
+
+static void
+many_error(ProtobufCPushStream *r, const ProtobufCError *error)
+{
+	(void) r; (void) error;
+	many_errors++;
+}
+
+static ProtobufCPushStream *
+many_responses(void)
+{
+	ProtobufCPushStream *r =
+		protobuf_c_push_stream_alloc(&loopback__rsp__descriptor, NULL);
+
+	r->message = many_message;
+	r->end = many_end;
+	r->error = many_error;
+	many_got = many_ends = many_errors = 0;
+	return r;
+}
+
+static void
+test_paused_producers(ProtobufCGrpc2Conn *cc, ProtobufCGrpc2Conn *sc,
+		      ProtobufCService *client)
+{
+	Loopback__Req req = LOOPBACK__REQ__INIT;
+	ProtobufCPushStream *r;
+	Producer up;
+	TestUp *in;
+	int rounds;
+
+	/* a server's responses: stopped at about 64 KiB of 3000 */
+	req.n = -3000;
+	loopback__counter__wide(client, &req, many_responses());
+	pump(cc, sc);
+	test_assert(flood.pauses == 1 && flood.next < 1000);
+	for (rounds = 0; flood.stream != NULL; rounds++) {
+		test_assert(rounds < 100);
+		test_assert(!flood.paused);	/* drained, so resumed */
+		flood_run(&flood, &loopback__rsp__descriptor);
+		pump(cc, sc);
+	}
+	test_assert(rounds > 1 && flood.pauses > 1);
+	test_assert(many_got == 3000 && many_ends == 1 && flood.cancelled == 0);
+	puts("paused responses producer ok");
+
+	/* the call dies while it is paused: cancelled, and resumed */
+	r = many_responses();
+	req.n = -3000;
+	loopback__counter__wide(client, &req, r);
+	pump(cc, sc);
+	flood.paused = 0;
+	flood_run(&flood, &loopback__rsp__descriptor);	/* to a pause */
+	test_assert(flood.paused && flood.stream != NULL);
+	protobuf_c_push_stream_cancel(r);
+	protobuf_c_grpc2_conn_handle_expiry(cc);
+	pump(cc, sc);
+	test_assert(many_errors == 1);
+	test_assert(flood.cancelled == 1 && !flood.paused);
+	flood.total = flood.next;
+	flood_run(&flood, &loopback__rsp__descriptor);	/* finishes */
+	check_still_works(cc, sc, client);
+	puts("paused producer of a dead call ok");
+
+	/* a client's requests */
+	reset();
+	in = test_up(&loopback__req__descriptor);
+	loopback__counter__up(client, in->stream, on_rsp, NULL);
+	flood_start(&up, in->stream, 3000);
+	flood_run(&up, &loopback__req__descriptor);
+	test_assert(up.paused && up.pauses == 1 && up.next < 1000);
+	for (rounds = 0; up.stream != NULL; rounds++) {
+		test_assert(rounds < 100);
+		pump(cc, sc);
+		flood_run(&up, &loopback__req__descriptor);
+	}
+	free(in);
+	pump(cc, sc);
+	test_assert(rounds > 1 && rsp_count == 1 && rsp_n[0] == 3000);
+	test_assert(up.cancelled == 0);
+	puts("paused requests producer ok");
+	check_still_works(cc, sc, client);
 }
 
 static void
@@ -735,6 +911,7 @@ main(void)
 	test_assert(server_streams_destroyed == 3);
 
 	test_pause(cc, sc, client);
+	test_paused_producers(cc, sc, client);
 
 	test_teardown_and_cancel(server, &copts, &sopts, cc, sc, client);
 

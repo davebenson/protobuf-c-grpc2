@@ -356,6 +356,22 @@ protobuf_c_grpc2__responses_new(ServerShared *shared, struct Call *call,
 	return rs;
 }
 
+bool
+protobuf_c_grpc2__responses_pause(ResponseStream *rs, bool paused)
+{
+	bool told = false;
+
+	if (rs->shared != NULL)
+		pthread_mutex_lock(&rs->mu);
+	if (rs->stream != NULL && rs->stream->pause != NULL) {
+		protobuf_c_push_stream_pause(rs->stream, paused);
+		told = true;
+	}
+	if (rs->shared != NULL)
+		pthread_mutex_unlock(&rs->mu);
+	return told;
+}
+
 void
 protobuf_c_grpc2__responses_cancel(ResponseStream *rs)
 {
