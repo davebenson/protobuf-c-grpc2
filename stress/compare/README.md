@@ -19,11 +19,11 @@ takes an hour or more; leave the machine otherwise idle.
 | `min-c/`, `min-cpp/`, `../go/min-*`, `../rust/src/bin/min-*` | minimal servers and clients, for code and disk size |
 | `stress-main.c` | the stress test's C and C++ implementations as programs |
 | `load.c` | load for a server: many connections, full speed or a fixed rate |
+| `compare.py` | builds, measures, writes the report |
+| `Dockerfile`, `run-docker.sh` | where it runs |
 
 The C programs use the `epoll` adapter; the report has the server on `poll` and
 `io_uring` too.
-| `compare.py` | builds, measures, writes the report |
-| `Dockerfile`, `run-docker.sh` | where it runs |
 
 The programs measured for memory and CPU time speak the stress test's line
 protocol (see `../common.h`), so another language is added by implementing it
