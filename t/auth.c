@@ -149,7 +149,7 @@ verdict_fire(void *p)
 static int verify_calls;
 
 static void
-verify(void *ud, const char *token, const ProtobufCGrpc2CallInfo *info,
+verify(void *ud, const char *token, const ProtobufCGrpc2AuthCallInfo *info,
        ProtobufCGrpc2AuthDone done, void *done_data)
 {
 	Verdict *v;
@@ -221,7 +221,7 @@ cred_answer_fire(void *p)
 
 static void
 creds_get(ProtobufCGrpc2CallCredentials *self, ProtobufCGrpc2IoSystem *io,
-	  const ProtobufCGrpc2CallInfo *info, ProtobufCGrpc2CredentialsDone done,
+	  const ProtobufCGrpc2AuthCallInfo *info, ProtobufCGrpc2CredentialsDone done,
 	  void *done_data)
 {
 	Creds *cr = (Creds *) self;

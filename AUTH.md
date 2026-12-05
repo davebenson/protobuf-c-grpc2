@@ -59,7 +59,7 @@ On a server, give a `verify` function that checks the token and answers with a
 verdict:
 
     static void verify(void *user_data, const char *token,
-                       const ProtobufCGrpc2CallInfo *info,
+                       const ProtobufCGrpc2AuthCallInfo *info,
                        ProtobufCGrpc2AuthDone done, void *done_data)
     {
         if (token_is_valid(token))
@@ -109,7 +109,7 @@ thread, or answer before returning if the hash is cheap:
     so.auth = protobuf_c_grpc2_server_auth_new_basic(&ba);
 
 Once the password is right, the user's *authorizer* (optional) decides whether
-this call is allowed: `void authorizer(const ProtobufCGrpc2CallInfo *info, void
+this call is allowed: `void authorizer(const ProtobufCGrpc2AuthCallInfo *info, void
 *authorizer_data, ProtobufCGrpc2AuthDone done, void *done_data)`, which also
 may answer now or later and says `PERMISSION_DENIED` to refuse. The handler's
 principal is the user name (or what the authorizer answers with instead).

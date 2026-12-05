@@ -1105,7 +1105,7 @@ static void
 server_auth_begin(Call *c, ProtobufCGrpc2ServerAuth *auth, bool fin)
 {
 	ProtobufCGrpc2Header small[8], *headers = small;
-	ProtobufCGrpc2CallInfo info;
+	ProtobufCGrpc2AuthCallInfo info;
 	size_t i, n = c->n_auth_headers;
 
 	if (n > sizeof small / sizeof small[0]) {
@@ -1685,7 +1685,7 @@ protobuf_c_grpc2__client_invoke_local(const ProtobufCGrpc2__Target *t,
 		c->stream_id = sid;
 		conn_note_streams(conn);
 	} else {
-		ProtobufCGrpc2CallInfo info;
+		ProtobufCGrpc2AuthCallInfo info;
 
 		memset(&info, 0, sizeof info);
 		info.struct_size = sizeof info;

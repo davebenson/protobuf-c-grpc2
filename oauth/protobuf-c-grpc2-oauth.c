@@ -568,7 +568,7 @@ start_fetch(OAuth *o)
 
 static void
 oauth_get(ProtobufCGrpc2CallCredentials *self, ProtobufCGrpc2IoSystem *io,
-	  const ProtobufCGrpc2CallInfo *info,
+	  const ProtobufCGrpc2AuthCallInfo *info,
 	  ProtobufCGrpc2CredentialsDone done, void *done_data)
 {
 	OAuth *o = (OAuth *) self;

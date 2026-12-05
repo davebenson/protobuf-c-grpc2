@@ -22,7 +22,7 @@ typedef struct {
 
 static void
 bearer_get(ProtobufCGrpc2CallCredentials *self, ProtobufCGrpc2IoSystem *io,
-	   const ProtobufCGrpc2CallInfo *info,
+	   const ProtobufCGrpc2AuthCallInfo *info,
 	   ProtobufCGrpc2CredentialsDone done, void *done_data)
 {
 	BearerCredentials *b = (BearerCredentials *) self;
@@ -158,7 +158,7 @@ typedef struct {
 } BearerAuth;
 
 static void
-bearer_check(ProtobufCGrpc2ServerAuth *self, const ProtobufCGrpc2CallInfo *info,
+bearer_check(ProtobufCGrpc2ServerAuth *self, const ProtobufCGrpc2AuthCallInfo *info,
 	     const ProtobufCGrpc2Header *headers, size_t n_headers,
 	     ProtobufCGrpc2AuthDone done, void *done_data)
 {
@@ -253,7 +253,7 @@ typedef struct {
 typedef struct {
 	BasicAuth *a;
 	size_t user;				/* a->n_users: unknown user */
-	ProtobufCGrpc2CallInfo info;		/* copies: the hook's are gone */
+	ProtobufCGrpc2AuthCallInfo info;		/* copies: the hook's are gone */
 	char *peer;
 	ProtobufCGrpc2AuthDone done;
 	void *done_data;
@@ -356,7 +356,7 @@ bad:
 }
 
 static void
-basic_check(ProtobufCGrpc2ServerAuth *self, const ProtobufCGrpc2CallInfo *info,
+basic_check(ProtobufCGrpc2ServerAuth *self, const ProtobufCGrpc2AuthCallInfo *info,
 	    const ProtobufCGrpc2Header *headers, size_t n_headers,
 	    ProtobufCGrpc2AuthDone done, void *done_data)
 {

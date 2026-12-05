@@ -53,7 +53,7 @@ greeter_collect(Example__Greeter_Service *s, const Example__HelloRequest *first,
 /* ---- the authenticator: the TLS identity is the principal ---- */
 
 static void
-check(ProtobufCGrpc2ServerAuth *self, const ProtobufCGrpc2CallInfo *info,
+check(ProtobufCGrpc2ServerAuth *self, const ProtobufCGrpc2AuthCallInfo *info,
       const ProtobufCGrpc2Header *headers, size_t n,
       ProtobufCGrpc2AuthDone done, void *done_data)
 {

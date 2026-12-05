@@ -82,7 +82,7 @@ static ProtobufCGrpc2AuthDone authz_done;
 static void *authz_done_data;
 
 static void
-authorizer(const ProtobufCGrpc2CallInfo *info, void *data,
+authorizer(const ProtobufCGrpc2AuthCallInfo *info, void *data,
 	   ProtobufCGrpc2AuthDone done, void *done_data)
 {
 	const char *mode = data;
@@ -132,7 +132,7 @@ encode(const char *s, char *out)
 }
 
 static ProtobufCGrpc2ServerAuth *auth;
-static ProtobufCGrpc2CallInfo info = { sizeof(ProtobufCGrpc2CallInfo) };
+static ProtobufCGrpc2AuthCallInfo info = { sizeof(ProtobufCGrpc2AuthCallInfo) };
 
 /* Run one check with "authorization: <scheme> base64(user:pass)". */
 static void

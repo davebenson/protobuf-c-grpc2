@@ -83,7 +83,7 @@ name (a SPIFFE ID, say), else the first DNS name, else the first e-mail
 address, else the common name; or `_SUBJECT`, the subject's distinguished
 name; or `_FINGERPRINT`, the certificate's SHA-256 in hex, for pinning. A
 certificate that did not verify gives no identity. On the server it reaches
-the authenticator as `ProtobufCGrpc2CallInfo::peer` (NULL for cleartext
+the authenticator as `ProtobufCGrpc2AuthCallInfo::peer` (NULL for cleartext
 connections and anonymous clients), which can accept or refuse the call and
 return it as the principal that handlers read with
 `protobuf_c_grpc2_current_call_principal()`; a client's secure transport

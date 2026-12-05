@@ -3,7 +3,7 @@
  * authenticator for servers. Both are plugin objects like the I/O and TLS
  * systems: embed the base struct as the first member of your own and fill in
  * the function pointers. The core only ever passes them what a call looks
- * like (ProtobufCGrpc2CallInfo) and, on the server, the request headers it
+ * like (ProtobufCGrpc2AuthCallInfo) and, on the server, the request headers it
  * asked for; no message is involved, so the decision is made before any
  * request data is parsed.
  *
@@ -40,9 +40,10 @@ typedef struct ProtobufCGrpc2Header {
 	const char *value;
 } ProtobufCGrpc2Header;
 
-/** What a call is, as told to the hooks. Valid only during the hook. */
-typedef struct ProtobufCGrpc2CallInfo {
-	/** sizeof(ProtobufCGrpc2CallInfo) in the library that made it: fields
+/** What a call is, as told to authentication plugins (authenticators and
+ *  call credentials). Valid only during the hook. */
+typedef struct ProtobufCGrpc2AuthCallInfo {
+	/** sizeof(ProtobufCGrpc2AuthCallInfo) in the library that made it: fields
 	 *  are only ever added at the end, so read a field only if
 	 *  struct_size covers it. */
 	size_t struct_size;
@@ -54,7 +55,7 @@ typedef struct ProtobufCGrpc2CallInfo {
 	 *  connection or a client without a certificate. Always NULL on the
 	 *  client side. */
 	const char *peer;
-} ProtobufCGrpc2CallInfo;
+} ProtobufCGrpc2AuthCallInfo;
 
 /* ------------------------------------------------------------------ */
 /* Clients: call credentials */
@@ -83,7 +84,7 @@ struct ProtobufCGrpc2CallCredentials {
 	 */
 	void (*get)(ProtobufCGrpc2CallCredentials *self,
 		    ProtobufCGrpc2IoSystem *io,
-		    const ProtobufCGrpc2CallInfo *info,
+		    const ProtobufCGrpc2AuthCallInfo *info,
 		    ProtobufCGrpc2CredentialsDone done, void *done_data);
 	/**
 	 * Optional. Release one reference, freeing the object with the last.
@@ -135,7 +136,7 @@ struct ProtobufCGrpc2ServerAuth {
 	 * describe static data and stay valid; `info->peer` does not.)
 	 */
 	void (*check)(ProtobufCGrpc2ServerAuth *self,
-		      const ProtobufCGrpc2CallInfo *info,
+		      const ProtobufCGrpc2AuthCallInfo *info,
 		      const ProtobufCGrpc2Header *headers, size_t n_headers,
 		      ProtobufCGrpc2AuthDone done, void *done_data);
 	/** Optional; see ProtobufCGrpc2CallCredentials::destroy. */
@@ -205,7 +206,7 @@ ProtobufCGrpc2CallCredentials *protobuf_c_grpc2_call_credentials_new_basic(
  * returns, even if the answer comes later: copy what you need to keep.
  */
 typedef void (*ProtobufCGrpc2BearerVerifyFn)(
-	void *user_data, const char *token, const ProtobufCGrpc2CallInfo *info,
+	void *user_data, const char *token, const ProtobufCGrpc2AuthCallInfo *info,
 	ProtobufCGrpc2AuthDone done, void *done_data);
 
 /** Options for protobuf_c_grpc2_server_auth_new_bearer(). */
@@ -249,7 +250,7 @@ ProtobufCGrpc2ServerAuth *protobuf_c_grpc2_server_auth_new_bearer(
  * arguments of ProtobufCGrpc2ServerAuth::check.
  */
 typedef void (*ProtobufCGrpc2AuthorizerFn)(
-	const ProtobufCGrpc2CallInfo *info, void *authorizer_data,
+	const ProtobufCGrpc2AuthCallInfo *info, void *authorizer_data,
 	ProtobufCGrpc2AuthDone done, void *done_data);
 
 /** The answer of ProtobufCGrpc2PasswordChecker::check: true if it matches. */

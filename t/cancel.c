@@ -273,7 +273,7 @@ static void *held_done_data;
 
 static void
 held_creds_get(ProtobufCGrpc2CallCredentials *self, ProtobufCGrpc2IoSystem *io,
-	       const ProtobufCGrpc2CallInfo *info,
+	       const ProtobufCGrpc2AuthCallInfo *info,
 	       ProtobufCGrpc2CredentialsDone done, void *done_data)
 {
 	(void) self; (void) io; (void) info;

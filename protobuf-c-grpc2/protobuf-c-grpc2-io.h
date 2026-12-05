@@ -209,7 +209,7 @@ typedef enum ProtobufCGrpc2ClientAuth {
 /**
  * What the identity of a verified peer certificate is, as reported through
  * ProtobufCGrpc2SecureTransportVTable::peer_identity() and, on the server,
- * ProtobufCGrpc2CallInfo::peer.
+ * ProtobufCGrpc2AuthCallInfo::peer.
  */
 typedef enum ProtobufCGrpc2PeerIdentity {
 	/** The first URI subject alternative name (a SPIFFE ID, say), else
