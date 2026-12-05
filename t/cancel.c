@@ -334,9 +334,9 @@ worker(void *unused)
 
 	req.name = "s";
 	caller_for(&caller, svc, &r_sync);
-	result = protobuf_c_grpc2_client_call_sync(&caller.service, M_SAY_HELLO,
+	result = protobuf_c_grpc2_sync_call(&caller.service, M_SAY_HELLO,
 						   &req.base);
-	test_assert(result.status->code == PROTOBUF_C_ERROR_CANCELLED);
+	test_assert(result.error.code == PROTOBUF_C_ERROR_CANCELLED);
 	test_assert(result.response == NULL);
 	protobuf_c_grpc2_sync_call_result_clear(&result);
 
@@ -348,9 +348,9 @@ worker(void *unused)
 	/* and a call this thread is waiting for, from the loop thread */
 	req.name = "park-w";
 	caller_for(&caller, svc, &r_blocked);
-	result = protobuf_c_grpc2_client_call_sync(&caller.service, M_SAY_HELLO,
+	result = protobuf_c_grpc2_sync_call(&caller.service, M_SAY_HELLO,
 						   &req.base);
-	test_assert(result.status->code == PROTOBUF_C_ERROR_CANCELLED);
+	test_assert(result.error.code == PROTOBUF_C_ERROR_CANCELLED);
 	protobuf_c_grpc2_sync_call_result_clear(&result);
 	atomic_store(&worker_done, 1);
 	return NULL;

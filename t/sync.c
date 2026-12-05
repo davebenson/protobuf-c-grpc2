@@ -1,5 +1,5 @@
 /*
- * ProtobufCGrpc2ClientCaller and protobuf_c_grpc2_client_call_sync(): the
+ * ProtobufCGrpc2ClientCaller and protobuf_c_grpc2_sync_call(): the
  * loop and the server run in the main thread, and a worker thread makes the
  * waiting calls. A status callback must run exactly once for every call, on
  * the loop thread, after the last invocation of the response closure.
@@ -244,23 +244,22 @@ say(ProtobufCService *service, const char *name)
 	Example__HelloRequest req = EXAMPLE__HELLO_REQUEST__INIT;
 
 	req.name = (char *) name;
-	return protobuf_c_grpc2_client_call_sync(service, M_SAY_HELLO,
+	return protobuf_c_grpc2_sync_call(service, M_SAY_HELLO,
 						 &req.base);
 }
 
 static void
 expect(ProtobufCGrpc2SyncCallResult r, ProtobufCErrorCode status)
 {
-	if (r.status->code != status)
+	if (r.error.code != status)
 		fprintf(stderr, "sync: status %s (%s), want %s\n",
-			protobuf_c_grpc2_status_name(r.status->code),
-			r.status->message ? r.status->message : "",
+			protobuf_c_grpc2_status_name(r.error.code),
+			r.error.message ? r.error.message : "",
 			protobuf_c_grpc2_status_name(status));
-	test_assert(r.status->code == status);
+	test_assert(r.error.code == status);
 	test_assert((r.response != NULL) == (status == PROTOBUF_C_ERROR_OK));
-	test_assert((r.destroy != NULL) == (r.response != NULL));
 	protobuf_c_grpc2_sync_call_result_clear(&r);
-	test_assert(r.response == NULL && r.status == NULL);
+	test_assert(r.response == NULL && r.error.message == NULL);
 	protobuf_c_grpc2_sync_call_result_clear(&r);	/* harmless */
 }
 
@@ -280,7 +279,7 @@ worker(void *unused)
 		snprintf(name, sizeof name, "w%d", i);
 		snprintf(want, sizeof want, "Hello, w%d!", i);
 		r = say(svc, name);
-		test_assert(r.status->code == PROTOBUF_C_ERROR_OK);
+		test_assert(r.error.code == PROTOBUF_C_ERROR_OK);
 		test_assert(r.response->descriptor == &example__hello_reply__descriptor);
 		test_assert(strcmp(((Example__HelloReply *) r.response)->message,
 				   want) == 0);
@@ -288,7 +287,7 @@ worker(void *unused)
 	}
 
 	r = say(svc, "none");
-	test_assert(r.status->code != PROTOBUF_C_ERROR_OK && r.response == NULL);
+	test_assert(r.error.code != PROTOBUF_C_ERROR_OK && r.response == NULL);
 	protobuf_c_grpc2_sync_call_result_clear(&r);
 
 	/* a caller's timeout applies, and its status_fn has run on return */
@@ -309,15 +308,15 @@ worker(void *unused)
 	/* refused */
 	expect(say(plain_svc, "x"), PROTOBUF_C_ERROR_FAILED_PRECONDITION);
 	expect(say(&greeter.base, "x"), PROTOBUF_C_ERROR_INVALID_ARGUMENT);
-	expect(protobuf_c_grpc2_client_call_sync(svc, M_SAY_HELLO_MANY, &req.base),
+	expect(protobuf_c_grpc2_sync_call(svc, M_SAY_HELLO_MANY, &req.base),
 	       PROTOBUF_C_ERROR_INVALID_ARGUMENT);
-	expect(protobuf_c_grpc2_client_call_sync(svc, M_COLLECT, &req.base),
+	expect(protobuf_c_grpc2_sync_call(svc, M_COLLECT, &req.base),
 	       PROTOBUF_C_ERROR_INVALID_ARGUMENT);
-	expect(protobuf_c_grpc2_client_call_sync(svc, 99, &req.base),
+	expect(protobuf_c_grpc2_sync_call(svc, 99, &req.base),
 	       PROTOBUF_C_ERROR_INVALID_ARGUMENT);
-	expect(protobuf_c_grpc2_client_call_sync(svc, M_SAY_HELLO, &other.base),
+	expect(protobuf_c_grpc2_sync_call(svc, M_SAY_HELLO, &other.base),
 	       PROTOBUF_C_ERROR_INVALID_ARGUMENT);
-	expect(protobuf_c_grpc2_client_call_sync(svc, M_SAY_HELLO, NULL),
+	expect(protobuf_c_grpc2_sync_call(svc, M_SAY_HELLO, NULL),
 	       PROTOBUF_C_ERROR_INVALID_ARGUMENT);
 
 	/* freeing the client lets a waiting thread go */

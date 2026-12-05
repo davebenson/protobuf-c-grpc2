@@ -150,6 +150,7 @@ add_library(protobuf-c-grpc2
   protobuf-c-grpc2/protobuf-c-grpc2-pump.c
   protobuf-c-grpc2/protobuf-c-grpc2-server.c
   protobuf-c-grpc2/protobuf-c-grpc2-client.c
+  protobuf-c-grpc2/protobuf-c-grpc2-sync.c
   protobuf-c-grpc2/protobuf-c-grpc2-auth.c
   protobuf-c-grpc2/protobuf-c-grpc2-stats.c
   protobuf-c-grpc2/protobuf-c-grpc2-idmap.c
@@ -621,6 +622,21 @@ if(BUILD_TESTS)
       add_test(NAME sync-${backend}
         COMMAND test-sync-${backend})
       set_tests_properties(sync-${backend} PROPERTIES TIMEOUT 60)
+
+      # the backends whose loop threads can take turns to run
+      if(backend STREQUAL "poll" OR backend STREQUAL "epoll")
+        add_executable(test-syncclient-${backend} t/syncclient.c
+          t/loop-backend-${backend}.c
+          ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.pb-c.c)
+        target_include_directories(test-syncclient-${backend} PRIVATE
+          ${CMAKE_CURRENT_SOURCE_DIR}/t
+          ${CMAKE_CURRENT_BINARY_DIR}/examples)
+        target_link_libraries(test-syncclient-${backend}
+          protobuf-c-grpc2-${lib})
+        add_test(NAME syncclient-${backend}
+          COMMAND test-syncclient-${backend})
+        set_tests_properties(syncclient-${backend} PROPERTIES TIMEOUT 60)
+      endif()
 
       add_executable(test-cancel-${backend} t/cancel.c
         t/loop-backend-${backend}.c

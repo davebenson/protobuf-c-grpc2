@@ -76,6 +76,11 @@ struct ProtobufCGrpc2Client {
 	/* calls posted and not yet run, by ID: their Ops; under `mu` */
 	ProtobufCGrpc2__IdMap queued;
 	pthread_t home;			/* the thread that created the client */
+	ProtobufCGrpc2__Waiter *waiter;	/* thread_safe: for calls that wait */
+	/* a ProtobufCGrpc2SyncClient's: the loop thread is whichever one is
+	 * running the loop just now, not `home` */
+	bool sync;
+	bool *finalized;		/* set as the client goes, if asked */
 	pthread_mutex_t mu;
 	size_t pending_posts;		/* posted, not yet run */
 	bool accepting;			/* 0 once client_free() has begun */
@@ -150,12 +155,22 @@ protobuf_c_grpc2_client_new(const ProtobufCGrpc2ClientOptions *options)
 		return NULL;
 	}
 	c->thread_safe = o.thread_safe != 0;
+	if (c->thread_safe) {
+		c->waiter = protobuf_c_grpc2__waiter_new(c);
+		if (c->waiter == NULL) {
+			pthread_mutex_destroy(&c->mu);
+			free(c);
+			return NULL;
+		}
+	}
 	factory = o.stats_factory != NULL ? o.stats_factory
 					  : protobuf_c_grpc2_stats_factory_default();
 	c->stats = factory->new_client(factory);
 	if (c->stats == NULL) {
-		if (c->thread_safe)
+		if (c->thread_safe) {
+			protobuf_c_grpc2__waiter_gone(c->waiter);
 			pthread_mutex_destroy(&c->mu);
+		}
 		free(c);
 		return NULL;
 	}
@@ -180,8 +195,10 @@ protobuf_c_grpc2_client_new(const ProtobufCGrpc2ClientOptions *options)
 		free(c->authority);
 		if (c->stats->base.destroy != NULL)
 			c->stats->base.destroy(&c->stats->base);
-		if (c->thread_safe)
+		if (c->thread_safe) {
+			protobuf_c_grpc2__waiter_gone(c->waiter);
 			pthread_mutex_destroy(&c->mu);
+		}
 		free(c);
 		return NULL;
 	}
@@ -311,6 +328,10 @@ client_finalize_if_done(ProtobufCGrpc2Client *c)
 	free(c->server_name);
 	free(c->authority);
 	free(c->scheme);
+	if (c->waiter != NULL)
+		protobuf_c_grpc2__waiter_gone(c->waiter);
+	if (c->finalized != NULL)
+		*c->finalized = true;
 	free(c);
 }
 
@@ -584,10 +605,40 @@ protobuf_c_grpc2_client_free(ProtobufCGrpc2Client *c)
 /* ------------------------------------------------------------------ */
 /* calls from other threads */
 
+/* the sync client whose loop this thread is running, if any */
+static _Thread_local const ProtobufCGrpc2Client *driving;
+
+void
+protobuf_c_grpc2__set_driving(const ProtobufCGrpc2Client *client)
+{
+	driving = client;
+}
+
 int
 protobuf_c_grpc2__client_is_foreign(const ProtobufCGrpc2Client *c)
 {
+	if (c->sync)
+		return driving != c;
 	return c->thread_safe && !pthread_equal(pthread_self(), c->home);
+}
+
+ProtobufCGrpc2__Waiter *
+protobuf_c_grpc2__client_waiter(const ProtobufCGrpc2Client *c)
+{
+	return c->waiter;
+}
+
+void
+protobuf_c_grpc2__client_set_sync(ProtobufCGrpc2Client *c)
+{
+	c->sync = true;
+}
+
+void
+protobuf_c_grpc2__client_set_finalized_flag(ProtobufCGrpc2Client *c,
+					    bool *flag)
+{
+	c->finalized = flag;
 }
 
 /*
@@ -1003,161 +1054,3 @@ fail:
 					 why);
 }
 
-/* ------------------------------------------------------------------ */
-/* the waiting call */
-
-typedef struct {
-	pthread_mutex_t mu;
-	pthread_cond_t cond;
-	bool done;
-	ProtobufCGrpc2SyncCallResult result;
-	ProtobufCGrpc2StatusFn status_fn;	/* the caller's own */
-	void *status_data;
-} SyncCall;
-
-static void
-sync_destroy(ProtobufCMessage *response)
-{
-	free(response);		/* one allocation, by the default allocator */
-}
-
-static void
-sync_response(const ProtobufCMessage *msg, const ProtobufCError *error,
-	      void *data)
-{
-	SyncCall *s = data;
-
-	(void) error;		/* the status says the same */
-
-	if (msg != NULL)
-		s->result.response =
-			protobuf_c_message_copy_contiguous(msg, NULL);
-	if (s->result.response != NULL)
-		s->result.destroy = sync_destroy;
-}
-
-/* used when there is no memory for a copy */
-static const ProtobufCGrpc2CallStatus status_no_memory = {
-	sizeof status_no_memory, PROTOBUF_C_ERROR_RESOURCE_EXHAUSTED,
-	"out of memory"
-};
-
-/* A result's own copy: the struct and its message in one allocation. */
-static const ProtobufCGrpc2CallStatus *
-status_new(ProtobufCErrorCode code, const char *message)
-{
-	size_t n = message != NULL ? strlen(message) + 1 : 0;
-	ProtobufCGrpc2CallStatus *st = malloc(sizeof(*st) + n);
-
-	if (st == NULL)
-		return &status_no_memory;
-	st->struct_size = sizeof(*st);
-	st->code = code;
-	st->message = NULL;
-	if (message != NULL)
-		st->message = memcpy(st + 1, message, n);
-	return st;
-}
-
-static void
-sync_status(const ProtobufCGrpc2CallStatus *status, void *data)
-{
-	SyncCall *s = data;
-	ProtobufCErrorCode code = status->code;
-	const char *message = status->message;
-
-	if (s->status_fn != NULL)
-		s->status_fn(status, s->status_data);
-	if (code == PROTOBUF_C_ERROR_OK && s->result.response == NULL) {
-		code = PROTOBUF_C_ERROR_INTERNAL;
-		message = "no response";
-	}
-	s->result.status = status_new(code, message);
-	if (s->result.status->code != PROTOBUF_C_ERROR_OK &&
-	    s->result.response != NULL) {
-		sync_destroy(s->result.response);
-		s->result.response = NULL;
-		s->result.destroy = NULL;
-	}
-	pthread_mutex_lock(&s->mu);
-	s->done = true;
-	pthread_cond_signal(&s->cond);
-	pthread_mutex_unlock(&s->mu);
-	/* `s` is the waiting thread's, and may be gone now */
-}
-
-static ProtobufCGrpc2SyncCallResult
-sync_refused(ProtobufCErrorCode code, const char *message)
-{
-	ProtobufCGrpc2SyncCallResult r;
-
-	memset(&r, 0, sizeof r);
-	r.status = status_new(code, message);
-	return r;
-}
-
-ProtobufCGrpc2SyncCallResult
-protobuf_c_grpc2_client_call_sync(ProtobufCService *service,
-				  unsigned method_index,
-				  const ProtobufCMessage *input)
-{
-	ProtobufCGrpc2__Target t;
-	const ProtobufCMethodDescriptor *m;
-	SyncCall s;
-
-	if (protobuf_c_grpc2__resolve(service, &t) != 0)
-		return sync_refused(PROTOBUF_C_ERROR_INVALID_ARGUMENT,
-				    "not a client service");
-	if (method_index >= service->descriptor->n_methods)
-		return sync_refused(PROTOBUF_C_ERROR_INVALID_ARGUMENT,
-				    "no such method");
-	m = &service->descriptor->methods[method_index];
-	if (m->flags != 0)
-		return sync_refused(PROTOBUF_C_ERROR_INVALID_ARGUMENT,
-				    "a streaming method");
-	if (input == NULL || input->descriptor != m->input)
-		return sync_refused(PROTOBUF_C_ERROR_INVALID_ARGUMENT,
-				    "wrong request type");
-	if (t.client == NULL || !protobuf_c_grpc2__client_is_foreign(t.client))
-		return sync_refused(PROTOBUF_C_ERROR_FAILED_PRECONDITION,
-				    "needs a thread_safe client and a thread "
-				    "other than its loop's");
-	memset(&s, 0, sizeof s);
-	if (pthread_mutex_init(&s.mu, NULL) != 0)
-		return sync_refused(PROTOBUF_C_ERROR_RESOURCE_EXHAUSTED, NULL);
-	if (pthread_cond_init(&s.cond, NULL) != 0) {
-		pthread_mutex_destroy(&s.mu);
-		return sync_refused(PROTOBUF_C_ERROR_RESOURCE_EXHAUSTED, NULL);
-	}
-	s.status_fn = t.status_fn;
-	s.status_data = t.status_data;
-	t.status_fn = sync_status;
-	t.status_data = &s;
-	{
-		ProtobufCInvokeData data = {
-			sizeof data, method_index, input, NULL, NULL,
-			sync_response, &s
-		};
-
-		protobuf_c_grpc2__invoke(&t, &data);
-	}
-	pthread_mutex_lock(&s.mu);
-	while (!s.done)
-		pthread_cond_wait(&s.cond, &s.mu);
-	pthread_mutex_unlock(&s.mu);
-	pthread_cond_destroy(&s.cond);
-	pthread_mutex_destroy(&s.mu);
-	return s.result;
-}
-
-void
-protobuf_c_grpc2_sync_call_result_clear(ProtobufCGrpc2SyncCallResult *result)
-{
-	if (result->response != NULL && result->destroy != NULL)
-		result->destroy(result->response);
-	result->response = NULL;
-	result->destroy = NULL;
-	if (result->status != &status_no_memory)
-		free((void *) result->status);
-	result->status = NULL;
-}

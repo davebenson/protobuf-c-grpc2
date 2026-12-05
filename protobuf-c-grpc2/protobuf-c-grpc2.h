@@ -648,37 +648,76 @@ int protobuf_c_grpc2_client_caller_init_sized(
 	ProtobufCGrpc2ClientCaller *caller, size_t struct_size,
 	ProtobufCService *handle);
 
-/** What protobuf_c_grpc2_client_call_sync() returns. */
-typedef struct ProtobufCGrpc2SyncCallResult {
-	/** Never NULL until the result is cleared. */
-	const ProtobufCGrpc2CallStatus *status;
-	ProtobufCMessage *response;	/* NULL unless status is OK */
-	void (*destroy)(ProtobufCMessage *response);
-} ProtobufCGrpc2SyncCallResult;
+/* ------------------------------------------------------------------ */
+/* Calls that wait */
+
+/*
+ * The protobuf_c_grpc2_sync_*() calls wait for their answers. They take a
+ * client's service handle, or the `service` of a ProtobufCGrpc2ClientCaller
+ * (whose timeout applies, and whose status callback is called, before the call
+ * returns), of either of two sorts of client:
+ *
+ *  - a ProtobufCGrpc2SyncClient, which has no loop thread: threads that are
+ *    waiting take turns running its loop. So nothing at all happens while no
+ *    thread is in one of these calls: pings go unanswered, and a lost
+ *    connection goes unnoticed until the next call.
+ *  - a `thread_safe` client whose loop runs on another thread, which the
+ *    waiting thread leaves to it. On the loop thread itself, where waiting
+ *    would deadlock, the calls fail with FAILED_PRECONDITION; so they do for
+ *    a client that is not `thread_safe`.
+ *
+ * Callbacks that run with the loop (on_call_done, a caller's status) run on
+ * whichever thread is running it, and must not make one of these calls.
+ */
+
+/** A client for programs that only make calls that wait. */
+typedef struct ProtobufCGrpc2SyncClient ProtobufCGrpc2SyncClient;
 
 /**
- * Make a unary call and wait for it. For a thread other than the loop thread
- * of a `thread_safe` client: elsewhere (where waiting would deadlock, or
- * nothing could deliver the answer) it returns FAILED_PRECONDITION at once.
- * `service` is a client's service handle, or the `service` of a
- * ProtobufCGrpc2ClientCaller (whose timeout applies, and whose status callback is
- * called, on the loop thread, before this returns). A method that streams, an
- * index out of range or a request of the wrong type gives INVALID_ARGUMENT.
- *
- * The loop must be kept running while any thread waits: it is the loop that
- * enforces timeouts, so otherwise this may never return.
+ * `options` are those of protobuf_c_grpc2_client_new() (`thread_safe` is
+ * implied). Its I/O system must have `run_once`, `post` and `ref` (the poll and
+ * epoll adapters do), and nothing else may run that system's loop. Returns
+ * NULL on failure.
+ */
+ProtobufCGrpc2SyncClient *protobuf_c_grpc2_sync_client_new(
+	const ProtobufCGrpc2ClientOptions *options);
+
+/** A service handle, as protobuf_c_grpc2_client_get_service(). It is for the
+ *  protobuf_c_grpc2_sync_*() calls, from any thread. */
+ProtobufCService *protobuf_c_grpc2_sync_client_get_service(
+	ProtobufCGrpc2SyncClient *client,
+	const ProtobufCServiceDescriptor *descriptor);
+
+/** Free the client, closing its connection. No other thread may be in a call
+ *  of this client, or start one, from the moment this is called. */
+void protobuf_c_grpc2_sync_client_free(ProtobufCGrpc2SyncClient *client);
+
+/** The outcome of a call with one response. */
+typedef struct ProtobufCGrpc2SyncCallResult {
+	/** `code` is PROTOBUF_C_ERROR_OK if the call succeeded. */
+	ProtobufCError error;
+	ProtobufCMessage *response;	/* NULL unless it succeeded */
+} ProtobufCGrpc2SyncCallResult;
+
+/** Free the message of the error and the response; the result may be cleared
+ *  again. */
+void protobuf_c_grpc2_sync_call_result_clear(
+	ProtobufCGrpc2SyncCallResult *result);
+
+/**
+ * Make a unary call and wait for it. A method of another kind, an index out of
+ * range or a request of the wrong type gives INVALID_ARGUMENT.
  *
  * Free the result with protobuf_c_grpc2_sync_call_result_clear(). The
  * response is a single allocation (protobuf_c_message_copy_contiguous()), so
  * do not free parts of it or pass it to protobuf_c_message_free_unpacked().
+ *
+ * With a loop on another thread, that loop must be kept running while any
+ * thread waits: it is the loop that enforces timeouts.
  */
-ProtobufCGrpc2SyncCallResult protobuf_c_grpc2_client_call_sync(
+ProtobufCGrpc2SyncCallResult protobuf_c_grpc2_sync_call(
 	ProtobufCService *service, unsigned method_index,
 	const ProtobufCMessage *input);
-
-/** Free the status and the response; the result may be cleared again. */
-void protobuf_c_grpc2_sync_call_result_clear(
-	ProtobufCGrpc2SyncCallResult *result);
 
 /* ------------------------------------------------------------------ */
 /* Statistics (see protobuf-c-grpc2-stats.h) */

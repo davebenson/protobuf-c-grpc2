@@ -37,28 +37,39 @@ than wait, so many threads should bound what they have in flight.
 
 ## Waiting for a call
 
-A thread other than the loop thread of a `thread_safe` client can make a unary
-call and wait for it:
+`protobuf_c_grpc2_sync_call()` makes a unary call and waits for it. It works
+with either of two sorts of client:
+
+* A `ProtobufCGrpc2SyncClient` (`protobuf_c_grpc2_sync_client_new()`) has no
+  loop thread: threads that are waiting take turns running its loop, and a
+  program with one thread simply runs it while it waits. So nothing happens
+  while no thread is in a call: pings go unanswered, and a lost connection goes
+  unnoticed until the next call. It needs the `poll` or `epoll` adapter, and
+  nothing else may run the loop it is given.
+* A `thread_safe` client whose loop runs on another thread, from any thread but
+  that one.
+
 
     ProtobufCGrpc2SyncCallResult r =
-        protobuf_c_grpc2_client_call_sync(svc, 0 /* method index */, &req.base);
-    if (r.status->code == PROTOBUF_C_ERROR_OK)
+        protobuf_c_grpc2_sync_call(svc, 0 /* method index */, &req.base);
+    if (r.error.code == PROTOBUF_C_ERROR_OK)
         use((Example__HelloReply *) r.response);
     else
         fprintf(stderr, "%s: %s\n",
-                protobuf_c_grpc2_status_name(r.status->code),
-                r.status->message ? r.status->message : "");
+                protobuf_c_grpc2_status_name(r.error.code),
+                r.error.message ? r.error.message : "");
     protobuf_c_grpc2_sync_call_result_clear(&r);
 
-The response is a copy in one allocation, freed by `clear` (through
-`r.destroy`): do not free parts of it, or give it to
+The response is a copy in one allocation, freed by `clear`: do not free parts
+of it, or give it to
 `protobuf_c_message_free_unpacked()`. The service may be the `service` of a
 `ProtobufCGrpc2ClientCaller`, to set a timeout for the call.
 
-On the loop thread, where waiting would deadlock, or with a client that is not
-`thread_safe`, it returns `FAILED_PRECONDITION` at once. Streaming methods are
+On the loop thread, where waiting would deadlock, or with any other client, it
+returns `FAILED_PRECONDITION` at once. Streaming methods are
 not supported. `protobuf_c_grpc2_client_free()` ends the calls being waited for
-with `UNAVAILABLE`, but **the loop must keep running** while any thread waits:
+with `UNAVAILABLE`, but with a loop thread **that loop must keep running** while
+any thread waits:
 it is the loop that sends the call and enforces its timeout, so a loop that has
 stopped (or returned, having nothing to wait for) leaves the thread waiting for
 ever. As elsewhere, no new calls may be made on a client being freed.

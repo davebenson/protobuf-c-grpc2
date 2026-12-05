@@ -244,7 +244,7 @@ time remaining is sent as `grpc-timeout`. Servers enforce it, and have
 [Guide](https://grpc.io/docs/guides/error/)
 
 **Clients** get every call's status and message, from the caller's `status`,
-`on_call_done`, or the result of `protobuf_c_grpc2_client_call_sync()`:
+`on_call_done`, or the result of `protobuf_c_grpc2_sync_call()`:
 
     static void
     on_status(const ProtobufCGrpc2CallStatus *status, void *data)
