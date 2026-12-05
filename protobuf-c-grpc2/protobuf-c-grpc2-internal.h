@@ -155,6 +155,11 @@ ProtobufCGrpc2CallCredentials *protobuf_c_grpc2__client_credentials(
 ProtobufCGrpc2IoSystem *protobuf_c_grpc2__client_io(
 	const ProtobufCGrpc2Client *client);
 
+/* `goaway(data)` is called when a client connection's server asks for no more
+ * calls on it. */
+void protobuf_c_grpc2__conn_set_goaway(ProtobufCGrpc2Conn *conn,
+				       void (*goaway)(void *), void *data);
+
 /* A client service handle, or a caller around one, taken apart. */
 typedef struct {
 	ProtobufCService *handle;	/* the client service handle */

@@ -365,6 +365,13 @@ protobuf_c_grpc2_server_new(const ProtobufCGrpc2ServerOptions *options)
 	server->conn_options.user_data = o.user_data;
 	server->conn_options.glitch_ratelim_burst = o.glitch_ratelim_burst;
 	server->conn_options.glitch_ratelim_rate = o.glitch_ratelim_rate;
+	server->conn_options.keepalive_time_ms = o.keepalive_time_ms;
+	server->conn_options.keepalive_timeout_ms = o.keepalive_timeout_ms;
+	server->conn_options.keepalive_without_calls = o.keepalive_without_calls;
+	server->conn_options.max_connection_idle_ms = o.max_connection_idle_ms;
+	server->conn_options.max_connection_age_ms = o.max_connection_age_ms;
+	server->conn_options.max_connection_age_grace_ms =
+		o.max_connection_age_grace_ms;
 	if (o.io != NULL) {
 		server->hook = o.io->add_iteration_hook(o.io, server_iteration_hook,
 							server);

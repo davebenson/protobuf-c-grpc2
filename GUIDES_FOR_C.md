@@ -26,7 +26,7 @@ was found by reading it and has not been tested.
 | [Graceful Shutdown](#graceful-shutdown) | Missing |
 | [Health Checking](#health-checking) | Cannot yet be implemented correctly |
 | [Interceptors](#interceptors) | By wrapping services |
-| [Keepalive](#keepalive) | Missing |
+| [Keepalive](#keepalive) | Supported (off by default) |
 | [Metadata](#metadata) | Authentication headers only |
 | [OpenTelemetry Metrics](#opentelemetry-metrics) | By writing a stats updater |
 | [Performance Best Practices](#performance-best-practices) | See below |
@@ -45,8 +45,8 @@ was found by reading it and has not been tested.
    ([Error Handling](#error-handling)).
 3. Nothing slows a fast sender down, so memory can grow without limit
    ([Flow Control](#flow-control)).
-4. Set a timeout on every call: nothing else notices a dead connection
-   ([Keepalive](#keepalive)).
+4. Set a timeout on every call, and turn on [keepalive](#keepalive): without it
+   nothing notices a dead connection.
 
 [A suggested order of work](#a-suggested-order-of-work) is at the end.
 
@@ -319,16 +319,16 @@ The best you can do is to take the server out of your load balancer, wait until
 `pending` in its [statistics](METRICS.md) is 0, then free it. Calls arriving
 meanwhile are still accepted.
 
-On the client, a server's GOAWAY is not noticed as such: new calls are likely to
-fail with `UNAVAILABLE` until the server closes the connection
-*(from the code)*.
+A client does handle a server's GOAWAY: new calls get a new connection, and
+those under way finish on the old one.
 
 **To improve**
 
 * `protobuf_c_grpc2_server_shutdown(server, grace_ms, done, data)`: stop
   listening, send GOAWAY, let calls finish, close at the deadline. nghttp2
   provides the GOAWAY calls.
-* Clients: on GOAWAY, connect anew for new calls and let old ones finish.
+* The pieces for GOAWAY and draining exist (the connection age limit uses
+  them); what is missing is a way to ask for it for all connections.
 
 ## Health Checking
 
@@ -393,19 +393,29 @@ handle.
 
 [Guide](https://grpc.io/docs/guides/keepalive/)
 
-Not supported: no HTTP/2 PINGs, no `SO_KEEPALIVE` or `TCP_USER_TIMEOUT`, and no
-idle or maximum connection age on servers.
+Supported, off by default. Clients and servers have `keepalive_time_ms`,
+`keepalive_timeout_ms` (20 s) and `keepalive_without_calls`: after that long
+with nothing received, an HTTP/2 PING is sent, and a connection that does not
+answer in time is closed, failing its calls with `UNAVAILABLE`.
 
-A connection that dies silently (a NAT or firewall dropping it) is not detected
-until TCP gives up. Calls with timeouts fail, but the connection is kept, so the
-next ones fail too; calls without hang *(from the code)*. If that happens,
-replace the client.
+    co.keepalive_time_ms = 300000;
+
+gRPC servers by default object to pings more often than every 5 minutes without
+data.
+
+Servers also have `max_connection_idle_ms`, `max_connection_age_ms` and
+`max_connection_age_grace_ms`. They send GOAWAY, and clients of this library
+move new calls to a new connection.
 
 **To improve**
 
-* Client pings with a timeout that closes the connection (nghttp2 provides
-  PING).
-* Server: limits on pings, maximum connection idle and age.
+* A client does not learn from a server's objection (GOAWAY with
+  `ENHANCE_YOUR_CALM`): it reconnects and pings at the same rate. It should
+  lengthen its interval.
+* A server cannot enforce a minimum interval between a client's pings, as
+  gRPC's do: nghttp2 does not report the PINGs it receives.
+* Some randomness in `max_connection_age_ms`, so that connections made together
+  do not all reconnect together.
 * `TCP_USER_TIMEOUT` on Linux.
 
 ## Metadata
@@ -581,13 +591,12 @@ Ordered by risk to a user, then by what unblocks the most.
 | 2 | Handlers finish with a status and message | health checking, error details |
 | 3 | A per-call context: cancellation, deadline, metadata | interceptors, tracing, deadline propagation |
 | 4 | Backpressure, and a limit on queued data | long streams |
-| 5 | Graceful shutdown and client GOAWAY handling | safe deployments |
-| 6 | Keepalive and connection limits | long-lived and NAT'ed connections |
-| 7 | A log hook | debugging all of the above |
-| 8 | Queue calls over the stream limit; `uv` `TCP_NODELAY` | performance (both small) |
-| 9 | Health service; retry and wait-for-ready | |
-| 10 | Compression | |
-| 11 | Resolver, load balancing, service config, hedging, backend metrics | large deployments |
+| 5 | Graceful shutdown | safe deployments |
+| 6 | A log hook | debugging all of the above |
+| 7 | Queue calls over the stream limit; `uv` `TCP_NODELAY` | performance (both small) |
+| 8 | Health service; retry and wait-for-ready | |
+| 9 | Compression | |
+| 10 | Resolver, load balancing, service config, hedging, backend metrics | large deployments |
 
 Items 1 to 3 touch the same interface (what a handler is given and what it
 returns), partly in protobuf-c itself, so they are best designed together.
@@ -596,7 +605,7 @@ returns), partly in protobuf-c itself, so they are best designed together.
 
 An earlier comparison with gRPC C++ listed gaps. Done since: server deadlines,
 protocol corrections, the client with reconnection and backoff, call
-credentials and authentication, TLS peer identity, reflection, statistics, and
-per-call status on the client. Still open: handler cancellation, metadata,
-backpressure, graceful shutdown, keepalive, compression, error details, health
-checking and interceptors.
+credentials and authentication, TLS peer identity, reflection, statistics,
+per-call status and cancellation on the client, and keepalive. Still open:
+telling handlers of cancellation, metadata, backpressure, graceful shutdown,
+compression, error details, health checking and interceptors.

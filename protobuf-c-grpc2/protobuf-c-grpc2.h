@@ -117,6 +117,30 @@ typedef struct ProtobufCGrpc2ConnOptions {
 	 */
 	uint64_t glitch_ratelim_burst;
 	uint64_t glitch_ratelim_rate;
+	/**
+	 * Keepalive: after `keepalive_time_ms` with nothing received (0: no
+	 * keepalive, the default), send an HTTP/2 PING; if it is not
+	 * answered within `keepalive_timeout_ms` (0: 20000), and nothing else
+	 * arrives either, the connection is dead:
+	 * protobuf_c_grpc2_conn_handle_expiry() fails. Pings are sent only
+	 * while calls are in progress, unless `keepalive_without_calls`.
+	 * Note that gRPC servers by default close a connection that pings more
+	 * often than every 5 minutes without sending data, so ask before using
+	 * a short time.
+	 */
+	uint64_t keepalive_time_ms;
+	uint64_t keepalive_timeout_ms;
+	bool keepalive_without_calls;
+	/**
+	 * Server connections: close one that has had no call for
+	 * `max_connection_idle_ms`, or is `max_connection_age_ms` old (0: no
+	 * limit). The client is told (GOAWAY) and calls in progress are left
+	 * to finish, but for no longer than `max_connection_age_grace_ms`
+	 * after the age limit (0: as long as they take).
+	 */
+	uint64_t max_connection_idle_ms;
+	uint64_t max_connection_age_ms;
+	uint64_t max_connection_age_grace_ms;
 } ProtobufCGrpc2ConnOptions;
 
 #define PROTOBUF_C_GRPC2_CONN_OPTIONS_INIT \
@@ -333,6 +357,14 @@ struct ProtobufCGrpc2ServerOptions {
 	 * messages, for clients of the service.
 	 */
 	bool reflection;
+	/** Keepalive and connection limits; see the same fields of
+	 *  ProtobufCGrpc2ConnOptions. */
+	uint64_t keepalive_time_ms;
+	uint64_t keepalive_timeout_ms;
+	bool keepalive_without_calls;
+	uint64_t max_connection_idle_ms;
+	uint64_t max_connection_age_ms;
+	uint64_t max_connection_age_grace_ms;
 };
 
 #define PROTOBUF_C_GRPC2_SERVER_OPTIONS_INIT \
@@ -437,6 +469,12 @@ typedef struct ProtobufCGrpc2ClientOptions {
 	bool allow_insecure_credentials;
 	/** As for the server's: NULL means the default factory. */
 	ProtobufCGrpc2StatsUpdaterFactory *stats_factory;
+	/** Keepalive; see the same fields of ProtobufCGrpc2ConnOptions. It
+	 *  starts once the connection is made (see `connect_timeout_ms`
+	 *  for before that). */
+	uint64_t keepalive_time_ms;
+	uint64_t keepalive_timeout_ms;
+	bool keepalive_without_calls;
 } ProtobufCGrpc2ClientOptions;
 
 #define PROTOBUF_C_GRPC2_CLIENT_OPTIONS_INIT \

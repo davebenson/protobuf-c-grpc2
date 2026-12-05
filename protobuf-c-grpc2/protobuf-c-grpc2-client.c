@@ -57,6 +57,7 @@ struct ProtobufCGrpc2Client {
 	void *connect_timer, *backoff_timer, *hook;
 	void *call_timer;	/* call deadlines while there is no stream */
 	size_t pending_closes;			/* pumps still closing */
+	ConnPump *draining;	/* connections finishing their last calls */
 
 	ProtobufCService **handles;
 	size_t n_handles;
@@ -181,6 +182,9 @@ protobuf_c_grpc2_client_new(const ProtobufCGrpc2ClientOptions *options)
 	c->options.max_message_size = o.max_message_size;
 	c->options.default_timeout_ms = o.default_timeout_ms;
 	c->options.on_call_done = o.on_call_done;
+	c->options.keepalive_time_ms = o.keepalive_time_ms;
+	c->options.keepalive_timeout_ms = o.keepalive_timeout_ms;
+	c->options.keepalive_without_calls = o.keepalive_without_calls;
 	c->options.user_data = o.user_data;
 	c->options.authority = c->authority;
 	c->options.scheme = c->scheme;
@@ -230,7 +234,12 @@ client_hook(void *arg)
 {
 	ProtobufCGrpc2Client *c = arg;
 	int64_t t = -1;
+	ConnPump *p, *next;
 
+	for (p = c->draining; p != NULL; p = next) {
+		next = p->next;
+		protobuf_c_grpc2__pump_flush(p);
+	}
 	if (c->pump != NULL)		/* its timer sees to the calls too */
 		protobuf_c_grpc2__pump_flush(c->pump);
 	else if (c->conn != NULL)	/* still connecting */
@@ -365,6 +374,12 @@ client_pump_closing(ConnPump *p, void *arg)
 
 	/* Stop using the connection before it is freed (freeing completes the
 	 * calls in flight, whose callbacks may start new calls). */
+	if (p != c->pump) {		/* one that was draining */
+		*p->pprev = p->next;
+		if (p->next != NULL)
+			p->next->pprev = p->pprev;
+		return;
+	}
 	c->pump = NULL;
 	c->conn = NULL;
 	if (c->shutting_down) {
@@ -385,6 +400,27 @@ client_pump_closed(void *arg, bool established)
 	c->stats->connection_closed(c->stats);
 	c->pending_closes--;
 	client_finalize_if_done(c);
+}
+
+/* The server wants no more calls on this connection: new ones get a new
+ * connection, while those under way finish on this one. */
+static void
+client_goaway(void *arg)
+{
+	ProtobufCGrpc2Client *c = arg;
+	ConnPump *p = c->pump;
+
+	if (p == NULL || c->shutting_down)
+		return;
+	p->next = c->draining;
+	p->pprev = &c->draining;
+	if (c->draining != NULL)
+		c->draining->pprev = &p->next;
+	c->draining = p;
+	c->pump = NULL;
+	c->conn = NULL;
+	c->state = C_IDLE;
+	c->backoff_ms = 0;
 }
 
 static void
@@ -425,6 +461,7 @@ client_connected(void *arg, void *stream, int error)
 		return;
 	}
 	c->pump = p;
+	protobuf_c_grpc2__conn_set_goaway(c->conn, client_goaway, c);
 	c->pending_closes++;
 	c->stats->connection_opened(c->stats);
 	c->state = C_READY;
@@ -521,6 +558,12 @@ protobuf_c_grpc2_client_free(ProtobufCGrpc2Client *c)
 		c->io->timer_stop(c->io, c->backoff_timer);
 	if (c->call_timer != NULL)
 		c->io->timer_stop(c->io, c->call_timer);
+	{
+		ConnPump *p;
+
+		for (p = c->draining; p != NULL; p = p->next)
+			protobuf_c_grpc2__pump_close(p);
+	}
 	if (c->pump != NULL)
 		protobuf_c_grpc2__pump_close(c->pump);
 	else if (c->conn != NULL)

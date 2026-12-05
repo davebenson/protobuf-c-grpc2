@@ -175,6 +175,23 @@ from the loop, never from inside `cancel` itself.
 A thread other than the loop's can also simply wait for a unary call; see
 [THREADS.md](THREADS.md).
 
+## Keepalive and connection limits
+
+A connection that dies silently is found by HTTP/2 PINGs, which are off unless
+asked for:
+
+    co.keepalive_time_ms = 300000;          /* ping after 5 quiet minutes */
+    co.keepalive_timeout_ms = 20000;        /* the default */
+    co.keepalive_without_calls = false;     /* the default */
+
+gRPC servers by default close a connection that pings more often than every 5
+minutes without sending data, so agree on a shorter time with whoever runs the
+server. Servers have the same fields, and can limit connections:
+`max_connection_idle_ms`, `max_connection_age_ms` and
+`max_connection_age_grace_ms`. Such a connection is told to wind down (GOAWAY):
+a client of this library makes new calls on a new connection and lets those
+under way finish.
+
 ## Threads
 
 The library is single-threaded: use it from the thread that runs the event

@@ -31,6 +31,16 @@ struct ProtobufCGrpc2Conn {
 	char *peer;			/* TLS peer identity, or NULL */
 	Call *calls;			/* all live calls, doubly linked */
 	ClientService *client_services;
+	/* keepalive and the connection's own limits; times as now_ns() */
+	uint64_t last_recv_ns;
+	uint64_t ping_sent_ns;		/* 0: no PING awaits its answer */
+	uint64_t created_ns;
+	uint64_t idle_since_ns;		/* 0: a call is in progress */
+	int drain;			/* DRAIN_* */
+	uint64_t drain_at_ns;		/* when the next step is due; 0: later */
+	/* the peer says to start no more calls here */
+	void (*goaway)(void *);
+	void *goaway_data;
 	/* told when something was queued for the peer (see ng_out) */
 	void (*wake)(void *);
 	void *wake_data;
@@ -48,6 +58,20 @@ struct ClientService {
 	ProtobufCGrpc2Conn *conn;	/* direct mode */
 	ClientService *next;
 };
+
+/* ProtobufCGrpc2Conn::drain: winding a connection down */
+enum {
+	DRAIN_NONE,
+	DRAIN_NOTICE,		/* server: warned; GOAWAY at drain_at_ns */
+	DRAIN_CALLS,		/* waiting for the calls to finish */
+	DRAIN_LINGER		/* none left: close at drain_at_ns */
+};
+
+/* from the warning to the GOAWAY, for calls already on their way; and from
+ * the last call to closing, for its last bytes to go out */
+#define DRAIN_NOTICE_NS ((uint64_t) 500 * 1000000u)
+#define DRAIN_LINGER_NS ((uint64_t) 100 * 1000000u)
+#define DEFAULT_KEEPALIVE_TIMEOUT_MS 20000u
 
 /* Call::auth_state: the authenticator's verdict for a server call */
 enum {
@@ -334,6 +358,13 @@ add_sat(uint64_t a, uint64_t b)
 	return (a + b < a) ? UINT64_MAX : a + b;
 }
 
+static uint64_t
+ms_after(uint64_t t, uint64_t ms)
+{
+	return add_sat(t, ms > UINT64_MAX / 1000000u ? UINT64_MAX
+						     : ms * 1000000u);
+}
+
 static nghttp2_nv
 nv_lit(const char *name, const char *value)
 {
@@ -368,6 +399,8 @@ protobuf_c_grpc2__call_done(ProtobufCGrpc2CallDoneFn fn,
 
 	fn(method, &st, user_data);
 }
+
+static void conn_note_streams(ProtobufCGrpc2Conn *conn);
 
 /* ------------------------------------------------------------------ */
 /* call lifetime */
@@ -1440,6 +1473,7 @@ client_credentials_done(void *data, ProtobufCGrpc2Status status, const char *mes
 		goto out;
 	}
 	c->stream_id = sid;
+	conn_note_streams(c->conn);
 out:
 	if (!fast)
 		call_unref(c);			/* the reference it was waiting with */
@@ -1592,6 +1626,7 @@ protobuf_c_grpc2__client_invoke_local(const ProtobufCGrpc2__Target *t,
 			return NULL;
 		}
 		c->stream_id = sid;
+		conn_note_streams(conn);
 	} else {
 		ProtobufCGrpc2CallInfo info;
 
@@ -1814,6 +1849,7 @@ begin_headers_cb(nghttp2_conn *ng, int64_t stream_id, void *conn_ud,
 			return NGHTTP2_ERR_CALLBACK_FAILURE;
 		c->stream_id = stream_id;
 		nghttp2_conn_set_stream_user_data(ng, stream_id, c);
+		conn_note_streams(conn);
 	}
 	return 0;
 }
@@ -2021,7 +2057,7 @@ stream_close_cb(nghttp2_conn *ng, uint32_t flags, int64_t stream_id,
 		uint32_t error_code, void *conn_ud, void *stream_ud)
 {
 	Call *c = stream_ud;
-	(void) ng; (void) stream_id; (void) conn_ud;
+	(void) ng; (void) stream_id;
 
 	if (c == NULL)
 		return 0;
@@ -2051,7 +2087,178 @@ stream_close_cb(nghttp2_conn *ng, uint32_t flags, int64_t stream_id,
 		}
 	}
 	call_unref(c);
+	conn_note_streams(conn_ud);
 	return 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* keepalive, and winding connections down */
+
+/* Is a call still using the connection? */
+static bool
+conn_has_streams(const ProtobufCGrpc2Conn *conn)
+{
+	const Call *c;
+
+	for (c = conn->calls; c != NULL; c = c->next)
+		if (!c->stream_gone)
+			return true;
+	return false;
+}
+
+/* Keep track of idleness, and close a drained connection soon. To be called
+ * when streams come and go. */
+static void
+conn_note_streams(ProtobufCGrpc2Conn *conn)
+{
+	bool busy = conn_has_streams(conn);
+
+	if (busy)
+		conn->idle_since_ns = 0;
+	else if (conn->idle_since_ns == 0)
+		conn->idle_since_ns = now_ns();
+	if (!busy && conn->drain == DRAIN_CALLS) {
+		conn->drain = DRAIN_LINGER;
+		conn->drain_at_ns = add_sat(now_ns(), DRAIN_LINGER_NS);
+		(void) ng_out(conn);		/* have the timer set */
+	}
+}
+
+static bool
+conn_wants_ping(const ProtobufCGrpc2Conn *conn)
+{
+	const Call *c;
+
+	if (conn->options.keepalive_time_ms == 0 || conn->drain == DRAIN_LINGER)
+		return false;
+	if (conn->options.keepalive_without_calls)
+		return true;
+	for (c = conn->calls; c != NULL; c = c->next)
+		if (!c->done)
+			return true;
+	return false;
+}
+
+static uint64_t
+conn_ping_timeout_at(const ProtobufCGrpc2Conn *conn)
+{
+	uint64_t ms = conn->options.keepalive_timeout_ms;
+	/* anything received since the PING shows the peer is there */
+	uint64_t from = conn->last_recv_ns > conn->ping_sent_ns
+		? conn->last_recv_ns : conn->ping_sent_ns;
+
+	return ms_after(from, ms != 0 ? ms : DEFAULT_KEEPALIVE_TIMEOUT_MS);
+}
+
+/* When the connection itself next needs attention; UINT64_MAX: never. */
+static uint64_t
+conn_own_expiry(const ProtobufCGrpc2Conn *conn)
+{
+	const ProtobufCGrpc2ConnOptions *o = &conn->options;
+	uint64_t best = UINT64_MAX, t;
+
+#define SOONER(x) do { t = (x); if (t < best) best = t; } while (0)
+	if (conn->ping_sent_ns != 0)
+		SOONER(conn_ping_timeout_at(conn));
+	else if (conn_wants_ping(conn))
+		SOONER(ms_after(conn->last_recv_ns, o->keepalive_time_ms));
+	if (conn->is_server && conn->drain == DRAIN_NONE) {
+		if (o->max_connection_age_ms != 0)
+			SOONER(ms_after(conn->created_ns,
+					o->max_connection_age_ms));
+		if (o->max_connection_idle_ms != 0 && conn->idle_since_ns != 0)
+			SOONER(ms_after(conn->idle_since_ns,
+					o->max_connection_idle_ms));
+	}
+	if (conn->drain_at_ns != 0)
+		SOONER(conn->drain_at_ns);
+	if (conn->is_server && o->max_connection_age_ms != 0 &&
+	    o->max_connection_age_grace_ms != 0 && conn->drain != DRAIN_NONE)
+		SOONER(ms_after(ms_after(conn->created_ns,
+					 o->max_connection_age_ms),
+				o->max_connection_age_grace_ms));
+#undef SOONER
+	return best;
+}
+
+/* Returns -1 when the connection is to be closed now. */
+static int
+conn_own_handle_expiry(ProtobufCGrpc2Conn *conn, uint64_t now)
+{
+	const ProtobufCGrpc2ConnOptions *o = &conn->options;
+
+	if (conn->ping_sent_ns != 0) {
+		if (conn_ping_timeout_at(conn) <= now)
+			return -1;		/* nobody there */
+	} else if (conn_wants_ping(conn) &&
+		   ms_after(conn->last_recv_ns, o->keepalive_time_ms) <= now) {
+		nghttp2_ping_data data = { { 'k', 'e', 'e', 'p', 0, 0, 0, 0 } };
+
+		if (nghttp2_conn_submit_ping(ng_out(conn), &data) == 0)
+			conn->ping_sent_ns = now;
+	}
+	if (conn->is_server && conn->drain == DRAIN_NONE &&
+	    ((o->max_connection_age_ms != 0 &&
+	      ms_after(conn->created_ns, o->max_connection_age_ms) <= now) ||
+	     (o->max_connection_idle_ms != 0 && conn->idle_since_ns != 0 &&
+	      ms_after(conn->idle_since_ns,
+		       o->max_connection_idle_ms) <= now))) {
+		nghttp2_conn_submit_shutdown_notice(ng_out(conn));
+		conn->drain = DRAIN_NOTICE;
+		conn->drain_at_ns = add_sat(now, DRAIN_NOTICE_NS);
+	}
+	if (conn->is_server && o->max_connection_age_ms != 0 &&
+	    o->max_connection_age_grace_ms != 0 && conn->drain != DRAIN_NONE &&
+	    ms_after(ms_after(conn->created_ns, o->max_connection_age_ms),
+		     o->max_connection_age_grace_ms) <= now)
+		return -1;
+	if (conn->drain_at_ns != 0 && conn->drain_at_ns <= now) {
+		conn->drain_at_ns = 0;
+		if (conn->drain == DRAIN_NOTICE) {
+			nghttp2_conn_shutdown(ng_out(conn));
+			conn->drain = DRAIN_CALLS;
+			conn_note_streams(conn);
+		} else if (conn->drain == DRAIN_LINGER) {
+			return -1;
+		}
+	}
+	return 0;
+}
+
+static int
+recv_ping_ack_cb(nghttp2_conn *ng, const nghttp2_ping_data *data,
+		 nghttp2_duration rtt, void *conn_ud)
+{
+	ProtobufCGrpc2Conn *conn = conn_ud;
+	(void) ng; (void) data; (void) rtt;
+
+	conn->ping_sent_ns = 0;
+	return 0;
+}
+
+static int
+shutdown_cb(nghttp2_conn *ng, int64_t last_stream_id, uint32_t error_code,
+	    void *conn_ud)
+{
+	ProtobufCGrpc2Conn *conn = conn_ud;
+	(void) ng; (void) last_stream_id; (void) error_code;
+
+	/* a client's connection takes no more calls: finish and close */
+	if (!conn->is_server && conn->drain == DRAIN_NONE) {
+		conn->drain = DRAIN_CALLS;
+		if (conn->goaway != NULL)
+			conn->goaway(conn->goaway_data);
+		conn_note_streams(conn);
+	}
+	return 0;
+}
+
+void
+protobuf_c_grpc2__conn_set_goaway(ProtobufCGrpc2Conn *conn,
+				  void (*goaway)(void *), void *data)
+{
+	conn->goaway = goaway;
+	conn->goaway_data = data;
 }
 
 static void
@@ -2068,6 +2275,8 @@ fill_callbacks(nghttp2_callbacks *cb)
 	cb->recv_data = recv_data_cb;
 	cb->end_stream_remote = end_stream_remote_cb;
 	cb->stream_close = stream_close_cb;
+	cb->recv_ping_ack = recv_ping_ack_cb;
+	cb->shutdown = shutdown_cb;
 }
 
 /* ------------------------------------------------------------------ */
@@ -2109,6 +2318,8 @@ conn_new(ProtobufCGrpc2Server *server, const ProtobufCGrpc2ConnOptions *options,
 	fill_callbacks(&cb);
 	nghttp2_settings_default(&settings);
 	settings.initial_ts = now_ns();
+	conn->created_ns = conn->last_recv_ns = conn->idle_since_ns =
+		settings.initial_ts;
 	if (conn->options.glitch_ratelim_burst != 0)
 		settings.glitch_ratelim_burst = conn->options.glitch_ratelim_burst;
 	if (conn->options.glitch_ratelim_rate != 0)
@@ -2183,7 +2394,11 @@ protobuf_c_grpc2_conn_free(ProtobufCGrpc2Conn *conn)
 int
 protobuf_c_grpc2_conn_read(ProtobufCGrpc2Conn *conn, const uint8_t *data, size_t len)
 {
-	return nghttp2_conn_read(conn->ng, data, len, now_ns());
+	uint64_t now = now_ns();
+
+	if (len > 0)
+		conn->last_recv_ns = now;
+	return nghttp2_conn_read(conn->ng, data, len, now);
 }
 
 ssize_t
@@ -2211,7 +2426,11 @@ protobuf_c_grpc2_conn_get_timeout_ns(const ProtobufCGrpc2Conn *conn)
 {
 	nghttp2_tstamp expiry = nghttp2_conn_get_expiry(conn->ng);
 	uint64_t dl = earliest_deadline(conn);
+	uint64_t own = conn_own_expiry(conn);
 	nghttp2_tstamp now;
+
+	if (own < expiry)
+		expiry = own;
 
 	if (dl != 0 && dl < expiry)
 		expiry = dl;
@@ -2280,6 +2499,8 @@ protobuf_c_grpc2_conn_handle_expiry(ProtobufCGrpc2Conn *conn)
 	int rv = nghttp2_conn_handle_expiry(conn->ng, now);
 
 	expire_calls(conn, now);
+	if (rv == 0)
+		rv = conn_own_handle_expiry(conn, now);
 	return rv;
 }
 
