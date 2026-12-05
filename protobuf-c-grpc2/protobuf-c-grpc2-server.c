@@ -279,7 +279,7 @@ stream_op_post(ResponseStream *rs, bool last, const ProtobufCMessage *msg,
 static void
 responses_message(ProtobufCPushStream *stream, const ProtobufCMessage *msg)
 {
-	ResponseStream *rs = stream->reader_data;
+	ResponseStream *rs = stream->consumer_data;
 
 	if (responses_foreign(rs))
 		stream_op_post(rs, false, msg, NULL);
@@ -290,7 +290,7 @@ responses_message(ProtobufCPushStream *stream, const ProtobufCMessage *msg)
 static void
 responses_finish(ProtobufCPushStream *stream, const ProtobufCError *error)
 {
-	ResponseStream *rs = stream->reader_data;
+	ResponseStream *rs = stream->consumer_data;
 
 	if (rs->shared != NULL) {
 		pthread_mutex_lock(&rs->mu);
@@ -351,7 +351,7 @@ protobuf_c_grpc2__responses_new(ServerShared *shared, struct Call *call,
 	s->message = responses_message;
 	s->end = responses_end;
 	s->error = responses_error;
-	s->reader_data = rs;
+	s->consumer_data = rs;
 	*stream = s;
 	return rs;
 }

@@ -69,7 +69,7 @@ address_stream(void *data)
 	s->message = on_address;
 	s->end = on_address_end;
 	s->error = on_address_error;
-	s->reader_data = data;
+	s->consumer_data = data;
 	return s;
 }
 

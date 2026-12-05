@@ -294,7 +294,7 @@ acknowledged.
 
 * Sending: the bytes pending for a call, and a callback when they fall below a
   low-water mark (sketched in November 2026).
-* Sending: call a stream writer's `pause()` as the queue fills and empties.
+* Sending: call a stream producer's `pause()` as the queue fills and empties.
 * Receiving: `pause()` on a stream of requests or responses, holding back
   flow-control credit until it
   resumes. The server already does this while an authenticator decides.

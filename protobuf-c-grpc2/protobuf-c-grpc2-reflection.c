@@ -387,13 +387,13 @@ answer(Stream *s, const Request *request)
 static void
 stream_message(ProtobufCPushStream *stream, const ProtobufCMessage *message)
 {
-	answer(stream->reader_data, (const Request *) message);
+	answer(stream->consumer_data, (const Request *) message);
 }
 
 static void
 stream_end(ProtobufCPushStream *stream)
 {
-	Stream *s = stream->reader_data;
+	Stream *s = stream->consumer_data;
 
 	protobuf_c_push_stream_end(s->responses);
 }
@@ -401,7 +401,7 @@ stream_end(ProtobufCPushStream *stream)
 static void
 stream_error(ProtobufCPushStream *stream, const ProtobufCError *error)
 {
-	Stream *s = stream->reader_data;
+	Stream *s = stream->consumer_data;
 
 	protobuf_c_push_stream_error(s->responses, error);
 }
@@ -409,7 +409,7 @@ stream_error(ProtobufCPushStream *stream, const ProtobufCError *error)
 static void
 stream_destroy(ProtobufCPushStream *stream)
 {
-	Stream *s = stream->reader_data;
+	Stream *s = stream->consumer_data;
 
 	protobuf_c_grpc2_descriptor_free(s->files);
 	free(s);
@@ -434,8 +434,8 @@ reflection_invoke(const ProtobufCInvokeData *data, ProtobufCGrpc2Reflection *r)
 	data->requests->message = stream_message;
 	data->requests->end = stream_end;
 	data->requests->error = stream_error;
-	data->requests->reader_data = s;
-	data->requests->reader_destroy = stream_destroy;
+	data->requests->consumer_data = s;
+	data->requests->consumer_destroy = stream_destroy;
 }
 
 static void

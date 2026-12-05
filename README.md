@@ -255,10 +255,10 @@ response or with a `ProtobufCError` (a gRPC status code and message):
     void on_reply(const Example__HelloReply *reply, const ProtobufCError *error,
                   void *data);
 
-Streaming methods use `ProtobufCPushStream`: the writer calls
+Streaming methods use `ProtobufCPushStream`: the producer calls
 `protobuf_c_push_stream_message()` any number of times, then
 `protobuf_c_push_stream_end()` or `_error()`, which frees the stream. The
-reader fills in what happens (`message`, `end`, `error`).
+consumer fills in what happens (`message`, `end`, `error`).
 
 | method           | handler and caller are given        |
 |------------------|-------------------------------------|
@@ -268,10 +268,10 @@ reader fills in what happens (`message`, `end`, `error`).
 | bidirectional    | request stream, response stream     |
 
 The caller allocates the streams (`protobuf_c_push_stream_alloc()`). For a
-stream of requests the call fills in the reader's part before returning; the
+stream of requests the call fills in the consumer's part before returning; the
 caller then writes, and must finish it. Its `error()` cancels the call.
 
-A handler fills in the reader's part of a request stream before returning.
+A handler fills in the consumer's part of a request stream before returning.
 `end()` means that the client sent all it meant to; a call that is cancelled,
 times out or loses its connection gives `error()` instead. For a response
 stream, set `cancel` on it to be told that the call is over; the stream must

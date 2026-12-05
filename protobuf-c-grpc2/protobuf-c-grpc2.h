@@ -756,13 +756,13 @@ ProtobufCPullStream *protobuf_c_grpc2_sync_call_streaming_output(
  * becomes of the call (also if the call is refused). It sets the stream's
  * `ready`, which, unlike the rest of a stream, may be called from any thread:
  * call it only after get_message() has said BLOCKED, and, from another thread,
- * never at the same time as `writer_destroy` or after it (hold a lock of your
+ * never at the same time as `producer_destroy` or after it (hold a lock of your
  * own around both).
  *
  * The next request is taken only when there is room to send it. The call is
  * half-closed only on END. On ERROR it is cancelled, so that the server cannot
  * take a part for the whole, and the call ends with your error. If the call is
- * over first, the stream is closed before END: its writer_destroy tells.
+ * over first, the stream is closed before END: its producer_destroy tells.
  */
 
 /**

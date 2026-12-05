@@ -23,7 +23,7 @@ typedef struct {
 static inline void
 test_responses_message(ProtobufCPushStream *s, const ProtobufCMessage *m)
 {
-	TestResponses *r = s->reader_data;
+	TestResponses *r = s->consumer_data;
 
 	r->fn(m, NULL, r->data);
 }
@@ -31,7 +31,7 @@ test_responses_message(ProtobufCPushStream *s, const ProtobufCMessage *m)
 static inline void
 test_responses_end(ProtobufCPushStream *s)
 {
-	TestResponses *r = s->reader_data;
+	TestResponses *r = s->consumer_data;
 
 	r->fn(NULL, NULL, r->data);
 }
@@ -39,7 +39,7 @@ test_responses_end(ProtobufCPushStream *s)
 static inline void
 test_responses_error(ProtobufCPushStream *s, const ProtobufCError *error)
 {
-	TestResponses *r = s->reader_data;
+	TestResponses *r = s->consumer_data;
 
 	r->fn(NULL, error, r->data);
 }
@@ -47,7 +47,7 @@ test_responses_error(ProtobufCPushStream *s, const ProtobufCError *error)
 static inline void
 test_responses_destroy(ProtobufCPushStream *s)
 {
-	free(s->reader_data);
+	free(s->consumer_data);
 }
 
 static inline ProtobufCPushStream *
@@ -63,8 +63,8 @@ test_responses(const ProtobufCMessageDescriptor *desc, ProtobufCClosure fn,
 	s->message = test_responses_message;
 	s->end = test_responses_end;
 	s->error = test_responses_error;
-	s->reader_data = r;
-	s->reader_destroy = test_responses_destroy;
+	s->consumer_data = r;
+	s->consumer_destroy = test_responses_destroy;
 	return s;
 }
 
@@ -76,7 +76,7 @@ typedef struct {
 static inline void
 test_up_cancel(ProtobufCPushStream *s)
 {
-	((TestUp *) s->writer_data)->over = 1;
+	((TestUp *) s->producer_data)->over = 1;
 }
 
 static inline TestUp *
@@ -88,7 +88,7 @@ test_up(const ProtobufCMessageDescriptor *desc)
 	up->stream = protobuf_c_push_stream_alloc(desc, NULL);
 	test_assert(up->stream != NULL);
 	up->stream->cancel = test_up_cancel;
-	up->stream->writer_data = up;
+	up->stream->producer_data = up;
 	return up;
 }
 

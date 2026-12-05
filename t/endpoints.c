@@ -79,7 +79,7 @@ typedef struct {
 static void
 sum_message(ProtobufCPushStream *st, const ProtobufCMessage *m)
 {
-	SumStream *ss = st->reader_data;
+	SumStream *ss = st->consumer_data;
 
 	ss->total += ((const Example__HelloRequest *) m)->count;
 }
@@ -87,7 +87,7 @@ sum_message(ProtobufCPushStream *st, const ProtobufCMessage *m)
 static void
 sum_end(ProtobufCPushStream *st)
 {
-	SumStream *ss = st->reader_data;
+	SumStream *ss = st->consumer_data;
 	Example__HelloReply reply = EXAMPLE__HELLO_REPLY__INIT;
 	char text[64];
 
@@ -99,7 +99,7 @@ sum_end(ProtobufCPushStream *st)
 static void
 sum_error(ProtobufCPushStream *st, const ProtobufCError *error)
 {
-	SumStream *ss = st->reader_data;
+	SumStream *ss = st->consumer_data;
 
 	ss->cl(NULL, error, ss->d);
 }
@@ -107,7 +107,7 @@ sum_error(ProtobufCPushStream *st, const ProtobufCError *error)
 static void
 sum_destroy(ProtobufCPushStream *st)
 {
-	free(st->reader_data);
+	free(st->consumer_data);
 }
 
 static void
@@ -122,8 +122,8 @@ greeter_collect(Example__Greeter_Service *s, ProtobufCPushStream *requests,
 	requests->message = sum_message;
 	requests->end = sum_end;
 	requests->error = sum_error;
-	requests->reader_data = ss;
-	requests->reader_destroy = sum_destroy;
+	requests->consumer_data = ss;
+	requests->consumer_destroy = sum_destroy;
 }
 
 /* ---- the run ---- */

@@ -146,7 +146,7 @@ struct Call {
 	bool closure_ref;		/* holds a reference for the closure */
 	ResponseStream *response_stream; /* until the handler finishes it */
 	bool in_invoke;			/* inside the service's invoke() */
-	bool writer_told;		/* its cancel() has been called */
+	bool producer_told;		/* its cancel() has been called */
 	int in_request;			/* inside requests->message() */
 	int finish_requests;		/* then finish it with this code... */
 	bool finish_requests_pending;	/* ...if this is set */
@@ -175,7 +175,7 @@ struct Call {
 	ProtobufCClosure closure;
 	void *closure_data;
 	ProtobufCPushStream *responses;	/* until finished */
-	bool paused;			/* by their reader... */
+	bool paused;			/* by their consumer... */
 	size_t held_credit;		/* ...so this much window is kept */
 	void (*drained)(void *);	/* once the requests have gone out */
 	void *drained_data;
@@ -824,11 +824,11 @@ server_finish_requests(Call *c, int code, const char *message)
 
 /* The call is over: have the handler stop writing, if it is. */
 static void
-server_tell_writer(Call *c)
+server_tell_producer(Call *c)
 {
-	if (c->response_stream == NULL || c->in_invoke || c->writer_told)
+	if (c->response_stream == NULL || c->in_invoke || c->producer_told)
 		return;
-	c->writer_told = true;
+	c->producer_told = true;
 	protobuf_c_grpc2__responses_cancel(c->response_stream);
 }
 
@@ -839,7 +839,7 @@ server_abort(Call *c, int code, const char *message)
 {
 	c->refs++;
 	server_finish_requests(c, code, message);
-	server_tell_writer(c);
+	server_tell_producer(c);
 	call_unref(c);
 }
 
@@ -938,7 +938,7 @@ protobuf_c_grpc2__server_stream_message(Call *c, const ProtobufCMessage *msg)
 		c->refs++;
 		server_finish(c, PROTOBUF_C_ERROR_INTERNAL,
 			      "cannot send response");
-		server_tell_writer(c);
+		server_tell_producer(c);
 		call_unref(c);
 	}
 }
@@ -1029,7 +1029,7 @@ server_invoke(Call *c, const ProtobufCMessage *input)
 		}
 	}
 	if (c->done)			/* with responses still being written */
-		server_tell_writer(c);
+		server_tell_producer(c);
 	call_unref(c);
 	return;
 
@@ -1400,7 +1400,7 @@ client_complete(Call *c, int status, const char *message)
 	call_report_done(c, status, message);
 	c->refs++;		/* `message` may be the call's */
 	call_drained(c);
-	/* the writer of the requests is told that no more are wanted... */
+	/* the producer of the requests is told that no more are wanted... */
 	if (c->requests != NULL)
 		protobuf_c_push_stream_cancel(c->requests);
 	/* ...and then the outcome is delivered */
@@ -1482,7 +1482,7 @@ client_finish_from_trailers(Call *c)
 	}
 }
 
-/* The reader's methods of a client call's stream of requests, which the
+/* The consumer's methods of a client call's stream of requests, which the
  * application writes. Finishing it drops the reference it holds. */
 
 static void call_cancel_with(Call *c, int code, const char *message);
@@ -1490,7 +1490,7 @@ static void call_cancel_with(Call *c, int code, const char *message);
 static void
 client_requests_message(ProtobufCPushStream *s, const ProtobufCMessage *msg)
 {
-	Call *c = s->reader_data;
+	Call *c = s->consumer_data;
 
 	if (c->conn == NULL || c->stream_gone || c->out_finished || c->done ||
 	    c->cancelled)
@@ -1504,7 +1504,7 @@ client_requests_message(ProtobufCPushStream *s, const ProtobufCMessage *msg)
 static void
 client_requests_end(ProtobufCPushStream *s)
 {
-	Call *c = s->reader_data;
+	Call *c = s->consumer_data;
 
 	c->requests = NULL;
 	if (c->conn != NULL && !c->stream_gone && !c->out_finished &&
@@ -1516,7 +1516,7 @@ client_requests_end(ProtobufCPushStream *s)
 static void
 client_requests_error(ProtobufCPushStream *s, const ProtobufCError *error)
 {
-	Call *c = s->reader_data;
+	Call *c = s->consumer_data;
 
 	(void) error;
 	c->requests = NULL;
@@ -1526,7 +1526,7 @@ client_requests_error(ProtobufCPushStream *s, const ProtobufCError *error)
 static void
 client_requests_destroy(ProtobufCPushStream *s)
 {
-	call_unref(s->reader_data);
+	call_unref(s->consumer_data);
 }
 
 void
@@ -1546,13 +1546,13 @@ protobuf_c_grpc2__call_set_paused(Call *c, bool paused)
 static void
 client_responses_pause(ProtobufCPushStream *s, protobuf_c_boolean paused)
 {
-	protobuf_c_grpc2__call_set_paused(s->writer_data, paused != 0);
+	protobuf_c_grpc2__call_set_paused(s->producer_data, paused != 0);
 }
 
 static void
 client_responses_cancel(ProtobufCPushStream *s)
 {
-	protobuf_c_grpc2__call_cancel(s->writer_data);
+	protobuf_c_grpc2__call_cancel(s->producer_data);
 }
 
 /* ---- sending a client call's request ----
@@ -1903,8 +1903,8 @@ protobuf_c_grpc2__client_invoke_local(const ProtobufCGrpc2__Target *t,
 		s->message = client_requests_message;
 		s->end = client_requests_end;
 		s->error = client_requests_error;
-		s->reader_data = c;
-		s->reader_destroy = client_requests_destroy;
+		s->consumer_data = c;
+		s->consumer_destroy = client_requests_destroy;
 		c->requests = s;
 		c->refs++;
 	}
@@ -1913,7 +1913,7 @@ protobuf_c_grpc2__client_invoke_local(const ProtobufCGrpc2__Target *t,
 		if (!foreign) {		/* else wired on the calling thread */
 			c->responses->cancel = client_responses_cancel;
 			c->responses->pause = client_responses_pause;
-			c->responses->writer_data = c;
+			c->responses->producer_data = c;
 		}
 	} else {
 		c->closure = data->closure;

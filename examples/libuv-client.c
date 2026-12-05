@@ -74,12 +74,12 @@ on_reply(const Example__HelloReply *reply, const ProtobufCError *error,
 		printf("client: %s reply: %s\n", what, reply->message);
 }
 
-/* The reader's part of a stream of replies. */
+/* The consumer's part of a stream of replies. */
 static void
 many_message(ProtobufCPushStream *replies, const ProtobufCMessage *message)
 {
 	on_reply((const Example__HelloReply *) message, NULL,
-		 replies->reader_data);
+		 replies->consumer_data);
 }
 
 static void
@@ -118,7 +118,7 @@ start_calls(void)
 	replies->message = many_message;
 	replies->end = many_end;
 	replies->error = many_error;
-	replies->reader_data = "SayHelloMany";
+	replies->consumer_data = "SayHelloMany";
 	example__greeter__say_hello_many(greeter, &req, replies);
 
 	/* client streaming: we make the stream, the call reads it */

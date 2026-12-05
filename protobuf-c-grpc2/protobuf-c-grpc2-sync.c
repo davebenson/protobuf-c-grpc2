@@ -466,7 +466,7 @@ typedef struct {
 	/* the responses */
 	Pending *first, *last;
 	size_t n_pending;
-	bool paused;			/* the writer has been told so */
+	bool paused;			/* the producer has been told so */
 	bool closed;			/* nobody will read any more */
 	ProtobufCMessage *response;	/* of a call with one */
 
@@ -528,7 +528,7 @@ stream_begin(const ProtobufCGrpc2BeginCallInfo *info, void *data)
 static void
 queue_message(ProtobufCPushStream *push, const ProtobufCMessage *message)
 {
-	Stream *s = push->reader_data;
+	Stream *s = push->consumer_data;
 	Pending *p = malloc(sizeof(*p));
 	bool pause = false, fail = false;
 	int64_t id;
@@ -583,19 +583,19 @@ queue_finish(Stream *s, ProtobufCErrorCode code, const char *message)
 static void
 queue_end(ProtobufCPushStream *push)
 {
-	queue_finish(push->reader_data, PROTOBUF_C_ERROR_OK, NULL);
+	queue_finish(push->consumer_data, PROTOBUF_C_ERROR_OK, NULL);
 }
 
 static void
 queue_error(ProtobufCPushStream *push, const ProtobufCError *error)
 {
-	queue_finish(push->reader_data, error->code, error->message);
+	queue_finish(push->consumer_data, error->code, error->message);
 }
 
 static void
 queue_destroy(ProtobufCPushStream *push)
 {
-	stream_unref(push->reader_data);
+	stream_unref(push->consumer_data);
 }
 
 /* ---- the requests ---- */
@@ -604,7 +604,7 @@ queue_destroy(ProtobufCPushStream *push)
 static void
 up_cancel(ProtobufCPushStream *up)
 {
-	Stream *s = up->writer_data;
+	Stream *s = up->producer_data;
 
 	pthread_mutex_lock(&s->waiter->mu);
 	s->over = true;
@@ -616,7 +616,7 @@ up_cancel(ProtobufCPushStream *up)
 static void
 requests_ready(ProtobufCPullStream *requests)
 {
-	Stream *s = requests->reader_data;
+	Stream *s = requests->consumer_data;
 	ProtobufCGrpc2__Waiter *w = s->waiter;
 
 	pthread_mutex_lock(&w->mu);
@@ -749,7 +749,7 @@ static ProtobufCPullResult
 pull_get_message(ProtobufCPullStream *pull, ProtobufCMessage **message_out,
 		 ProtobufCError *error_out)
 {
-	Stream *s = pull->writer_data;
+	Stream *s = pull->producer_data;
 	ProtobufCPullResult result;
 
 	pthread_mutex_lock(&s->waiter->mu);
@@ -815,7 +815,7 @@ pull_free_message(ProtobufCPullStream *pull, ProtobufCMessage *message)
 static void
 pull_destroy(ProtobufCPullStream *pull)
 {
-	Stream *s = pull->writer_data;
+	Stream *s = pull->producer_data;
 	bool cancel;
 	int64_t id;
 
@@ -858,8 +858,8 @@ stream_pull(Stream *s, const ProtobufCMessageDescriptor *output)
 		return NULL;
 	pull->get_message = pull_get_message;
 	pull->free_message = pull_free_message;
-	pull->writer_data = s;
-	pull->writer_destroy = pull_destroy;
+	pull->producer_data = s;
+	pull->producer_destroy = pull_destroy;
 	return pull;
 }
 
@@ -918,11 +918,11 @@ stream_start(ProtobufCGrpc2__Target *t, const ProtobufCMethodDescriptor *m,
 	t->begin_data = s;
 	if (up != NULL) {
 		up->cancel = up_cancel;
-		up->writer_data = s;
+		up->producer_data = s;
 		s->up = up;
 		s->requests = requests;
 		requests->ready = requests_ready;
-		requests->reader_data = s;
+		requests->consumer_data = s;
 		data->requests = up;
 	}
 	return s;
@@ -948,8 +948,8 @@ stream_responses(Stream *s, const ProtobufCMethodDescriptor *m,
 	push->message = queue_message;
 	push->end = queue_end;
 	push->error = queue_error;
-	push->reader_data = s;
-	push->reader_destroy = queue_destroy;
+	push->consumer_data = s;
+	push->consumer_destroy = queue_destroy;
 	data->responses = push;
 	return pull;
 }

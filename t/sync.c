@@ -96,7 +96,7 @@ static void
 collect_end(ProtobufCPushStream *st)
 {
 	Example__HelloReply reply = EXAMPLE__HELLO_REPLY__INIT;
-	Stream *ss = st->reader_data;
+	Stream *ss = st->consumer_data;
 
 	reply.message = "collected";
 	ss->cl(&reply, NULL, ss->d);
@@ -105,7 +105,7 @@ collect_end(ProtobufCPushStream *st)
 static void
 collect_error(ProtobufCPushStream *st, const ProtobufCError *error)
 {
-	Stream *ss = st->reader_data;
+	Stream *ss = st->consumer_data;
 
 	ss->cl(NULL, error, ss->d);
 }
@@ -113,7 +113,7 @@ collect_error(ProtobufCPushStream *st, const ProtobufCError *error)
 static void
 collect_destroy(ProtobufCPushStream *st)
 {
-	free(st->reader_data);
+	free(st->consumer_data);
 }
 
 static void
@@ -128,8 +128,8 @@ greeter_collect(Example__Greeter_Service *s, ProtobufCPushStream *requests,
 	requests->message = collect_message;
 	requests->end = collect_end;
 	requests->error = collect_error;
-	requests->reader_data = ss;
-	requests->reader_destroy = collect_destroy;
+	requests->consumer_data = ss;
+	requests->consumer_destroy = collect_destroy;
 }
 
 static ProtobufCPushStream *

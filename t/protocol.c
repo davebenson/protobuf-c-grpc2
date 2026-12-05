@@ -83,7 +83,7 @@ impl_hold(Loopback__Counter_Service *s, ProtobufCPushStream *requests,
 	requests->message = null_message;
 	requests->end = null_end;
 	requests->error = null_error;
-	requests->reader_destroy = count_destroyed;
+	requests->consumer_destroy = count_destroyed;
 }
 
 /* ---- raw peer plumbing ---- */

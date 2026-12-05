@@ -55,7 +55,7 @@ impl_down(Loopback__Counter_Service *s, const Loopback__Req *in,
 static void
 ss_message(ProtobufCPushStream *st, const ProtobufCMessage *m)
 {
-	ServerStream *ss = st->reader_data;
+	ServerStream *ss = st->consumer_data;
 	const Loopback__Req *r = (const Loopback__Req *) m;
 
 	ss->sum += r->n;
@@ -74,7 +74,7 @@ ss_message(ProtobufCPushStream *st, const ProtobufCMessage *m)
 static void
 ss_end(ProtobufCPushStream *st)
 {
-	ServerStream *ss = st->reader_data;
+	ServerStream *ss = st->consumer_data;
 
 	server_ends++;
 	if (ss->answered)
@@ -92,7 +92,7 @@ ss_end(ProtobufCPushStream *st)
 static void
 ss_error(ProtobufCPushStream *st, const ProtobufCError *error)
 {
-	ServerStream *ss = st->reader_data;
+	ServerStream *ss = st->consumer_data;
 
 	server_errors++;
 	server_error_code = error->code;
@@ -109,7 +109,7 @@ static void
 ss_destroy(ProtobufCPushStream *st)
 {
 	server_streams_destroyed++;
-	free(st->reader_data);
+	free(st->consumer_data);
 }
 
 static ServerStream *
@@ -122,8 +122,8 @@ new_server_stream(ProtobufCPushStream *requests, int mode)
 	requests->message = ss_message;
 	requests->end = ss_end;
 	requests->error = ss_error;
-	requests->reader_data = ss;
-	requests->reader_destroy = ss_destroy;
+	requests->consumer_data = ss;
+	requests->consumer_destroy = ss_destroy;
 	return ss;
 }
 
@@ -360,7 +360,7 @@ check_still_works(ProtobufCGrpc2Conn *cc, ProtobufCGrpc2Conn *sc, ProtobufCServi
 	test_assert(rsp_count == 1 && rsp_n[0] == 2 && last_status == PROTOBUF_C_ERROR_OK);
 }
 
-/* ---- a paused reader of responses ---- */
+/* ---- a paused consumer of responses ---- */
 
 static ProtobufCPushStream *paused_stream;
 static int paused_got, paused_ended;
@@ -391,7 +391,7 @@ paused_error(ProtobufCPushStream *r, const ProtobufCError *error)
 
 /*
  * 3000 responses of some 100 bytes: far more than a stream's window (64 KiB).
- * Paused at the first, the reader gets no more than the window allows, while
+ * Paused at the first, the consumer gets no more than the window allows, while
  * the connection goes on serving other calls; resumed, it gets the rest.
  */
 static void
@@ -573,7 +573,7 @@ test_teardown_and_cancel(ProtobufCGrpc2Server *server, const ProtobufCGrpc2ConnO
 	check_still_works(cc, sc, client);
 	puts("cancel: upload given up ok");
 
-	/* 8b. the reader of the responses cancels: the handler is told */
+	/* 8b. the consumer of the responses cancels: the handler is told */
 	reset();
 	held_responses = NULL;
 	held_cancels = 0;

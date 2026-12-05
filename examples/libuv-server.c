@@ -83,7 +83,7 @@ many_tick(uv_timer_t *t)
 static void
 many_cancel(ProtobufCPushStream *responses)
 {
-	ManyState *st = responses->writer_data;
+	ManyState *st = responses->producer_data;
 
 	st->cancelled = 1;
 }
@@ -100,7 +100,7 @@ greeter_say_hello_many(Example__Greeter_Service *service,
 	st->total = req->count;
 	st->responses = responses;
 	responses->cancel = many_cancel;
-	responses->writer_data = st;
+	responses->producer_data = st;
 	uv_timer_init(uv_default_loop(), &st->timer);
 	uv_timer_start(&st->timer, many_tick, 200, 200);
 }
@@ -116,7 +116,7 @@ typedef struct {
 static void
 collect_message(ProtobufCPushStream *requests, const ProtobufCMessage *msg)
 {
-	Collect *cs = requests->reader_data;
+	Collect *cs = requests->consumer_data;
 	const Example__HelloRequest *req = (const Example__HelloRequest *) msg;
 	size_t old = cs->names ? strlen(cs->names) : 0;
 	size_t len = old + strlen(req->name) + 3;
@@ -130,7 +130,7 @@ collect_message(ProtobufCPushStream *requests, const ProtobufCMessage *msg)
 static void
 collect_end(ProtobufCPushStream *requests)
 {
-	Collect *cs = requests->reader_data;
+	Collect *cs = requests->consumer_data;
 	Example__HelloReply reply = EXAMPLE__HELLO_REPLY__INIT;
 	char text[1024];
 
@@ -144,7 +144,7 @@ collect_end(ProtobufCPushStream *requests)
 static void
 collect_error(ProtobufCPushStream *requests, const ProtobufCError *error)
 {
-	Collect *cs = requests->reader_data;
+	Collect *cs = requests->consumer_data;
 
 	cs->closure(NULL, error, cs->closure_data);
 }
@@ -152,7 +152,7 @@ collect_error(ProtobufCPushStream *requests, const ProtobufCError *error)
 static void
 collect_destroy(ProtobufCPushStream *requests)
 {
-	Collect *cs = requests->reader_data;
+	Collect *cs = requests->consumer_data;
 
 	free(cs->names);
 	free(cs);
@@ -170,8 +170,8 @@ greeter_collect(Example__Greeter_Service *service, ProtobufCPushStream *requests
 	requests->message = collect_message;
 	requests->end = collect_end;
 	requests->error = collect_error;
-	requests->reader_data = cs;
-	requests->reader_destroy = collect_destroy;
+	requests->consumer_data = cs;
+	requests->consumer_destroy = collect_destroy;
 }
 
 /* ---- assembling the server ---- */

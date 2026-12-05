@@ -155,7 +155,7 @@ static void
 collect_message(ProtobufCPushStream *st, const ProtobufCMessage *m)
 {
 	const Example__HelloRequest *req = (const Example__HelloRequest *) m;
-	Collect *c = st->reader_data;
+	Collect *c = st->consumer_data;
 
 	c->n++;
 	c->bytes += (long) strlen(req->name);
@@ -172,7 +172,7 @@ collect_message(ProtobufCPushStream *st, const ProtobufCMessage *m)
 static void
 collect_end(ProtobufCPushStream *st)
 {
-	Collect *c = st->reader_data;
+	Collect *c = st->consumer_data;
 	Example__HelloReply reply = EXAMPLE__HELLO_REPLY__INIT;
 	char text[64];
 
@@ -187,7 +187,7 @@ collect_end(ProtobufCPushStream *st)
 static void
 collect_error(ProtobufCPushStream *st, const ProtobufCError *error)
 {
-	Collect *c = st->reader_data;
+	Collect *c = st->consumer_data;
 
 	atomic_fetch_add(&collect_errors, 1);
 	if (!c->answered)
@@ -197,7 +197,7 @@ collect_error(ProtobufCPushStream *st, const ProtobufCError *error)
 static void
 collect_destroy(ProtobufCPushStream *st)
 {
-	free(st->reader_data);
+	free(st->consumer_data);
 }
 
 static void
@@ -213,8 +213,8 @@ greeter_collect(Example__Greeter_Service *s, ProtobufCPushStream *requests,
 	requests->message = collect_message;
 	requests->end = collect_end;
 	requests->error = collect_error;
-	requests->reader_data = c;
-	requests->reader_destroy = collect_destroy;
+	requests->consumer_data = c;
+	requests->consumer_destroy = collect_destroy;
 }
 
 /* Counter.Both: each request is answered with ten times its number. */
@@ -224,19 +224,19 @@ both_message(ProtobufCPushStream *st, const ProtobufCMessage *m)
 	Loopback__Rsp rsp = LOOPBACK__RSP__INIT;
 
 	rsp.n = 10 * ((const Loopback__Req *) m)->n;
-	protobuf_c_push_stream_message(st->reader_data, &rsp.base);
+	protobuf_c_push_stream_message(st->consumer_data, &rsp.base);
 }
 
 static void
 both_end(ProtobufCPushStream *st)
 {
-	protobuf_c_push_stream_end(st->reader_data);
+	protobuf_c_push_stream_end(st->consumer_data);
 }
 
 static void
 both_error(ProtobufCPushStream *st, const ProtobufCError *error)
 {
-	protobuf_c_push_stream_error(st->reader_data, error);
+	protobuf_c_push_stream_error(st->consumer_data, error);
 }
 
 static void
@@ -247,7 +247,7 @@ counter_both(Loopback__Counter_Service *s, ProtobufCPushStream *requests,
 	requests->message = both_message;
 	requests->end = both_end;
 	requests->error = both_error;
-	requests->reader_data = responses;
+	requests->consumer_data = responses;
 }
 
 /* ---- the server's thread ---- */
@@ -403,7 +403,7 @@ test_server_streaming(void)
 	protobuf_c_pull_stream_close(s);
 
 	/*
-	 * A reader that stops, while other calls keep the loop running: what
+	 * A consumer that stops, while other calls keep the loop running: what
 	 * arrives is bounded by the queue and the stream's window (64 KiB,
 	 * some 16 responses), and the other calls go on.
 	 */
@@ -464,7 +464,7 @@ typedef struct {
 	int live;			/* messages not freed */
 	int closed;
 	atomic_int blocks;		/* times it has said BLOCKED */
-	/* held around ready() and writer_destroy, when another thread
+	/* held around ready() and producer_destroy, when another thread
 	 * calls ready() */
 	pthread_mutex_t *lock;
 	pthread_t owner;
@@ -474,7 +474,7 @@ typedef struct {
 static ProtobufCPullResult
 source_get(ProtobufCPullStream *ps, ProtobufCMessage **m, ProtobufCError *e)
 {
-	Source *src = ps->writer_data;
+	Source *src = ps->producer_data;
 
 	test_assert(pthread_equal(pthread_self(), src->owner));
 	test_assert(!src->ended && !src->closed);
@@ -516,14 +516,14 @@ source_get(ProtobufCPullStream *ps, ProtobufCMessage **m, ProtobufCError *e)
 static void
 source_free_message(ProtobufCPullStream *ps, ProtobufCMessage *m)
 {
-	((Source *) ps->writer_data)->live--;
+	((Source *) ps->producer_data)->live--;
 	free(m);
 }
 
 static void
 source_destroy(ProtobufCPullStream *ps)
 {
-	Source *src = ps->writer_data;
+	Source *src = ps->producer_data;
 
 	if (src->lock != NULL)
 		pthread_mutex_lock(src->lock);
@@ -546,8 +546,8 @@ source_open(Source *src, const ProtobufCMessageDescriptor *type, int count)
 	src->stream = ps;
 	ps->get_message = source_get;
 	ps->free_message = source_free_message;
-	ps->writer_data = src;
-	ps->writer_destroy = source_destroy;
+	ps->producer_data = src;
+	ps->producer_destroy = source_destroy;
 	return ps;
 }
 

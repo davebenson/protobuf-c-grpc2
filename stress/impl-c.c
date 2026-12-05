@@ -107,7 +107,7 @@ stress_lookup(Stress__Stress_Service *s, const Stress__Query *q,
 	protobuf_c_push_stream_end(responses);
 }
 
-/* the responses are the reader's data of the requests */
+/* the responses are the consumer's data of the requests */
 static void
 echo_message(ProtobufCPushStream *requests, const ProtobufCMessage *msg)
 {
@@ -116,19 +116,19 @@ echo_message(ProtobufCPushStream *requests, const ProtobufCMessage *msg)
 
 	rsp.id = req->id;
 	rsp.sent_ns = req->sent_ns;
-	protobuf_c_push_stream_message(requests->reader_data, &rsp.base);
+	protobuf_c_push_stream_message(requests->consumer_data, &rsp.base);
 }
 
 static void
 echo_end(ProtobufCPushStream *requests)
 {
-	protobuf_c_push_stream_end(requests->reader_data);
+	protobuf_c_push_stream_end(requests->consumer_data);
 }
 
 static void
 echo_error(ProtobufCPushStream *requests, const ProtobufCError *error)
 {
-	protobuf_c_push_stream_error(requests->reader_data, error);
+	protobuf_c_push_stream_error(requests->consumer_data, error);
 }
 
 static void
@@ -139,7 +139,7 @@ stress_echo(Stress__Stress_Service *s, ProtobufCPushStream *requests,
 	requests->message = echo_message;
 	requests->end = echo_end;
 	requests->error = echo_error;
-	requests->reader_data = responses;
+	requests->consumer_data = responses;
 }
 
 /* Runs in the server process: says "ready" on `out_fd` once it listens, then

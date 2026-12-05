@@ -683,12 +683,12 @@ typedef struct Op {
 typedef struct {
 	ProtobufCGrpc2Client *client;
 	int64_t call_id;
-} ResponsesWriter;
+} ResponsesProducer;
 
 static void
 foreign_responses_cancel(ProtobufCPushStream *s)
 {
-	ResponsesWriter *w = s->writer_data;
+	ResponsesProducer *w = s->producer_data;
 
 	protobuf_c_grpc2_client_cancel(w->client, w->call_id);
 }
@@ -696,7 +696,7 @@ foreign_responses_cancel(ProtobufCPushStream *s)
 static void
 foreign_responses_pause(ProtobufCPushStream *s, protobuf_c_boolean paused)
 {
-	ResponsesWriter *w = s->writer_data;
+	ResponsesProducer *w = s->producer_data;
 
 	protobuf_c_grpc2__client_set_paused(w->client, w->call_id,
 					    paused != 0);
@@ -705,7 +705,7 @@ foreign_responses_pause(ProtobufCPushStream *s, protobuf_c_boolean paused)
 static void
 foreign_responses_destroy(ProtobufCPushStream *s)
 {
-	free(s->writer_data);
+	free(s->producer_data);
 }
 
 static void
@@ -719,7 +719,7 @@ foreign_sink_free(ForeignSink *fs)
 static void
 foreign_real_cancel(ProtobufCPushStream *real)
 {
-	ForeignSink *fs = real->writer_data;
+	ForeignSink *fs = real->producer_data;
 
 	pthread_mutex_lock(&fs->mu);
 	if (fs->user != NULL)
@@ -897,12 +897,12 @@ op_new(ProtobufCGrpc2Client *c, int kind, const ProtobufCMessageDescriptor *desc
 	return op;
 }
 
-/* The reader's methods of the application's own request stream. */
+/* The consumer's methods of the application's own request stream. */
 
 static void
 foreign_sink_message(ProtobufCPushStream *s, const ProtobufCMessage *msg)
 {
-	ForeignSink *fs = s->reader_data;
+	ForeignSink *fs = s->consumer_data;
 	Op *op;
 
 	if (fs->lost)
@@ -921,7 +921,7 @@ foreign_sink_message(ProtobufCPushStream *s, const ProtobufCMessage *msg)
 static void
 foreign_sink_finish(ProtobufCPushStream *s, int kind)
 {
-	ForeignSink *fs = s->reader_data;
+	ForeignSink *fs = s->consumer_data;
 	Op *op;
 
 	pthread_mutex_lock(&fs->mu);
@@ -970,7 +970,7 @@ foreign_sink_new(ProtobufCGrpc2Client *c, ProtobufCPushStream *user)
 		return NULL;
 	}
 	fs->real->cancel = foreign_real_cancel;
-	fs->real->writer_data = fs;
+	fs->real->producer_data = fs;
 	return fs;
 }
 
@@ -1056,7 +1056,7 @@ protobuf_c_grpc2__client_invoke_foreign(const ProtobufCGrpc2__Target *t,
 	const ProtobufCMethodDescriptor *m =
 		&service->descriptor->methods[data->method_index];
 	ForeignSink *sink = NULL;
-	ResponsesWriter *writer = NULL;
+	ResponsesProducer *producer = NULL;
 	ProtobufCGrpc2__Target failed = *t;
 	Op *op = op_new(c, OP_CALL, m->input, data->input);
 
@@ -1077,17 +1077,17 @@ protobuf_c_grpc2__client_invoke_foreign(const ProtobufCGrpc2__Target *t,
 
 		op->target.call_id = protobuf_c_grpc2__client_new_call_id(c);
 		if (data->responses != NULL) {
-			writer = malloc(sizeof(*writer));
-			if (writer == NULL) {
+			producer = malloc(sizeof(*producer));
+			if (producer == NULL) {
 				failed.call_id = 0;
 				goto fail;
 			}
-			writer->client = c;
-			writer->call_id = op->target.call_id;
+			producer->client = c;
+			producer->call_id = op->target.call_id;
 			data->responses->cancel = foreign_responses_cancel;
 			data->responses->pause = foreign_responses_pause;
-			data->responses->writer_data = writer;
-			data->responses->writer_destroy =
+			data->responses->producer_data = producer;
+			data->responses->producer_destroy =
 				foreign_responses_destroy;
 		}
 		pthread_mutex_lock(&c->mu);
@@ -1102,14 +1102,14 @@ protobuf_c_grpc2__client_invoke_foreign(const ProtobufCGrpc2__Target *t,
 			goto fail;
 		}
 	}
-	/* the reader's part of the requests, before invoke() returns */
+	/* the consumer's part of the requests, before invoke() returns */
 	if (sink != NULL) {
 		ProtobufCPushStream *s = data->requests;
 
 		s->message = foreign_sink_message;
 		s->end = foreign_sink_end;
 		s->error = foreign_sink_error;
-		s->reader_data = sink;
+		s->consumer_data = sink;
 	}
 	if (op_post(c, op) != 0) {
 		status = PROTOBUF_C_ERROR_UNAVAILABLE;
