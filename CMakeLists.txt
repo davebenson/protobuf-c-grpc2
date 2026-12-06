@@ -150,6 +150,7 @@ add_library(protobuf-c-grpc2
   protobuf-c-grpc2/protobuf-c-grpc2-server.c
   protobuf-c-grpc2/protobuf-c-grpc2-client.c
   protobuf-c-grpc2/protobuf-c-grpc2-sync.c
+  protobuf-c-grpc2/protobuf-c-grpc2-threadpool.c
   poll/protobuf-c-grpc2-poll.c
   protobuf-c-grpc2/protobuf-c-grpc2-pipe.c
   protobuf-c-grpc2/protobuf-c-grpc2-file.c
@@ -177,6 +178,7 @@ install(FILES
   protobuf-c-grpc2/protobuf-c-grpc2-conn.h
   protobuf-c-grpc2/protobuf-c-grpc2-synchronous.h
   protobuf-c-grpc2/protobuf-c-grpc2-io.h
+  protobuf-c-grpc2/protobuf-c-grpc2-threadpool.h
   protobuf-c-grpc2/protobuf-c-grpc2-pipe.h
   protobuf-c-grpc2/protobuf-c-grpc2-file.h
   protobuf-c-grpc2/protobuf-c-grpc2-auth.h
@@ -623,6 +625,15 @@ if(BUILD_TESTS)
       add_test(NAME threads-server-${backend}
         COMMAND test-threads-server-${backend})
       set_tests_properties(threads-server-${backend} PROPERTIES TIMEOUT 60)
+
+      add_executable(test-defer-${backend} t/defer.c
+        t/loop-backend-${backend}.c)
+      target_include_directories(test-defer-${backend} PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/t)
+      target_link_libraries(test-defer-${backend}
+        protobuf-c-grpc2-${lib})
+      add_test(NAME defer-${backend} COMMAND test-defer-${backend})
+      set_tests_properties(defer-${backend} PROPERTIES TIMEOUT 60)
 
       add_executable(test-sync-${backend} t/sync.c
         t/loop-backend-${backend}.c

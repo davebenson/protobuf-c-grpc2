@@ -198,7 +198,60 @@ struct ProtobufCGrpc2IoSystem {
 	 * loop that sync clients share.)
 	 */
 	int (*run_once)(ProtobufCGrpc2IoSystem *io, int timeout_ms);
+
+	/**
+	 * Optional: call `fn(data)` once, from the loop's thread, at the next
+	 * iteration hook (see add_iteration_hook): a one-shot hook. Called
+	 * from the loop's thread, and `fn` never runs inside this call. `fn`
+	 * may defer again, which takes effect at the next iteration, not this
+	 * one. The order of several deferrals is not specified. Like
+	 * `post`, a deferral does not keep the loop running. The caller keeps
+	 * the system alive until `fn` has run. Returns 0, or -1 (and then
+	 * `fn` will not be called).
+	 *
+	 * Call protobuf_c_grpc2_io_defer(), not this member: it makes do with
+	 * add_iteration_hook() for a system that has none.
+	 */
+	int (*defer)(ProtobufCGrpc2IoSystem *io, void (*fn)(void *), void *data);
+
+	/**
+	 * Optional: call `run(data)` on another thread, not the loop's, then
+	 * `done(output, done_data)` from the loop's thread, where `output` is
+	 * what `run` returned: for work that would block the loop. `done` is
+	 * called exactly once and never inside this call; the caller keeps the
+	 * system alive until then (and the loop running: like `post`, it does
+	 * not keep the loop alive). Called from the loop's thread. Returns 0,
+	 * or -1 (and then neither function will be called).
+	 *
+	 * A system with a thread pool of its own (libuv's uv_queue_work, say)
+	 * can provide this; the others need not. Call
+	 * protobuf_c_grpc2_io_run_in_background(), not this member: for a
+	 * system with `post` but no such member it runs `run` on the pool of
+	 * protobuf-c-grpc2-threadpool.h and returns the answer with `post`.
+	 */
+	int (*run_in_background)(ProtobufCGrpc2IoSystem *io,
+				 void *(*run)(void *data), void *data,
+				 void (*done)(void *output, void *done_data),
+				 void *done_data);
 };
+
+/**
+ * Call `fn(data)` once from the loop's thread at the next iteration hook, as
+ * the `defer` member describes. Works on every system. Returns 0 or -1.
+ */
+int protobuf_c_grpc2_io_defer(ProtobufCGrpc2IoSystem *io, void (*fn)(void *),
+			      void *data);
+
+/**
+ * Run `run(data)` on a background thread, then `done(output, done_data)` on
+ * the loop's thread, as the `run_in_background` member describes. Returns -1,
+ * with nothing called, if the system has neither that member nor `post`.
+ */
+int protobuf_c_grpc2_io_run_in_background(ProtobufCGrpc2IoSystem *io,
+					  void *(*run)(void *data), void *data,
+					  void (*done)(void *output,
+						       void *done_data),
+					  void *done_data);
 
 /* ------------------------------------------------------------------ */
 /* Secure transport (TLS) */

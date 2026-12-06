@@ -88,6 +88,28 @@ callback that ends the call (from any thread), and wait with
 `protobuf_c_grpc2_wait_sync()`, which runs the shared loop, or sleeps while
 another thread does.
 
+## Deferring work, and blocking work
+
+Two optional members of the I/O system, with helpers that work on any system:
+
+- `protobuf_c_grpc2_io_defer(io, fn, data)` runs `fn(data)` once on the loop
+  thread, at the next iteration hook (after the callbacks of the current
+  iteration, before the loop waits again). It is a one-shot prepare handle: it
+  never runs inside the call, and a function that defers again runs one
+  iteration later. Loop thread only; the order of several deferrals is not
+  specified.
+- `protobuf_c_grpc2_io_run_in_background(io, run, data, done, done_data)`
+  calls `run(data)` on another thread, then `done(output, done_data)` on the
+  loop thread, with what `run` returned. Use it for work that would block the
+  loop (a lookup, a slow file). A system with a thread pool of its own may
+  provide it natively; otherwise the helper uses the process-wide pool of
+  `protobuf-c-grpc2-threadpool.h`, and `post` to bring the answer back, so it
+  needs a system with `post`. Like `post`, neither keeps the loop running.
+
+`ProtobufCGrpc2ThreadPool` (`_thread_pool_new`, `_submit`, `_free`) is that
+pool, for your own use too: threads start when work arrives, up to a limit
+(default 4), and exit after being idle (default 10 s).
+
 ## Answering from other threads
 
 A server can do the same for its answers. With

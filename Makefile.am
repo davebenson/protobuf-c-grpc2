@@ -70,6 +70,7 @@ libprotobuf_c_grpc2_la_SOURCES = \
 	protobuf-c-grpc2/protobuf-c-grpc2-server.c \
 	protobuf-c-grpc2/protobuf-c-grpc2-client.c \
 	protobuf-c-grpc2/protobuf-c-grpc2-sync.c \
+	protobuf-c-grpc2/protobuf-c-grpc2-threadpool.c \
 	poll/protobuf-c-grpc2-poll.c \
 	protobuf-c-grpc2/protobuf-c-grpc2-pipe.c \
 	protobuf-c-grpc2/protobuf-c-grpc2-file.c \
@@ -85,6 +86,7 @@ grpc2include_HEADERS += \
 	protobuf-c-grpc2/protobuf-c-grpc2-conn.h \
 	protobuf-c-grpc2/protobuf-c-grpc2-synchronous.h \
 	protobuf-c-grpc2/protobuf-c-grpc2-io.h \
+	protobuf-c-grpc2/protobuf-c-grpc2-threadpool.h \
 	protobuf-c-grpc2/protobuf-c-grpc2-pipe.h \
 	protobuf-c-grpc2/protobuf-c-grpc2-file.h \
 	protobuf-c-grpc2/protobuf-c-grpc2-auth.h \
@@ -370,6 +372,12 @@ t_test_sync_uv_SOURCES = t/sync.c t/loop-backend-uv.c
 nodist_t_test_sync_uv_SOURCES = examples/greeter.pb-c.c examples/greeter.pb-c.h
 t_test_sync_uv_CPPFLAGS = $(AM_CPPFLAGS) $(LIBUV_CFLAGS) -I$(srcdir)/t -I$(builddir)/examples
 t_test_sync_uv_LDADD = libprotobuf-c-grpc2-uv.la libprotobuf-c-grpc2.la $(LIBUV_LIBS) $(PROTOBUF_C_LIBS)
+check_PROGRAMS += t/test-defer-uv
+TESTS += t/test-defer-uv
+t_test_defer_uv_SOURCES = t/defer.c t/loop-backend-uv.c
+t_test_defer_uv_CPPFLAGS = $(AM_CPPFLAGS) $(LIBUV_CFLAGS) -I$(srcdir)/t
+t_test_defer_uv_LDADD = libprotobuf-c-grpc2-uv.la libprotobuf-c-grpc2.la $(LIBUV_LIBS) $(PROTOBUF_C_LIBS)
+
 t_test_cancel_uv_SOURCES = t/cancel.c t/loop-backend-uv.c
 nodist_t_test_cancel_uv_SOURCES = examples/greeter.pb-c.c examples/greeter.pb-c.h
 t_test_cancel_uv_CPPFLAGS = $(AM_CPPFLAGS) $(LIBUV_CFLAGS) -I$(srcdir)/t -I$(builddir)/examples
@@ -406,6 +414,12 @@ t_test_sync_poll_SOURCES = t/sync.c t/loop-backend-poll.c
 nodist_t_test_sync_poll_SOURCES = examples/greeter.pb-c.c examples/greeter.pb-c.h
 t_test_sync_poll_CPPFLAGS = $(AM_CPPFLAGS) -I$(srcdir)/t -I$(builddir)/examples
 t_test_sync_poll_LDADD = libprotobuf-c-grpc2.la $(PROTOBUF_C_LIBS)
+check_PROGRAMS += t/test-defer-poll
+TESTS += t/test-defer-poll
+t_test_defer_poll_SOURCES = t/defer.c t/loop-backend-poll.c
+t_test_defer_poll_CPPFLAGS = $(AM_CPPFLAGS) -I$(srcdir)/t
+t_test_defer_poll_LDADD = libprotobuf-c-grpc2.la $(PROTOBUF_C_LIBS)
+
 t_test_cancel_poll_SOURCES = t/cancel.c t/loop-backend-poll.c
 nodist_t_test_cancel_poll_SOURCES = examples/greeter.pb-c.c examples/greeter.pb-c.h
 t_test_cancel_poll_CPPFLAGS = $(AM_CPPFLAGS) -I$(srcdir)/t -I$(builddir)/examples
@@ -436,6 +450,12 @@ t_test_sync_glib_SOURCES = t/sync.c t/loop-backend-glib.c
 nodist_t_test_sync_glib_SOURCES = examples/greeter.pb-c.c examples/greeter.pb-c.h
 t_test_sync_glib_CPPFLAGS = $(AM_CPPFLAGS) $(GLIB_CFLAGS) -I$(srcdir)/t -I$(builddir)/examples
 t_test_sync_glib_LDADD = libprotobuf-c-grpc2-glib.la libprotobuf-c-grpc2.la $(GLIB_LIBS) $(PROTOBUF_C_LIBS)
+check_PROGRAMS += t/test-defer-glib
+TESTS += t/test-defer-glib
+t_test_defer_glib_SOURCES = t/defer.c t/loop-backend-glib.c
+t_test_defer_glib_CPPFLAGS = $(AM_CPPFLAGS) $(GLIB_CFLAGS) -I$(srcdir)/t
+t_test_defer_glib_LDADD = libprotobuf-c-grpc2-glib.la libprotobuf-c-grpc2.la $(GLIB_LIBS) $(PROTOBUF_C_LIBS)
+
 t_test_cancel_glib_SOURCES = t/cancel.c t/loop-backend-glib.c
 nodist_t_test_cancel_glib_SOURCES = examples/greeter.pb-c.c examples/greeter.pb-c.h
 t_test_cancel_glib_CPPFLAGS = $(AM_CPPFLAGS) $(GLIB_CFLAGS) -I$(srcdir)/t -I$(builddir)/examples
@@ -822,6 +842,12 @@ t_test_sync_epoll_SOURCES = t/sync.c t/loop-backend-epoll.c
 nodist_t_test_sync_epoll_SOURCES = examples/greeter.pb-c.c examples/greeter.pb-c.h
 t_test_sync_epoll_CPPFLAGS = $(AM_CPPFLAGS) -I$(srcdir)/t -I$(builddir)/examples
 t_test_sync_epoll_LDADD = libprotobuf-c-grpc2-epoll.la libprotobuf-c-grpc2.la $(PROTOBUF_C_LIBS)
+check_PROGRAMS += t/test-defer-epoll
+TESTS += t/test-defer-epoll
+t_test_defer_epoll_SOURCES = t/defer.c t/loop-backend-epoll.c
+t_test_defer_epoll_CPPFLAGS = $(AM_CPPFLAGS) -I$(srcdir)/t
+t_test_defer_epoll_LDADD = libprotobuf-c-grpc2-epoll.la libprotobuf-c-grpc2.la $(PROTOBUF_C_LIBS)
+
 t_test_cancel_epoll_SOURCES = t/cancel.c t/loop-backend-epoll.c
 nodist_t_test_cancel_epoll_SOURCES = examples/greeter.pb-c.c examples/greeter.pb-c.h
 t_test_cancel_epoll_CPPFLAGS = $(AM_CPPFLAGS) -I$(srcdir)/t -I$(builddir)/examples
@@ -908,6 +934,12 @@ t_test_sync_uring_SOURCES = t/sync.c t/loop-backend-uring.c
 nodist_t_test_sync_uring_SOURCES = examples/greeter.pb-c.c examples/greeter.pb-c.h
 t_test_sync_uring_CPPFLAGS = $(AM_CPPFLAGS) -I$(srcdir)/t -I$(builddir)/examples
 t_test_sync_uring_LDADD = libprotobuf-c-grpc2-uring.la libprotobuf-c-grpc2.la $(PROTOBUF_C_LIBS)
+check_PROGRAMS += t/test-defer-uring
+TESTS += t/test-defer-uring
+t_test_defer_uring_SOURCES = t/defer.c t/loop-backend-uring.c
+t_test_defer_uring_CPPFLAGS = $(AM_CPPFLAGS) -I$(srcdir)/t
+t_test_defer_uring_LDADD = libprotobuf-c-grpc2-uring.la libprotobuf-c-grpc2.la $(PROTOBUF_C_LIBS)
+
 t_test_cancel_uring_SOURCES = t/cancel.c t/loop-backend-uring.c
 nodist_t_test_cancel_uring_SOURCES = examples/greeter.pb-c.c examples/greeter.pb-c.h
 t_test_cancel_uring_CPPFLAGS = $(AM_CPPFLAGS) -I$(srcdir)/t -I$(builddir)/examples
