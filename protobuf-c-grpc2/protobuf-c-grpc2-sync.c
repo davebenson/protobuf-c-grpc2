@@ -1,11 +1,12 @@
 /*
- * Calls that wait, and clients whose loop is run by the threads that are
- * waiting (see protobuf-c-grpc2.h).
+ * Clients whose calls wait, and the loop they share (see
+ * protobuf-c-grpc2-synchronous.h).
  *
- * A thread_safe client has a Waiter. A thread that waits for something under
- * its `mu` either drives the loop, if the client is a sync client and no other
- * thread is doing so, or sleeps on `cond`. Whatever changes what a thread may
- * be waiting for does so under `mu` and broadcasts.
+ * There is one event loop in the process, which belongs to no thread: a thread
+ * that waits for something runs one iteration of it if no other thread is
+ * doing so, and sleeps otherwise. All waiting is under the one mutex `mu`:
+ * whatever changes what a thread may be waiting for does so under it and
+ * broadcasts (waiter_changed()).
  */
 #include <pthread.h>
 #include <stdbool.h>
@@ -13,73 +14,63 @@
 #include <string.h>
 
 #include "protobuf-c-grpc2-internal.h"
+#include "protobuf-c-grpc2-poll.h"
 
+typedef struct ProtobufCGrpc2__Waiter ProtobufCGrpc2__Waiter;
 struct ProtobufCGrpc2__Waiter {
 	pthread_mutex_t mu;
 	pthread_cond_t cond;
-	size_t refs;			/* the client, and whoever waits */
-	/* NULL unless a sync client's: then threads that wait run the loop */
-	ProtobufCGrpc2IoSystem *io;
-	ProtobufCGrpc2Client *client;
+	ProtobufCGrpc2IoSystem *io;	/* set once, by shared_init() */
 	bool driving;			/* some thread has the loop */
 	size_t wanted;			/* threads that want it to themselves */
 	bool kicked;			/* a wake-up of the loop is posted */
-	bool gone;			/* the client has been freed */
 };
 
-ProtobufCGrpc2__Waiter *
-protobuf_c_grpc2__waiter_new(ProtobufCGrpc2Client *client)
-{
-	ProtobufCGrpc2__Waiter *w = calloc(1, sizeof(*w));
+static ProtobufCGrpc2__Waiter shared = {
+	.mu = PTHREAD_MUTEX_INITIALIZER, .cond = PTHREAD_COND_INITIALIZER
+};
+static pthread_once_t shared_once = PTHREAD_ONCE_INIT;
 
-	if (w == NULL)
-		return NULL;
-	if (pthread_mutex_init(&w->mu, NULL) != 0) {
-		free(w);
-		return NULL;
-	}
-	if (pthread_cond_init(&w->cond, NULL) != 0) {
-		pthread_mutex_destroy(&w->mu);
-		free(w);
-		return NULL;
-	}
-	w->refs = 1;
-	w->client = client;
-	return w;
+/* so that the loop always has something to wait for */
+#define IDLE_TIMER_MS (60 * 60 * 1000)
+
+static void *idle_timer;
+
+static void
+idle_timeout(void *data)
+{
+	(void) data;
+	shared.io->timer_start(shared.io, idle_timer, IDLE_TIMER_MS);
 }
 
 static void
-waiter_ref(ProtobufCGrpc2__Waiter *w)
+shared_init(void)
 {
-	pthread_mutex_lock(&w->mu);
-	w->refs++;
-	pthread_mutex_unlock(&w->mu);
-}
+	ProtobufCGrpc2PollOptions o;
+	ProtobufCGrpc2IoSystem *io;
 
-static void
-waiter_unref(ProtobufCGrpc2__Waiter *w)
-{
-	bool last;
-
-	pthread_mutex_lock(&w->mu);
-	last = --w->refs == 0;
-	pthread_mutex_unlock(&w->mu);
-	if (!last)
+	memset(&o, 0, sizeof o);
+	o.struct_size = sizeof o;
+	o.loop = protobuf_c_grpc2_poll_loop_new();
+	if (o.loop == NULL)
 		return;
-	pthread_cond_destroy(&w->cond);
-	pthread_mutex_destroy(&w->mu);
-	free(w);
+	io = protobuf_c_grpc2_io_system_new_poll(&o);
+	if (io == NULL)
+		return;
+	io->ref(io);		/* claims the creation reference: the loop's own */
+	idle_timer = io->timer_new(io, idle_timeout, NULL);
+	if (idle_timer == NULL)
+		return;
+	io->timer_start(io, idle_timer, IDLE_TIMER_MS);
+	shared.io = io;
 }
 
-/* The client is being freed: it drops its reference. */
-void
-protobuf_c_grpc2__waiter_gone(ProtobufCGrpc2__Waiter *w)
+/* NULL if there is no loop (out of memory) */
+static ProtobufCGrpc2__Waiter *
+shared_waiter(void)
 {
-	pthread_mutex_lock(&w->mu);
-	w->gone = true;
-	pthread_cond_broadcast(&w->cond);
-	pthread_mutex_unlock(&w->mu);
-	waiter_unref(w);
+	pthread_once(&shared_once, shared_init);
+	return shared.io != NULL ? &shared : NULL;
 }
 
 static void
@@ -98,7 +89,7 @@ static void
 waiter_changed(ProtobufCGrpc2__Waiter *w)
 {
 	pthread_cond_broadcast(&w->cond);
-	if (w->io != NULL && w->driving && !w->gone && !w->kicked) {
+	if (w->driving && !w->kicked) {
 		w->kicked = true;
 		if (w->io->post(w->io, nothing, NULL) != 0)
 			w->kicked = false;
@@ -113,16 +104,16 @@ waiter_changed(ProtobufCGrpc2__Waiter *w)
 static void
 waiter_step(ProtobufCGrpc2__Waiter *w)
 {
-	if (w->io == NULL || w->gone || w->driving || w->wanted > 0) {
+	if (w->driving || w->wanted > 0) {
 		pthread_cond_wait(&w->cond, &w->mu);
 		return;
 	}
 	w->driving = true;
 	w->kicked = false;	/* one posted before ends this wait */
 	pthread_mutex_unlock(&w->mu);
-	protobuf_c_grpc2__set_driving(w->client);
+	protobuf_c_grpc2__set_driving(true);
 	w->io->run_once(w->io, -1);
-	protobuf_c_grpc2__set_driving(NULL);
+	protobuf_c_grpc2__set_driving(false);
 	pthread_mutex_lock(&w->mu);
 	w->driving = false;
 	pthread_cond_broadcast(&w->cond);
@@ -135,23 +126,23 @@ waiter_flush(ProtobufCGrpc2__Waiter *w)
 	int i;
 
 	pthread_mutex_lock(&w->mu);
-	if (w->io == NULL || w->gone || w->driving || w->wanted > 0) {
+	if (w->driving || w->wanted > 0) {
 		pthread_mutex_unlock(&w->mu);
 		return;
 	}
 	w->driving = true;
 	pthread_mutex_unlock(&w->mu);
-	protobuf_c_grpc2__set_driving(w->client);
+	protobuf_c_grpc2__set_driving(true);
 	for (i = 0; i < 3; i++)		/* post, then what that timed */
 		w->io->run_once(w->io, 0);
-	protobuf_c_grpc2__set_driving(NULL);
+	protobuf_c_grpc2__set_driving(false);
 	pthread_mutex_lock(&w->mu);
 	w->driving = false;
 	pthread_cond_broadcast(&w->cond);
 	pthread_mutex_unlock(&w->mu);
 }
 
-/* Take the loop of a sync client, to call what only the loop thread may. */
+/* Take the loop, to call what only the loop thread may. */
 static void
 waiter_enter(ProtobufCGrpc2__Waiter *w)
 {
@@ -164,13 +155,13 @@ waiter_enter(ProtobufCGrpc2__Waiter *w)
 	w->wanted--;
 	w->driving = true;
 	pthread_mutex_unlock(&w->mu);
-	protobuf_c_grpc2__set_driving(w->client);
+	protobuf_c_grpc2__set_driving(true);
 }
 
 static void
 waiter_leave(ProtobufCGrpc2__Waiter *w)
 {
-	protobuf_c_grpc2__set_driving(NULL);
+	protobuf_c_grpc2__set_driving(false);
 	pthread_mutex_lock(&w->mu);
 	w->driving = false;
 	pthread_cond_broadcast(&w->cond);
@@ -178,100 +169,49 @@ waiter_leave(ProtobufCGrpc2__Waiter *w)
 }
 
 /* ------------------------------------------------------------------ */
-/* sync clients */
+/* wakeups */
 
-/* so that the loop always has something to wait for */
-#define IDLE_TIMER_MS (60 * 60 * 1000)
-
-struct ProtobufCGrpc2SyncClient {
-	ProtobufCGrpc2Client *client;
-	ProtobufCGrpc2IoSystem *io;
-	ProtobufCGrpc2__Waiter *waiter;
-	void *idle_timer;
+struct ProtobufCGrpc2SyncWakeup {
+	bool fired;			/* under shared.mu */
 };
 
-static void
-idle_timeout(void *data)
+ProtobufCGrpc2SyncWakeup *
+protobuf_c_grpc2_sync_wakeup_new(void)
 {
-	ProtobufCGrpc2SyncClient *s = data;
-
-	s->io->timer_start(s->io, s->idle_timer, IDLE_TIMER_MS);
-}
-
-ProtobufCGrpc2SyncClient *
-protobuf_c_grpc2_sync_client_new(const ProtobufCGrpc2ClientOptions *options)
-{
-	ProtobufCGrpc2ClientOptions o;
-	ProtobufCGrpc2SyncClient *s;
-
-	if (options == NULL ||
-	    PROTOBUF_C_GRPC2__COPY_OPTIONS(&o, options) != 0)
+	if (shared_waiter() == NULL)
 		return NULL;
-	/* a reference of our own, to run the loop while the client goes */
-	if (o.io == NULL || o.io->run_once == NULL || o.io->post == NULL ||
-	    o.io->ref == NULL || o.io->destroy == NULL)
-		return NULL;
-	s = calloc(1, sizeof(*s));
-	if (s == NULL)
-		return NULL;
-	o.thread_safe = true;
-	s->client = protobuf_c_grpc2_client_new(&o);
-	if (s->client == NULL) {
-		free(s);
-		return NULL;
-	}
-	s->io = o.io;
-	s->io->ref(s->io);
-	s->waiter = protobuf_c_grpc2__client_waiter(s->client);
-	s->waiter->io = s->io;
-	protobuf_c_grpc2__client_set_sync(s->client);
-	waiter_enter(s->waiter);
-	s->idle_timer = s->io->timer_new(s->io, idle_timeout, s);
-	if (s->idle_timer != NULL)
-		s->io->timer_start(s->io, s->idle_timer, IDLE_TIMER_MS);
-	waiter_leave(s->waiter);
-	if (s->idle_timer == NULL) {
-		protobuf_c_grpc2_sync_client_free(s);
-		return NULL;
-	}
-	return s;
-}
-
-ProtobufCService *
-protobuf_c_grpc2_sync_client_get_service(
-	ProtobufCGrpc2SyncClient *s,
-	const ProtobufCServiceDescriptor *descriptor)
-{
-	ProtobufCService *service;
-
-	waiter_enter(s->waiter);
-	service = protobuf_c_grpc2_client_get_service(s->client, descriptor);
-	waiter_leave(s->waiter);
-	return service;
+	return calloc(1, sizeof(ProtobufCGrpc2SyncWakeup));
 }
 
 void
-protobuf_c_grpc2_sync_client_free(ProtobufCGrpc2SyncClient *s)
+protobuf_c_grpc2_sync_wakeup_free(ProtobufCGrpc2SyncWakeup *wakeup)
 {
-	ProtobufCGrpc2__Waiter *w;
-	bool finalized = false;
-
-	if (s == NULL)
+	if (wakeup == NULL)
 		return;
-	w = s->waiter;
-	waiter_ref(w);
-	waiter_enter(w);
-	protobuf_c_grpc2__client_set_finalized_flag(s->client, &finalized);
-	protobuf_c_grpc2_client_free(s->client);
-	while (!finalized)
-		s->io->run_once(s->io, 10);
-	if (s->idle_timer != NULL)
-		s->io->timer_free(s->io, s->idle_timer);
-	s->io->run_once(s->io, 0);	/* what freeing put off */
-	waiter_leave(w);
-	s->io->destroy(s->io);
-	waiter_unref(w);
-	free(s);
+	/* a wakeup() may still be leaving its critical section */
+	pthread_mutex_lock(&shared.mu);
+	pthread_mutex_unlock(&shared.mu);
+	free(wakeup);
+}
+
+void
+protobuf_c_grpc2_sync_wakeup(ProtobufCGrpc2SyncWakeup *wakeup)
+{
+	pthread_mutex_lock(&shared.mu);
+	wakeup->fired = true;
+	waiter_changed(&shared);
+	pthread_mutex_unlock(&shared.mu);
+	/* `wakeup` is the waiting thread's, and may be gone now */
+}
+
+void
+protobuf_c_grpc2_wait_sync(ProtobufCGrpc2SyncWakeup *wakeup)
+{
+	pthread_mutex_lock(&shared.mu);
+	while (!wakeup->fired)
+		waiter_step(&shared);
+	wakeup->fired = false;
+	pthread_mutex_unlock(&shared.mu);
 }
 
 /* ------------------------------------------------------------------ */
@@ -279,10 +219,12 @@ protobuf_c_grpc2_sync_client_free(ProtobufCGrpc2SyncClient *s)
 
 static char out_of_memory[] = "out of memory";
 
-static ProtobufCGrpc2SyncCallResult
+/* An error whose text is copied with malloc(), as the result's users free it;
+ * left out if there is no memory for it. */
+static ProtobufCSyncCallResult
 result_error(ProtobufCErrorCode code, const char *message)
 {
-	ProtobufCGrpc2SyncCallResult r;
+	ProtobufCSyncCallResult r;
 
 	memset(&r, 0, sizeof r);
 	r.error.code = code;
@@ -290,53 +232,218 @@ result_error(ProtobufCErrorCode code, const char *message)
 		size_t n = strlen(message) + 1;
 		char *copy = malloc(n);
 
-		r.error.message = copy != NULL ? memcpy(copy, message, n)
-					       : out_of_memory;
+		r.error.message = copy != NULL ? memcpy(copy, message, n) : NULL;
 	}
 	return r;
 }
 
-void
-protobuf_c_grpc2_sync_call_result_clear(ProtobufCGrpc2SyncCallResult *result)
+/* ------------------------------------------------------------------ */
+/* sync clients, and the service handles that call through them */
+
+typedef struct SyncFace SyncFace;
+struct SyncFace {
+	ProtobufCSyncService base;	/* first */
+	ProtobufCService *handle;	/* of the client, which owns it */
+	SyncFace *next;
+};
+
+struct ProtobufCGrpc2SyncClient {
+	ProtobufCGrpc2Client *client;
+	SyncFace *faces;
+};
+
+static void face_invoke(ProtobufCSyncService *service,
+			const ProtobufCSyncInvokeData *data);
+static void caller_invoke(ProtobufCSyncService *service,
+			  const ProtobufCSyncInvokeData *data);
+
+ProtobufCGrpc2SyncClient *
+protobuf_c_grpc2_sync_client_new(const ProtobufCGrpc2SyncClientOptions *options)
 {
-	free(result->response);	/* one allocation, by the default allocator */
-	if (result->error.message != out_of_memory)
-		free((char *) result->error.message);
-	memset(result, 0, sizeof *result);
+	ProtobufCGrpc2SyncClientOptions so;
+	ProtobufCGrpc2ClientOptions o;
+	ProtobufCGrpc2__Waiter *w = shared_waiter();
+	ProtobufCGrpc2SyncClient *s;
+
+	if (w == NULL || options == NULL ||
+	    PROTOBUF_C_GRPC2__COPY_OPTIONS(&so, options) != 0)
+		return NULL;
+	memset(&o, 0, sizeof o);
+	o.struct_size = sizeof o;
+	o.host = so.host;
+	o.port = so.port;
+	o.server_name = so.server_name;
+	o.authority = so.authority;
+	o.secure_transport = so.secure_transport;
+	o.max_message_size = so.max_message_size;
+	o.default_timeout_ms = so.default_timeout_ms;
+	o.initial_backoff_ms = so.initial_backoff_ms;
+	o.max_backoff_ms = so.max_backoff_ms;
+	o.connect_timeout_ms = so.connect_timeout_ms;
+	o.on_call_done = so.on_call_done;
+	o.user_data = so.user_data;
+	o.credentials = so.credentials;
+	o.allow_insecure_credentials = so.allow_insecure_credentials;
+	o.stats_factory = so.stats_factory;
+	o.keepalive_time_ms = so.keepalive_time_ms;
+	o.keepalive_timeout_ms = so.keepalive_timeout_ms;
+	o.keepalive_without_calls = so.keepalive_without_calls;
+	o.io = w->io;
+	o.thread_safe = true;
+	s = calloc(1, sizeof(*s));
+	if (s == NULL)
+		return NULL;
+	waiter_enter(w);	/* taking a reference to the system is for the loop thread */
+	s->client = protobuf_c_grpc2_client_new(&o);
+	if (s->client != NULL) {
+		protobuf_c_grpc2__client_set_sync(s->client);
+		protobuf_c_grpc2__client_set_max_pending(
+			s->client, so.max_pending_streaming_responses);
+	}
+	waiter_leave(w);
+	if (s->client == NULL) {
+		free(s);
+		return NULL;
+	}
+	return s;
 }
 
-/* ------------------------------------------------------------------ */
-/* what every waiting call checks */
-
-/* Find the client behind `service`, and that it is right to wait for it. */
-static const char *
-sync_resolve(ProtobufCService *service, unsigned method_index, unsigned flags,
-	     ProtobufCGrpc2__Target *t, ProtobufCErrorCode *code)
+static void
+face_free_message(ProtobufCSyncService *service, ProtobufCMessage *message)
 {
-	const ProtobufCMethodDescriptor *m;
+	(void) service;
+	free(message);		/* one allocation, by the default allocator */
+}
 
-	*code = PROTOBUF_C_ERROR_INVALID_ARGUMENT;
-	if (protobuf_c_grpc2__resolve(service, t) != 0)
-		return "not a client service";
-	if (method_index >= service->descriptor->n_methods)
-		return "no such method";
-	m = &service->descriptor->methods[method_index];
-	if (m->flags != flags)
-		return "the method is of another kind";
-	*code = PROTOBUF_C_ERROR_FAILED_PRECONDITION;
-	if (t->client == NULL || !protobuf_c_grpc2__client_is_foreign(t->client))
-		return "needs a sync client, or a thread_safe client and a "
-		       "thread other than its loop's";
-	return NULL;
+/* a handle belongs to its client */
+static void
+face_destroy(ProtobufCSyncService *service)
+{
+	(void) service;
+}
+
+ProtobufCSyncService *
+protobuf_c_grpc2_sync_client_get_service(
+	ProtobufCGrpc2SyncClient *s,
+	const ProtobufCServiceDescriptor *descriptor)
+{
+	ProtobufCGrpc2__Waiter *w = &shared;
+	SyncFace *face;
+
+	if (s == NULL || descriptor == NULL)
+		return NULL;
+	waiter_enter(w);
+	for (face = s->faces; face != NULL; face = face->next)
+		if (face->base.descriptor == descriptor)
+			break;
+	if (face == NULL) {
+		ProtobufCService *handle = protobuf_c_grpc2_client_get_service(
+			s->client, descriptor);
+
+		face = handle != NULL ? calloc(1, sizeof(*face)) : NULL;
+		if (face != NULL) {
+			face->base.descriptor = descriptor;
+			face->base.invoke = face_invoke;
+			face->base.free_message = face_free_message;
+			face->base.destroy = face_destroy;
+			face->handle = handle;
+			face->next = s->faces;
+			s->faces = face;
+		}
+	}
+	waiter_leave(w);
+	return face != NULL ? &face->base : NULL;
+}
+
+void
+protobuf_c_grpc2_sync_client_free(ProtobufCGrpc2SyncClient *s)
+{
+	ProtobufCGrpc2__Waiter *w = &shared;
+	bool finalized = false;
+
+	if (s == NULL)
+		return;
+	waiter_enter(w);
+	protobuf_c_grpc2__client_set_finalized_flag(s->client, &finalized);
+	protobuf_c_grpc2_client_free(s->client);
+	while (!finalized)
+		w->io->run_once(w->io, 10);
+	w->io->run_once(w->io, 0);	/* what freeing put off */
+	waiter_leave(w);
+	while (s->faces != NULL) {
+		SyncFace *face = s->faces;
+
+		s->faces = face->next;
+		free(face);
+	}
+	free(s);
+}
+
+void
+protobuf_c_grpc2_sync_client_cancel(ProtobufCGrpc2SyncClient *s,
+				    int64_t call_id)
+{
+	protobuf_c_grpc2_client_cancel(s->client, call_id);
+	waiter_flush(&shared);
+}
+
+int
+protobuf_c_grpc2_sync_caller_init_sized(ProtobufCGrpc2SyncCaller *caller,
+					size_t struct_size,
+					ProtobufCSyncService *handle)
+{
+	ProtobufCGrpc2__Target t;
+
+	if (caller == NULL || struct_size < sizeof(ProtobufCGrpc2SyncCaller))
+		return -1;
+	memset(caller, 0, struct_size);
+	if (handle == NULL || handle->invoke != face_invoke ||
+	    protobuf_c_grpc2__resolve(((SyncFace *) handle)->handle, &t) != 0)
+		return -1;
+	caller->service.descriptor = handle->descriptor;
+	caller->service.invoke = caller_invoke;
+	caller->service.free_message = face_free_message;
+	caller->service.destroy = face_destroy;
+	caller->struct_size = struct_size;
+	caller->timeout_ms = t.timeout_ms;
+	caller->handle = handle;
+	return 0;
+}
+
+/* The client behind a handle or a caller, and the settings of the call. */
+static int
+sync_target(ProtobufCSyncService *service, ProtobufCGrpc2__Target *t)
+{
+	if (service->invoke == face_invoke)
+		return protobuf_c_grpc2__resolve(((SyncFace *) service)->handle, t);
+	if (service->invoke == caller_invoke) {
+		ProtobufCGrpc2SyncCaller caller;
+		const ProtobufCGrpc2SyncCaller *given =
+			(const ProtobufCGrpc2SyncCaller *) service;
+
+		/* the program may have been built with a shorter struct */
+		memset(&caller, 0, sizeof caller);
+		memcpy(&caller, given, given->struct_size < sizeof caller
+			? given->struct_size : sizeof caller);
+		if (protobuf_c_grpc2__resolve(
+			    ((SyncFace *) caller.handle)->handle, t) != 0)
+			return -1;
+		t->timeout_ms = caller.timeout_ms;
+		t->begin_call = caller.begin_call;
+		t->begin_data = caller.data;
+		t->status_fn = caller.status;
+		t->status_data = caller.data;
+		return 0;
+	}
+	return -1;
 }
 
 /* ------------------------------------------------------------------ */
 /* a unary call */
 
 typedef struct {
-	ProtobufCGrpc2__Waiter *waiter;
 	bool done;			/* under the waiter's mu */
-	ProtobufCGrpc2SyncCallResult result;
+	ProtobufCSyncCallResult result;
 	ProtobufCGrpc2StatusFn status_fn;	/* the caller's own */
 	void *status_data;
 } Unary;
@@ -373,49 +480,36 @@ unary_status(const ProtobufCGrpc2CallStatus *status, void *data)
 		free(response);
 		u->result = result_error(code, message);
 	}
-	pthread_mutex_lock(&u->waiter->mu);
+	pthread_mutex_lock(&shared.mu);
 	u->done = true;
-	waiter_changed(u->waiter);
-	pthread_mutex_unlock(&u->waiter->mu);
+	waiter_changed(&shared);
+	pthread_mutex_unlock(&shared.mu);
 	/* `u` is the waiting thread's, and may be gone now */
 }
 
-ProtobufCGrpc2SyncCallResult
-protobuf_c_grpc2_sync_call(ProtobufCService *service, unsigned method_index,
-			   const ProtobufCMessage *input)
+static ProtobufCSyncCallResult
+call_unary(ProtobufCGrpc2__Target *t, unsigned method_index,
+	   const ProtobufCMessage *input)
 {
-	ProtobufCGrpc2__Target t;
-	ProtobufCErrorCode code;
-	const char *why;
 	ProtobufCInvokeData data;
 	Unary u;
 
-	why = sync_resolve(service, method_index, 0, &t, &code);
-	if (why != NULL)
-		return result_error(code, why);
-	if (input == NULL || input->descriptor !=
-	    service->descriptor->methods[method_index].input)
-		return result_error(PROTOBUF_C_ERROR_INVALID_ARGUMENT,
-				    "wrong request type");
 	memset(&u, 0, sizeof u);
-	u.waiter = protobuf_c_grpc2__client_waiter(t.client);
-	waiter_ref(u.waiter);
-	u.status_fn = t.status_fn;
-	u.status_data = t.status_data;
-	t.status_fn = unary_status;
-	t.status_data = &u;
+	u.status_fn = t->status_fn;
+	u.status_data = t->status_data;
+	t->status_fn = unary_status;
+	t->status_data = &u;
 	memset(&data, 0, sizeof data);
 	data.struct_size = sizeof data;
 	data.method_index = method_index;
 	data.input = input;
 	data.closure = unary_response;
 	data.closure_data = &u;
-	protobuf_c_grpc2__invoke(&t, &data);
-	pthread_mutex_lock(&u.waiter->mu);
+	protobuf_c_grpc2__invoke(t, &data);
+	pthread_mutex_lock(&shared.mu);
 	while (!u.done)
-		waiter_step(u.waiter);
-	pthread_mutex_unlock(&u.waiter->mu);
-	waiter_unref(u.waiter);
+		waiter_step(&shared);
+	pthread_mutex_unlock(&shared.mu);
 	return u.result;
 }
 
@@ -493,7 +587,6 @@ stream_unref(Stream *s)
 	free(s->failed_copy);
 	free(s->response);
 	free(s);
-	waiter_unref(w);
 }
 
 /* with mu held */
@@ -842,7 +935,6 @@ stream_new(ProtobufCGrpc2__Waiter *waiter)
 	if (s == NULL)
 		return NULL;
 	s->waiter = waiter;
-	waiter_ref(waiter);
 	s->refs = 1;
 	return s;
 }
@@ -868,14 +960,9 @@ static ProtobufCPullStream *
 stream_refused(const ProtobufCMessageDescriptor *output,
 	       ProtobufCErrorCode code, const char *message)
 {
-	ProtobufCGrpc2__Waiter *waiter = protobuf_c_grpc2__waiter_new(NULL);
 	ProtobufCPullStream *pull = NULL;
-	Stream *s;
+	Stream *s = stream_new(&shared);
 
-	if (waiter == NULL)
-		return NULL;
-	s = stream_new(waiter);
-	waiter_unref(waiter);
 	if (s == NULL)
 		return NULL;
 	pull = stream_pull(s, output);
@@ -904,7 +991,7 @@ stream_start(ProtobufCGrpc2__Target *t, const ProtobufCMethodDescriptor *m,
 		if (up == NULL)
 			return NULL;
 	}
-	s = stream_new(protobuf_c_grpc2__client_waiter(t->client));
+	s = stream_new(&shared);
 	if (s == NULL) {
 		if (up != NULL)
 			protobuf_c_push_stream_free(up);
@@ -971,38 +1058,20 @@ stream_abandon(Stream *s)
  * closed whatever happens.
  */
 static ProtobufCPullStream *
-call_for_stream(ProtobufCService *service, unsigned method_index,
-		unsigned flags, const ProtobufCMessage *input,
-		ProtobufCPullStream *requests)
+call_for_stream(ProtobufCGrpc2__Target *t, unsigned method_index,
+		const ProtobufCMessage *input, ProtobufCPullStream *requests)
 {
-	ProtobufCGrpc2__Target t;
-	const ProtobufCMethodDescriptor *m = NULL;
-	ProtobufCErrorCode code;
+	const ProtobufCMethodDescriptor *m =
+		&t->handle->descriptor->methods[method_index];
 	ProtobufCInvokeData data;
 	ProtobufCPullStream *pull;
 	Stream *s;
-	const char *why;
 
-	why = sync_resolve(service, method_index, flags, &t, &code);
-	if (service != NULL && method_index < service->descriptor->n_methods)
-		m = &service->descriptor->methods[method_index];
-	if (why == NULL &&
-	    ((flags & PROTOBUF_C_METHOD_INPUT_STREAMING)
-	     ? requests == NULL || requests->descriptor != m->input
-	     : input == NULL || input->descriptor != m->input)) {
-		code = PROTOBUF_C_ERROR_INVALID_ARGUMENT;
-		why = "wrong request type";
-	}
-	if (why != NULL) {
-		if (requests != NULL)
-			protobuf_c_pull_stream_close(requests);
-		return stream_refused(m != NULL ? m->output : NULL, code, why);
-	}
 	memset(&data, 0, sizeof data);
 	data.struct_size = sizeof data;
 	data.method_index = method_index;
 	data.input = input;
-	s = stream_start(&t, m, &data, requests);
+	s = stream_start(t, m, &data, requests);
 	if (s == NULL) {
 		if (requests != NULL)
 			protobuf_c_pull_stream_close(requests);
@@ -1013,28 +1082,8 @@ call_for_stream(ProtobufCService *service, unsigned method_index,
 		stream_abandon(s);
 		return NULL;
 	}
-	protobuf_c_grpc2__invoke(&t, &data);
+	protobuf_c_grpc2__invoke(t, &data);
 	return pull;
-}
-
-ProtobufCPullStream *
-protobuf_c_grpc2_sync_call_streaming_output(ProtobufCService *service,
-					    unsigned method_index,
-					    const ProtobufCMessage *input)
-{
-	return call_for_stream(service, method_index,
-			       PROTOBUF_C_METHOD_OUTPUT_STREAMING, input, NULL);
-}
-
-ProtobufCPullStream *
-protobuf_c_grpc2_sync_call_streaming(ProtobufCService *service,
-				     unsigned method_index,
-				     ProtobufCPullStream *requests)
-{
-	return call_for_stream(service, method_index,
-			       PROTOBUF_C_METHOD_INPUT_STREAMING |
-				       PROTOBUF_C_METHOD_OUTPUT_STREAMING,
-			       NULL, requests);
 }
 
 /* ---- a stream of requests and one response ---- */
@@ -1064,48 +1113,32 @@ upload_status(const ProtobufCGrpc2CallStatus *status, void *data)
 		queue_finish(s, status->code, status->message);
 }
 
-ProtobufCGrpc2SyncCallResult
-protobuf_c_grpc2_sync_call_streaming_input(ProtobufCService *service,
-					   unsigned method_index,
-					   ProtobufCPullStream *requests)
+static ProtobufCSyncCallResult
+call_streaming_input(ProtobufCGrpc2__Target *t, unsigned method_index,
+		     ProtobufCPullStream *requests)
 {
-	ProtobufCGrpc2__Target t;
-	const ProtobufCMethodDescriptor *m;
-	ProtobufCErrorCode code;
+	const ProtobufCMethodDescriptor *m =
+		&t->handle->descriptor->methods[method_index];
 	ProtobufCInvokeData data;
-	ProtobufCGrpc2SyncCallResult result;
-	const char *why;
+	ProtobufCSyncCallResult result;
 	Stream *s;
 
-	why = sync_resolve(service, method_index,
-			   PROTOBUF_C_METHOD_INPUT_STREAMING, &t, &code);
-	if (why == NULL && (requests == NULL || requests->descriptor !=
-			    service->descriptor->methods[method_index].input)) {
-		code = PROTOBUF_C_ERROR_INVALID_ARGUMENT;
-		why = "wrong request type";
-	}
-	if (why != NULL) {
-		if (requests != NULL)
-			protobuf_c_pull_stream_close(requests);
-		return result_error(code, why);
-	}
-	m = &service->descriptor->methods[method_index];
 	memset(&data, 0, sizeof data);
 	data.struct_size = sizeof data;
 	data.method_index = method_index;
-	s = stream_start(&t, m, &data, requests);
+	s = stream_start(t, m, &data, requests);
 	if (s == NULL) {
 		protobuf_c_pull_stream_close(requests);
 		return result_error(PROTOBUF_C_ERROR_RESOURCE_EXHAUSTED,
 				    out_of_memory);
 	}
-	s->status_fn = t.status_fn;
-	s->status_data = t.status_data;
-	t.status_fn = upload_status;
-	t.status_data = s;
+	s->status_fn = t->status_fn;
+	s->status_data = t->status_data;
+	t->status_fn = upload_status;
+	t->status_data = s;
 	data.closure = upload_response;
 	data.closure_data = s;
-	protobuf_c_grpc2__invoke(&t, &data);
+	protobuf_c_grpc2__invoke(t, &data);
 
 	pthread_mutex_lock(&s->waiter->mu);
 	while (!s->finished || s->requests != NULL)
@@ -1124,4 +1157,56 @@ protobuf_c_grpc2_sync_call_streaming_input(ProtobufCService *service,
 	}
 	stream_unref(s);
 	return result;
+}
+
+/* ---- ProtobufCSyncService::invoke ---- */
+
+static void
+sync_invoke(ProtobufCSyncService *service, const ProtobufCSyncInvokeData *data)
+{
+	ProtobufCGrpc2__Target t;
+	const ProtobufCMethodDescriptor *m;
+	bool in, out;
+
+	/* protobuf_c_sync_service_invoke() has checked `data` against the
+	 * method, and the service is one of ours */
+	sync_target(service, &t);
+	m = &t.handle->descriptor->methods[data->method_index];
+	in = (m->flags & PROTOBUF_C_METHOD_INPUT_STREAMING) != 0;
+	out = (m->flags & PROTOBUF_C_METHOD_OUTPUT_STREAMING) != 0;
+	if (!protobuf_c_grpc2__client_is_foreign(t.client)) {
+		/* waiting here would be waiting for ourselves */
+		static const char why[] = "cannot wait on the loop thread";
+
+		if (in)
+			protobuf_c_pull_stream_close(data->requests);
+		if (out)
+			*data->responses = stream_refused(m->output,
+				PROTOBUF_C_ERROR_FAILED_PRECONDITION, why);
+		else
+			*data->result = result_error(
+				PROTOBUF_C_ERROR_FAILED_PRECONDITION, why);
+		return;
+	}
+	if (out)
+		*data->responses = call_for_stream(&t, data->method_index,
+						   data->input, data->requests);
+	else if (in)
+		*data->result = call_streaming_input(&t, data->method_index,
+						     data->requests);
+	else
+		*data->result = call_unary(&t, data->method_index, data->input);
+}
+
+static void
+face_invoke(ProtobufCSyncService *service, const ProtobufCSyncInvokeData *data)
+{
+	sync_invoke(service, data);
+}
+
+static void
+caller_invoke(ProtobufCSyncService *service,
+	      const ProtobufCSyncInvokeData *data)
+{
+	sync_invoke(service, data);
 }

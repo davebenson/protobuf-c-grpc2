@@ -17,9 +17,8 @@ A name's ending says the format: `.pb` (varint-delimited), `.tfrecord` or
 | `files-server PORT DIR` | one thread; downloads with `protobuf_c_grpc2_pipe()`, uploads into `protobuf_c_grpc2_file_writer()` |
 | `files-server -t PORT DIR` | a `thread_safe` server with a thread reading and sending each download, obeying `pause()` and `cancel()` |
 | `files-client-async PORT OP...` | an event loop; all the operations at once |
-| `files-client-sync PORT OP...` | calls that wait, with no loop thread |
+| `files-client-sync PORT OP...` | calls that wait (a ProtobufCGrpc2SyncClient), with no loop of its own |
 | `files-client-sync -j 4 ...` | four threads sharing that client |
-| `files-client-sync -b ...` | calls that wait, with the loop on its own thread (and with `-j`, too) |
 
 The operations are `list`, `get NAME FILE` and `put FILE NAME`.
 

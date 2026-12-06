@@ -1,15 +1,13 @@
 /*
  * files-client-sync: the file store, with calls that wait.
  *
- *   files-client-sync [-j THREADS] [-b] PORT OPERATION...
+ *   files-client-sync [-j THREADS] PORT OPERATION...
  *
  * with operations "list", "get NAME FILE" and "put FILE NAME".
  *
- * By default there is no loop thread: the client is a ProtobufCGrpc2SyncClient,
- * whose loop is run by whichever thread is waiting. -j has that many threads
- * share it, taking operations in turn. With -b the loop instead runs on a
- * thread of its own, which also keeps the connection looked after between
- * calls.
+ * The client is a ProtobufCGrpc2SyncClient: no event loop of ours, and the
+ * calls are those protoc-gen-c generates for a ProtobufCSyncService. -j has
+ * that many threads share the client, taking operations in turn.
  */
 #include <pthread.h>
 #include <stdio.h>
@@ -18,14 +16,13 @@
 
 #include <protobuf-c-grpc2/protobuf-c-grpc2-pipe.h>
 #include <protobuf-c-grpc2/protobuf-c-grpc2-synchronous.h>
-#include <protobuf-c-grpc2/protobuf-c-grpc2-poll.h>
 
 #include "common.h"
 
 #define MAX_OPS 32
 #define MAX_THREADS 16
 
-static ProtobufCService *store;
+static ProtobufCSyncService *store;
 static FilesOp ops[MAX_OPS];
 static int n_ops, next_op, failures;
 static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
@@ -51,18 +48,17 @@ static void
 do_list(const FilesOp *op)
 {
 	Files__Empty empty = FILES__EMPTY__INIT;
-	ProtobufCGrpc2SyncCallResult r =
-		protobuf_c_grpc2_sync_call(store, M_LIST, &empty.base);
+	ProtobufCError error;
+	Files__Listing *l = files__file_store__list__sync(store, &empty,
+							  &error);
 	size_t i;
 
-	if (r.response != NULL) {
-		const Files__Listing *l = (const Files__Listing *) r.response;
-
+	if (l != NULL)
 		for (i = 0; i < l->n_names; i++)
 			printf("%s\n", l->names[i]);
-	}
-	report(op, &r.error);
-	protobuf_c_grpc2_sync_call_result_clear(&r);
+	report(op, &error);
+	protobuf_c_sync_service_free_message(store, l);
+	protobuf_c_sync_error_clear(&error);
 }
 
 typedef struct {
@@ -92,8 +88,7 @@ do_get(const FilesOp *op)
 		report(op, &no_memory);
 		return;
 	}
-	responses = protobuf_c_grpc2_sync_call_streaming_output(
-		store, M_DOWNLOAD, &name.base);
+	responses = files__file_store__download__sync(store, &name);
 	if (responses == NULL) {
 		protobuf_c_push_stream_error(file, &no_memory);
 		return;
@@ -106,17 +101,18 @@ static void
 do_put(const FilesOp *op)
 {
 	ProtobufCPullStream *source = files_upload_source(op->path, op->name);
-	ProtobufCGrpc2SyncCallResult r;
+	ProtobufCError error;
+	Files__Summary *summary;
 
 	if (source == NULL) {
 		report(op, &no_memory);
 		return;
 	}
 	/* the call reads the file, and closes it */
-	r = protobuf_c_grpc2_sync_call_streaming_input(store, M_UPLOAD,
-						       source);
-	report(op, &r.error);
-	protobuf_c_grpc2_sync_call_result_clear(&r);
+	summary = files__file_store__upload__sync(store, source, &error);
+	report(op, &error);
+	protobuf_c_sync_service_free_message(store, summary);
+	protobuf_c_sync_error_clear(&error);
 }
 
 static void *
@@ -154,102 +150,15 @@ run_ops(int n_threads)
 		pthread_join(threads[i], NULL);
 }
 
-/* ---- -b: a thread for the loop ---- */
-
-typedef struct {
-	unsigned port;
-	ProtobufCGrpc2IoSystem *io;	/* NULL until the thread is ready */
-	ProtobufCGrpc2Client *client;
-	void *alive;			/* keeps the loop running */
-	int ready;
-} Background;
-
-static void
-alive_cb(void *data)
-{
-	Background *b = data;
-
-	b->io->timer_start(b->io, b->alive, 60 * 1000);
-}
-
-static void *
-loop_thread(void *arg)
-{
-	ProtobufCGrpc2ClientOptions o = PROTOBUF_C_GRPC2_CLIENT_OPTIONS_INIT;
-	ProtobufCGrpc2PollOptions po = PROTOBUF_C_GRPC2_POLL_OPTIONS_INIT;
-	ProtobufCGrpc2PollLoop *loop = protobuf_c_grpc2_poll_loop_new();
-	Background *b = arg;
-
-	/* the thread that creates a thread_safe client is its loop thread */
-	po.loop = loop;
-	b->io = protobuf_c_grpc2_io_system_new_poll(&po);
-	b->io->ref(b->io);
-	o.host = "127.0.0.1";
-	o.port = b->port;
-	o.io = b->io;
-	o.thread_safe = true;
-	b->client = protobuf_c_grpc2_client_new(&o);
-	if (b->client != NULL)
-		store = protobuf_c_grpc2_client_get_service(
-			b->client, &files__file_store__descriptor);
-	b->alive = b->io->timer_new(b->io, alive_cb, b);
-	alive_cb(b);
-	pthread_mutex_lock(&mu);
-	b->ready = 1;
-	pthread_cond_signal(&cond);
-	pthread_mutex_unlock(&mu);
-	protobuf_c_grpc2_poll_loop_run(loop);
-	protobuf_c_grpc2_poll_loop_run_once(loop, 0);
-	protobuf_c_grpc2_poll_loop_close(loop);
-	return NULL;
-}
-
-/* posted to the loop thread, to end it */
-static void
-stop_loop(void *data)
-{
-	Background *b = data;
-
-	protobuf_c_grpc2_client_free(b->client);
-	b->io->timer_free(b->io, b->alive);
-	b->io->destroy(b->io);
-}
-
 static int
-with_loop_thread(unsigned port, int n_threads)
+run(unsigned port, int n_threads)
 {
-	Background b;
-	pthread_t thread;
-
-	memset(&b, 0, sizeof b);
-	b.port = port;
-	if (pthread_create(&thread, NULL, loop_thread, &b) != 0)
-		return -1;
-	pthread_mutex_lock(&mu);
-	while (!b.ready)
-		pthread_cond_wait(&cond, &mu);
-	pthread_mutex_unlock(&mu);
-	if (b.client != NULL)
-		run_ops(n_threads);
-	b.io->post(b.io, stop_loop, &b);
-	pthread_join(thread, NULL);
-	return b.client != NULL ? 0 : -1;
-}
-
-/* ---- without one ---- */
-
-static int
-without_loop_thread(unsigned port, int n_threads)
-{
-	ProtobufCGrpc2ClientOptions o = PROTOBUF_C_GRPC2_CLIENT_OPTIONS_INIT;
-	ProtobufCGrpc2PollOptions po = PROTOBUF_C_GRPC2_POLL_OPTIONS_INIT;
-	ProtobufCGrpc2PollLoop *loop = protobuf_c_grpc2_poll_loop_new();
+	ProtobufCGrpc2SyncClientOptions o =
+		PROTOBUF_C_GRPC2_SYNC_CLIENT_OPTIONS_INIT;
 	ProtobufCGrpc2SyncClient *client;
 
-	po.loop = loop;
 	o.host = "127.0.0.1";
 	o.port = port;
-	o.io = protobuf_c_grpc2_io_system_new_poll(&po);
 	client = protobuf_c_grpc2_sync_client_new(&o);
 	if (client == NULL)
 		return -1;
@@ -257,21 +166,17 @@ without_loop_thread(unsigned port, int n_threads)
 		client, &files__file_store__descriptor);
 	run_ops(n_threads);
 	protobuf_c_grpc2_sync_client_free(client);
-	protobuf_c_grpc2_poll_loop_run_once(loop, 0);
-	protobuf_c_grpc2_poll_loop_close(loop);
 	return 0;
 }
 
 int
 main(int argc, char **argv)
 {
-	int n_threads = 1, background = 0, rv;
+	int n_threads = 1, rv;
 	int i = 1;
 
 	for (; i < argc && argv[i][0] == '-'; i++) {
-		if (strcmp(argv[i], "-b") == 0)
-			background = 1;
-		else if (strcmp(argv[i], "-j") == 0 && i + 1 < argc)
+		if (strcmp(argv[i], "-j") == 0 && i + 1 < argc)
 			n_threads = atoi(argv[++i]);
 		else
 			break;
@@ -279,12 +184,10 @@ main(int argc, char **argv)
 	n_ops = argc - i < 2 ? -1 : files_parse_ops(argc - i - 1, argv + i + 1,
 						    ops, MAX_OPS);
 	if (n_ops <= 0 || n_threads < 1 || n_threads > MAX_THREADS) {
-		fprintf(stderr, "usage: files-client-sync [-j THREADS] [-b] "
+		fprintf(stderr, "usage: files-client-sync [-j THREADS] "
 			"PORT (list | get NAME FILE | put FILE NAME)...\n");
 		return 2;
 	}
-	rv = background
-		? with_loop_thread((unsigned) atoi(argv[i]), n_threads)
-		: without_loop_thread((unsigned) atoi(argv[i]), n_threads);
+	rv = run((unsigned) atoi(argv[i]), n_threads);
 	return rv != 0 || failures != 0;
 }

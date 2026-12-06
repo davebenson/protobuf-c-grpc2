@@ -78,7 +78,6 @@ struct ProtobufCGrpc2Client {
 	/* calls posted and not yet run, by ID: their Ops; under `mu` */
 	ProtobufCGrpc2__IdMap queued;
 	pthread_t home;			/* the thread that created the client */
-	ProtobufCGrpc2__Waiter *waiter;	/* thread_safe: for calls that wait */
 	/* a ProtobufCGrpc2SyncClient's: the loop thread is whichever one is
 	 * running the loop just now, not `home` */
 	bool sync;
@@ -158,22 +157,12 @@ protobuf_c_grpc2_client_new(const ProtobufCGrpc2ClientOptions *options)
 		return NULL;
 	}
 	c->thread_safe = o.thread_safe != 0;
-	if (c->thread_safe) {
-		c->waiter = protobuf_c_grpc2__waiter_new(c);
-		if (c->waiter == NULL) {
-			pthread_mutex_destroy(&c->mu);
-			free(c);
-			return NULL;
-		}
-	}
 	factory = o.stats_factory != NULL ? o.stats_factory
 					  : protobuf_c_grpc2_stats_factory_default();
 	c->stats = factory->new_client(factory);
 	if (c->stats == NULL) {
-		if (c->thread_safe) {
-			protobuf_c_grpc2__waiter_gone(c->waiter);
+		if (c->thread_safe)
 			pthread_mutex_destroy(&c->mu);
-		}
 		free(c);
 		return NULL;
 	}
@@ -198,10 +187,8 @@ protobuf_c_grpc2_client_new(const ProtobufCGrpc2ClientOptions *options)
 		free(c->authority);
 		if (c->stats->base.destroy != NULL)
 			c->stats->base.destroy(&c->stats->base);
-		if (c->thread_safe) {
-			protobuf_c_grpc2__waiter_gone(c->waiter);
+		if (c->thread_safe)
 			pthread_mutex_destroy(&c->mu);
-		}
 		free(c);
 		return NULL;
 	}
@@ -223,8 +210,7 @@ protobuf_c_grpc2_client_new(const ProtobufCGrpc2ClientOptions *options)
 		c->backoff_max_ms = c->backoff_initial_ms;
 	c->connect_timeout_ms = o.connect_timeout_ms ? o.connect_timeout_ms
 		: DEFAULT_CONNECT_TIMEOUT_MS;
-	c->max_pending = o.max_pending_streaming_responses
-		? o.max_pending_streaming_responses : DEFAULT_MAX_PENDING;
+	c->max_pending = DEFAULT_MAX_PENDING;
 	c->io = o.io;
 	if (c->io->ref != NULL)
 		c->io->ref(c->io);	/* else ownership is transferred */
@@ -333,8 +319,6 @@ client_finalize_if_done(ProtobufCGrpc2Client *c)
 	free(c->server_name);
 	free(c->authority);
 	free(c->scheme);
-	if (c->waiter != NULL)
-		protobuf_c_grpc2__waiter_gone(c->waiter);
 	if (c->finalized != NULL)
 		*c->finalized = true;
 	free(c);
@@ -610,27 +594,28 @@ protobuf_c_grpc2_client_free(ProtobufCGrpc2Client *c)
 /* ------------------------------------------------------------------ */
 /* calls from other threads */
 
-/* the sync client whose loop this thread is running, if any */
-static _Thread_local const ProtobufCGrpc2Client *driving;
+/* this thread is running the loop that the sync clients share */
+static _Thread_local bool driving;
 
 void
-protobuf_c_grpc2__set_driving(const ProtobufCGrpc2Client *client)
+protobuf_c_grpc2__set_driving(bool is_driving)
 {
-	driving = client;
+	driving = is_driving;
 }
 
 int
 protobuf_c_grpc2__client_is_foreign(const ProtobufCGrpc2Client *c)
 {
 	if (c->sync)
-		return driving != c;
+		return !driving;
 	return c->thread_safe && !pthread_equal(pthread_self(), c->home);
 }
 
-ProtobufCGrpc2__Waiter *
-protobuf_c_grpc2__client_waiter(const ProtobufCGrpc2Client *c)
+void
+protobuf_c_grpc2__client_set_max_pending(ProtobufCGrpc2Client *c, size_t n)
 {
-	return c->waiter;
+	if (n != 0)
+		c->max_pending = n;
 }
 
 void

@@ -38,7 +38,6 @@ pkg_check_modules(TEXT_FORMATS REQUIRED IMPORTED_TARGET libprotobuf-c-text-forma
 option(BUILD_TESTS "Build the tests (need protoc and protoc-gen-c)" ON)
 option(BUILD_EXAMPLES "Build the libuv example server and client" ON)
 option(WITH_UV "Build the libuv adapter" ON)
-option(WITH_POLL "Build the poll(2) adapter" ON)
 option(WITH_EPOLL "Build the epoll adapter" ON)
 option(WITH_URING "Build the io_uring adapter" ON)
 option(WITH_PASSWORD "Build the password checkers (crypt(3), libsodium)" ON)
@@ -151,6 +150,7 @@ add_library(protobuf-c-grpc2
   protobuf-c-grpc2/protobuf-c-grpc2-server.c
   protobuf-c-grpc2/protobuf-c-grpc2-client.c
   protobuf-c-grpc2/protobuf-c-grpc2-sync.c
+  poll/protobuf-c-grpc2-poll.c
   protobuf-c-grpc2/protobuf-c-grpc2-pipe.c
   protobuf-c-grpc2/protobuf-c-grpc2-file.c
   protobuf-c-grpc2/protobuf-c-grpc2-auth.c
@@ -223,20 +223,13 @@ if(LIBUV_FOUND)
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/protobuf-c-grpc2)
   grpc2_pc(protobuf-c-grpc2-uv)
 endif()
-if(WITH_POLL AND UNIX)
-  set(POLL_FOUND TRUE)
-  add_library(protobuf-c-grpc2-poll poll/protobuf-c-grpc2-poll.c)
-  target_link_libraries(protobuf-c-grpc2-poll PUBLIC protobuf-c-grpc2)
-  target_compile_options(protobuf-c-grpc2-poll PRIVATE -Wall -Wextra)
-  set_target_properties(protobuf-c-grpc2-poll PROPERTIES
-    VERSION ${PROJECT_VERSION} SOVERSION 0)
-  install(TARGETS protobuf-c-grpc2-poll
-    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
-    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR})
-  install(FILES protobuf-c-grpc2/protobuf-c-grpc2-poll.h
-    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/protobuf-c-grpc2)
-  grpc2_pc(protobuf-c-grpc2-poll)
-endif()
+# The poll(2) adapter is part of the core library, which runs the loop of
+# synchronous clients with it. This target remains for programs that link it.
+set(POLL_FOUND TRUE)
+add_library(protobuf-c-grpc2-poll INTERFACE)
+target_link_libraries(protobuf-c-grpc2-poll INTERFACE protobuf-c-grpc2)
+install(FILES protobuf-c-grpc2/protobuf-c-grpc2-poll.h
+  DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/protobuf-c-grpc2)
 if(PASSWORD_FOUND)
   add_library(protobuf-c-grpc2-password password/protobuf-c-grpc2-password.c)
   target_link_libraries(protobuf-c-grpc2-password PUBLIC protobuf-c-grpc2)

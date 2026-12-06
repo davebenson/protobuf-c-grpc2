@@ -244,7 +244,7 @@ time remaining is sent as `grpc-timeout`. Servers enforce it, and have
 [Guide](https://grpc.io/docs/guides/error/)
 
 **Clients** get every call's status and message, from the caller's `status`,
-`on_call_done`, or the result of `protobuf_c_grpc2_sync_call()`:
+`on_call_done`, or the error of a call that waits (`..__sync()`):
 
     static void
     on_status(const ProtobufCGrpc2CallStatus *status, void *data)
@@ -357,8 +357,7 @@ a wrapper of the handle. To see responses, copy `data` and wrap the closure or
 stream in it.
 
 Limits: a wrapper sees no metadata or deadline. A client wrapper cannot be given
-to `protobuf_c_grpc2_client_caller_init()` or `_call_sync()`, which want a real
-handle.
+to `protobuf_c_grpc2_client_caller_init()`, which wants a real handle.
 
 **To improve**
 

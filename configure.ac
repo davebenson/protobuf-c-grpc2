@@ -44,9 +44,9 @@ AC_SEARCH_LIBS([pthread_mutex_init], [pthread])
 # the stress test takes a square root
 AC_SEARCH_LIBS([sqrt], [m])
 
-# The poll(2) adapter needs nothing but POSIX sockets.
-AC_ARG_WITH([poll], AS_HELP_STRING([--without-poll], [do not build the poll(2) adapter]))
-AM_CONDITIONAL([WITH_POLL], [test "x$with_poll" != xno])
+# The poll(2) adapter needs nothing but POSIX sockets, and is part of the core
+# library (which runs the loop of synchronous clients with it).
+AM_CONDITIONAL([WITH_POLL], [true])
 
 # The epoll adapter (Linux only).
 AC_ARG_WITH([epoll], AS_HELP_STRING([--without-epoll], [do not build the epoll adapter]))
@@ -207,5 +207,5 @@ AM_CONDITIONAL([BUILD_EXAMPLES],
                [test "x$enable_examples" != xno -a "$have_uv" = yes -a -n "$PROTOC" -a -n "$PROTOC_GEN_C"])
 AM_CONDITIONAL([EXAMPLES_OPENSSL], [test "$have_openssl" = yes])
 
-AC_CONFIG_FILES([Makefile libprotobuf-c-grpc2.pc libprotobuf-c-grpc2-uv.pc libprotobuf-c-grpc2-poll.pc libprotobuf-c-grpc2-epoll.pc libprotobuf-c-grpc2-uring.pc libprotobuf-c-grpc2-password.pc libprotobuf-c-grpc2-oauth.pc libprotobuf-c-grpc2-dispatch.pc libprotobuf-c-grpc2-glib.pc libprotobuf-c-grpc2-openssl.pc libprotobuf-c-grpc2-gnutls.pc libprotobuf-c-grpc2-descriptors.pc])
+AC_CONFIG_FILES([Makefile libprotobuf-c-grpc2.pc libprotobuf-c-grpc2-uv.pc libprotobuf-c-grpc2-epoll.pc libprotobuf-c-grpc2-uring.pc libprotobuf-c-grpc2-password.pc libprotobuf-c-grpc2-oauth.pc libprotobuf-c-grpc2-dispatch.pc libprotobuf-c-grpc2-glib.pc libprotobuf-c-grpc2-openssl.pc libprotobuf-c-grpc2-gnutls.pc libprotobuf-c-grpc2-descriptors.pc])
 AC_OUTPUT

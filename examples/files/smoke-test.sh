@@ -50,8 +50,8 @@ for mode in "" -t; do
 	grep -qx a.pb "$dir/out" && grep -qx b.tfrecord "$dir/out" ||
 		fail "list"
 
-	# sync: one thread, several, and with a loop thread
-	for how in "" "-j 4" "-b" "-b -j 4"; do
+	# sync: one thread, and several
+	for how in "" "-j 4"; do
 		rm -f "$dir"/[3-6].json "$dir/store/c.json" "$dir/store/d.pb"
 		# shellcheck disable=SC2086
 		"$sync" $how $port put "$dir/in.json" c.json \
@@ -69,7 +69,7 @@ for mode in "" -t; do
 	done
 
 	# what goes wrong is said, and leaves nothing behind
-	for client in "$async" "$sync" "$sync -b"; do
+	for client in "$async" "$sync"; do
 		# shellcheck disable=SC2086
 		$client $port get none.pb "$dir/no.json" >"$dir/out" 2>&1 &&
 			fail "$client: a missing file"

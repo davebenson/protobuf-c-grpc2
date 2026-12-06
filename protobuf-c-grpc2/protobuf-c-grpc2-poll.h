@@ -1,5 +1,5 @@
 /*
- * poll(2) adapter for protobuf-c-grpc2 (library: protobuf-c-grpc2-poll).
+ * poll(2) adapter for protobuf-c-grpc2 (part of the core library).
  *
  * A small single-threaded event loop with no dependencies beyond POSIX
  * sockets, for programs that have no event loop of their own. The loop is an

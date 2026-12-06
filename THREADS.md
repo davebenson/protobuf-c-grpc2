@@ -37,54 +37,56 @@ than wait, so many threads should bound what they have in flight.
 
 ## Waiting for a call
 
-`protobuf_c_grpc2_sync_call()` makes a unary call and waits for it. It works
-with either of two sorts of client:
+A `ProtobufCGrpc2SyncClient` makes calls that wait, with no callbacks and no
+event loop of yours (`protobuf-c-grpc2-synchronous.h`). It mirrors the
+asynchronous client: `ProtobufCGrpc2SyncClientOptions`, `_sync_client_new()`,
+`_sync_client_get_service()` (which gives a `ProtobufCSyncService`, the waiting
+counterpart of `ProtobufCService`), and `ProtobufCGrpc2SyncCaller` for per-call
+settings. Call the methods with the helpers protoc-gen-c generates, named for
+the method and ending `__sync`:
 
-* A `ProtobufCGrpc2SyncClient` (`protobuf_c_grpc2_sync_client_new()`) has no
-  loop thread: threads that are waiting take turns running its loop, and a
-  program with one thread simply runs it while it waits. So nothing happens
-  while no thread is in a call: pings go unanswered, and a lost connection goes
-  unnoticed until the next call. It needs the `poll` or `epoll` adapter, and
-  nothing else may run the loop it is given.
-* A `thread_safe` client whose loop runs on another thread, from any thread but
-  that one.
+    ProtobufCGrpc2SyncClientOptions o = PROTOBUF_C_GRPC2_SYNC_CLIENT_OPTIONS_INIT;
+    o.host = "example.com";
+    o.port = 50051;
+    ProtobufCGrpc2SyncClient *client = protobuf_c_grpc2_sync_client_new(&o);
+    ProtobufCSyncService *svc = protobuf_c_grpc2_sync_client_get_service(
+        client, &example__greeter__descriptor);
 
-
-    ProtobufCGrpc2SyncCallResult r =
-        protobuf_c_grpc2_sync_call(svc, 0 /* method index */, &req.base);
-    if (r.error.code == PROTOBUF_C_ERROR_OK)
-        use((Example__HelloReply *) r.response);
+    ProtobufCError error;
+    Example__HelloReply *reply =
+        example__greeter__say_hello__sync(svc, &req, &error);
+    if (reply != NULL)
+        use(reply);
     else
-        fprintf(stderr, "%s: %s\n",
-                protobuf_c_grpc2_status_name(r.error.code),
-                r.error.message ? r.error.message : "");
-    protobuf_c_grpc2_sync_call_result_clear(&r);
+        fprintf(stderr, "%s: %s\n", protobuf_c_grpc2_status_name(error.code),
+                error.message ? error.message : "");
+    protobuf_c_sync_service_free_message(svc, reply);
+    protobuf_c_sync_error_clear(&error);
 
-The response is a copy in one allocation, freed by `clear`: do not free parts
-of it, or give it to
-`protobuf_c_message_free_unpacked()`. The service may be the `service` of a
-`ProtobufCGrpc2ClientCaller`, to set a timeout for the call.
+The response is a copy in one allocation: do not free parts of it, or give it
+to `protobuf_c_message_free_unpacked()`. A `ProtobufCGrpc2SyncCaller` sets a
+timeout (and a `status` callback) for the calls made through it.
 
-On the loop thread, where waiting would deadlock, or with any other client, it
-returns `FAILED_PRECONDITION` at once. `protobuf_c_grpc2_client_free()` ends the calls being waited for
-with `UNAVAILABLE`, but with a loop thread **that loop must keep running** while
-any thread waits:
-it is the loop that sends the call and enforces its timeout, so a loop that has
-stopped (or returned, having nothing to wait for) leaves the thread waiting for
-ever. As elsewhere, no new calls may be made on a client being freed.
+There is one event loop in the process, which every sync client shares. No
+thread runs it all the time: whichever threads are waiting take turns, so a
+program with one thread simply runs it while it waits. Nothing happens while no
+thread is in a call: pings go unanswered, and a lost connection goes unnoticed
+until the next call. Callbacks that run with the loop (`on_call_done`, a
+caller's `status`) run on the waiting thread that has it, and must not make a
+call that waits: it fails with `FAILED_PRECONDITION`.
 
-There is a call for each of the other kinds of method:
+Streams work as in the other sort of service: a method with a stream of
+responses gives a `ProtobufCPullStream` whose `get_message()` waits, and one
+with a stream of requests takes a pull stream of yours, read only on your
+threads and only as fast as they can be sent. For a bidirectional call that
+means while you are reading responses.
 
-| method           | function                                    | takes, gives          |
-|------------------|---------------------------------------------|-----------------------|
-| server streaming | `protobuf_c_grpc2_sync_call_streaming_output` | message, pull stream  |
-| client streaming | `protobuf_c_grpc2_sync_call_streaming_input`  | pull stream, result   |
-| bidirectional    | `protobuf_c_grpc2_sync_call_streaming`        | pull stream, pull stream |
-
-Responses are read with `protobuf_c_pull_stream_get_message()`, which waits.
-Requests come from a pull stream of yours, read only on your threads and only
-as fast as they can be sent. For a bidirectional call that means while you are
-reading responses. `protobuf-c-grpc2-synchronous.h` has the details.
+To make some other asynchronous call wait, say one on a `thread_safe` client
+whose loop runs on a thread of its own, allocate a
+`ProtobufCGrpc2SyncWakeup`, call `protobuf_c_grpc2_sync_wakeup()` from the
+callback that ends the call (from any thread), and wait with
+`protobuf_c_grpc2_wait_sync()`, which runs the shared loop, or sleeps while
+another thread does.
 
 ## Answering from other threads
 

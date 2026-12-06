@@ -152,19 +152,32 @@ typedef struct {
 	int in_cancel;		/* no callback may happen meanwhile */
 	ProtobufCErrorCode code;
 	ProtobufCGrpc2Client *client;
+	ProtobufCGrpc2SyncClient *sclient;	/* instead, for waiting calls */
 	atomic_llong id;
 } Record;
 
 static void
 cancel(Record *r)
 {
-	r->in_cancel = 1;
-	protobuf_c_grpc2_client_cancel(r->client, atomic_load(&r->id));
-	/* again, and for calls there are none of: harmless */
-	protobuf_c_grpc2_client_cancel(r->client, atomic_load(&r->id));
-	protobuf_c_grpc2_client_cancel(r->client, 0);
-	protobuf_c_grpc2_client_cancel(r->client, 123456);
-	r->in_cancel = 0;
+	/* a waiting call's callbacks run on the waiting thread, which may well
+	 * be busy with them as another cancels it */
+	if (r->sclient == NULL)
+		r->in_cancel = 1;
+	if (r->sclient != NULL) {
+		protobuf_c_grpc2_sync_client_cancel(r->sclient,
+						    atomic_load(&r->id));
+		protobuf_c_grpc2_sync_client_cancel(r->sclient,
+						    atomic_load(&r->id));
+		protobuf_c_grpc2_sync_client_cancel(r->sclient, 0);
+		protobuf_c_grpc2_sync_client_cancel(r->sclient, 123456);
+	} else {
+		protobuf_c_grpc2_client_cancel(r->client, atomic_load(&r->id));
+		/* again, and for calls there are none of: harmless */
+		protobuf_c_grpc2_client_cancel(r->client, atomic_load(&r->id));
+		protobuf_c_grpc2_client_cancel(r->client, 0);
+		protobuf_c_grpc2_client_cancel(r->client, 123456);
+		r->in_cancel = 0;
+	}
 }
 
 static void
@@ -258,6 +271,8 @@ static Record r_ok = { .when = CANCEL_NEVER },
 	r_blocked = { .when = CANCEL_LATER };
 
 static TestUp *collect_in;
+static ProtobufCGrpc2SyncClient *sclient;
+static ProtobufCSyncService *ssvc;
 
 static int64_t
 creds_call_id(void)
@@ -270,6 +285,16 @@ client_of(const ProtobufCService *handle)
 {
 	return handle == svc ? client : handle == stuck_svc ? stuck :
 	       handle == creds_svc ? slow_creds : dead;
+}
+
+static void
+scaller_for(ProtobufCGrpc2SyncCaller *caller, Record *r)
+{
+	test_assert(protobuf_c_grpc2_sync_caller_init(caller, ssvc) == 0);
+	caller->begin_call = rec_begin;
+	caller->status = rec_status;
+	caller->data = r;
+	r->sclient = sclient;
 }
 
 static void
@@ -327,19 +352,20 @@ static void *
 worker(void *unused)
 {
 	Example__HelloRequest req = EXAMPLE__HELLO_REQUEST__INIT;
-	ProtobufCGrpc2ClientCaller caller;
-	ProtobufCGrpc2SyncCallResult result;
+	ProtobufCGrpc2SyncCaller caller;
+	ProtobufCError error;
+	Example__HelloReply *reply;
 	(void) unused;
 
 	say_hello(svc, "f", &r_foreign, 0);
 
 	req.name = "s";
-	caller_for(&caller, svc, &r_sync);
-	result = protobuf_c_grpc2_sync_call(&caller.service, M_SAY_HELLO,
-						   &req.base);
-	test_assert(result.error.code == PROTOBUF_C_ERROR_CANCELLED);
-	test_assert(result.response == NULL);
-	protobuf_c_grpc2_sync_call_result_clear(&result);
+	scaller_for(&caller, &r_sync);
+	reply = example__greeter__say_hello__sync(&caller.service, &req,
+						  &error);
+	test_assert(error.code == PROTOBUF_C_ERROR_CANCELLED);
+	test_assert(reply == NULL);
+	protobuf_c_sync_error_clear(&error);
 
 	/* cancel from this thread a call the loop may or may not have */
 	say_hello(svc, "park-w", &r_worker, 0);
@@ -348,11 +374,12 @@ worker(void *unused)
 
 	/* and a call this thread is waiting for, from the loop thread */
 	req.name = "park-w";
-	caller_for(&caller, svc, &r_blocked);
-	result = protobuf_c_grpc2_sync_call(&caller.service, M_SAY_HELLO,
-						   &req.base);
-	test_assert(result.error.code == PROTOBUF_C_ERROR_CANCELLED);
-	protobuf_c_grpc2_sync_call_result_clear(&result);
+	scaller_for(&caller, &r_blocked);
+	reply = example__greeter__say_hello__sync(&caller.service, &req,
+						  &error);
+	test_assert(error.code == PROTOBUF_C_ERROR_CANCELLED);
+	test_assert(reply == NULL);
+	protobuf_c_sync_error_clear(&error);
 	atomic_store(&worker_done, 1);
 	return NULL;
 }
@@ -491,6 +518,18 @@ main(void)
 				&creds_svc);
 	dead = new_client(test_free_port(), test_loop_new_io(loop), NULL,
 			  &dead_svc);
+	{
+		ProtobufCGrpc2SyncClientOptions sco =
+			PROTOBUF_C_GRPC2_SYNC_CLIENT_OPTIONS_INIT;
+
+		sco.host = "127.0.0.1";
+		sco.port = port;
+		sclient = protobuf_c_grpc2_sync_client_new(&sco);
+		test_assert(sclient != NULL);
+		ssvc = protobuf_c_grpc2_sync_client_get_service(sclient,
+					&example__greeter__descriptor);
+		test_assert(ssvc != NULL);
+	}
 
 	timer_io = test_loop_new_io(loop);
 	timer_io->ref(timer_io);
@@ -521,6 +560,7 @@ main(void)
 	test_assert(pthread_create(&th, NULL, worker, NULL) == 0);
 	test_loop_run(loop);
 	test_assert(pthread_join(th, NULL) == 0);
+	protobuf_c_grpc2_sync_client_free(sclient);
 
 	check(&r_ok, PROTOBUF_C_ERROR_OK, 1, 0);
 	check(&r_begin, PROTOBUF_C_ERROR_CANCELLED, 0, 1);

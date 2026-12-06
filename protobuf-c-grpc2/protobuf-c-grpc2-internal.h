@@ -238,23 +238,19 @@ void protobuf_c_grpc2__invoke(const ProtobufCGrpc2__Target *target,
 			      const ProtobufCInvokeData *data);
 
 /* A thread_safe client, called from a thread other than its loop thread: its
- * home thread, or, for a sync client, the one running the loop. */
+ * home thread, or, for a sync client, any but the one running the shared loop. */
 int protobuf_c_grpc2__client_is_foreign(const ProtobufCGrpc2Client *client);
 
 /* ---- waiting (sync.c) ---- */
 
-typedef struct ProtobufCGrpc2__Waiter ProtobufCGrpc2__Waiter;
-ProtobufCGrpc2__Waiter *protobuf_c_grpc2__waiter_new(
-	ProtobufCGrpc2Client *client);
-void protobuf_c_grpc2__waiter_gone(ProtobufCGrpc2__Waiter *waiter);
 /* client.c, for sync.c */
-ProtobufCGrpc2__Waiter *protobuf_c_grpc2__client_waiter(
-	const ProtobufCGrpc2Client *client);
 void protobuf_c_grpc2__client_set_sync(ProtobufCGrpc2Client *client);
+void protobuf_c_grpc2__client_set_max_pending(ProtobufCGrpc2Client *client,
+					      size_t n);
 void protobuf_c_grpc2__client_set_finalized_flag(ProtobufCGrpc2Client *client,
 						 bool *flag);
-/* this thread is running the loop of this sync client (NULL: of none) */
-void protobuf_c_grpc2__set_driving(const ProtobufCGrpc2Client *client);
+/* this thread is running the loop that the sync clients share (or is not) */
+void protobuf_c_grpc2__set_driving(bool is_driving);
 void protobuf_c_grpc2__client_invoke_foreign(
 	const ProtobufCGrpc2__Target *target, const ProtobufCInvokeData *data);
 /* What client_invoke does on the loop thread. For a call made on another

@@ -194,8 +194,8 @@ struct ProtobufCGrpc2IoSystem {
 	 *
 	 * A system that has this lets its loop be run by different threads in
 	 * turn: never by two at once, and whoever calls has synchronized with
-	 * the one that ran it last. A system without it cannot serve a
-	 * ProtobufCGrpc2SyncClient.
+	 * the one that ran it last. (The poll adapter has this, and runs the
+	 * loop that sync clients share.)
 	 */
 	int (*run_once)(ProtobufCGrpc2IoSystem *io, int timeout_ms);
 };

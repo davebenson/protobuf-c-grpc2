@@ -374,14 +374,6 @@ typedef struct ProtobufCGrpc2ClientOptions {
 	uint64_t keepalive_time_ms;
 	uint64_t keepalive_timeout_ms;
 	bool keepalive_without_calls;
-	/**
-	 * For protobuf_c_grpc2_sync_call_streaming_output() and
-	 * _call_streaming() (protobuf-c-grpc2-synchronous.h): how many
-	 * responses of one call may wait to be read (0: 16). When that many do, the server is made to wait (the
-	 * call's HTTP/2 stream gets no more window). Not a hard limit: what
-	 * the window already allowed, up to 64 KiB, still arrives.
-	 */
-	size_t max_pending_streaming_responses;
 } ProtobufCGrpc2ClientOptions;
 
 #define PROTOBUF_C_GRPC2_CLIENT_OPTIONS_INIT \
