@@ -31,7 +31,13 @@ extern "C" {
 /** One HTTP/2 connection, either the client or the server end. */
 typedef struct ProtobufCGrpc2Conn ProtobufCGrpc2Conn;
 
-/** Options for a connection; see the note above about `struct_size`. */
+/**
+ * Options for a connection; see the note about options structs in
+ * protobuf-c-grpc2.h. Those fields that servers and clients also have mean the
+ * same here: see the documentation of ProtobufCGrpc2ServerOptions and
+ * ProtobufCGrpc2ClientOptions (`glitch_ratelim_*`, `keepalive_*`,
+ * `max_connection_*`).
+ */
 typedef struct ProtobufCGrpc2ConnOptions {
 	/** sizeof(ProtobufCGrpc2ConnOptions). */
 	size_t struct_size;
@@ -57,43 +63,15 @@ typedef struct ProtobufCGrpc2ConnOptions {
 	/** Optional; see ProtobufCGrpc2CallDoneFn. */
 	ProtobufCGrpc2CallDoneFn on_call_done;
 	void *user_data;
-	/**
-	 * The flood protection of the HTTP/2 library: frames that are legal
-	 * but suspect (an empty DATA frame, a PING, a WINDOW_UPDATE for a
-	 * stream that has just closed, ...) each take a token from a bucket
-	 * that holds `glitch_ratelim_burst` tokens and refills at
-	 * `glitch_ratelim_rate` tokens per second; when it is empty the
-	 * connection is closed. 0 keeps the library's default for each
-	 * (10000 and 330). A busy server may need much more: a client such as
-	 * gRPC C++ sends a WINDOW_UPDATE for every response it reads, and that
-	 * reaches the server after the stream has closed whenever the response
-	 * was quick; at tens of thousands of calls per second the default
-	 * bucket runs dry in a second, and every call in flight is lost. Very
-	 * large values (UINT64_MAX / 2) effectively turn the protection off.
-	 */
+	/** Flood protection; 0 keeps the default. */
 	uint64_t glitch_ratelim_burst;
 	uint64_t glitch_ratelim_rate;
-	/**
-	 * Keepalive: after `keepalive_time_ms` with nothing received (0: no
-	 * keepalive, the default), send an HTTP/2 PING; if it is not
-	 * answered within `keepalive_timeout_ms` (0: 20000), and nothing else
-	 * arrives either, the connection is dead:
-	 * protobuf_c_grpc2_conn_handle_expiry() fails. Pings are sent only
-	 * while calls are in progress, unless `keepalive_without_calls`.
-	 * Note that gRPC servers by default close a connection that pings more
-	 * often than every 5 minutes without sending data, so ask before using
-	 * a short time.
-	 */
+	/** Keepalive. protobuf_c_grpc2_conn_handle_expiry() fails when the
+	 *  connection is found dead. */
 	uint64_t keepalive_time_ms;
 	uint64_t keepalive_timeout_ms;
 	bool keepalive_without_calls;
-	/**
-	 * Server connections: close one that has had no call for
-	 * `max_connection_idle_ms`, or is `max_connection_age_ms` old (0: no
-	 * limit). The client is told (GOAWAY) and calls in progress are left
-	 * to finish, but for no longer than `max_connection_age_grace_ms`
-	 * after the age limit (0: as long as they take).
-	 */
+	/** Server connections: idle and age limits. */
 	uint64_t max_connection_idle_ms;
 	uint64_t max_connection_age_ms;
 	uint64_t max_connection_age_grace_ms;
