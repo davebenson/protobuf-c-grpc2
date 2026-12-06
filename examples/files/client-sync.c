@@ -17,6 +17,7 @@
 #include <string.h>
 
 #include <protobuf-c-grpc2/protobuf-c-grpc2-pipe.h>
+#include <protobuf-c-grpc2/protobuf-c-grpc2-synchronous.h>
 #include <protobuf-c-grpc2/protobuf-c-grpc2-poll.h>
 
 #include "common.h"

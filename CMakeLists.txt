@@ -174,6 +174,8 @@ install(TARGETS protobuf-c-grpc2
   RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES
   protobuf-c-grpc2/protobuf-c-grpc2.h
+  protobuf-c-grpc2/protobuf-c-grpc2-conn.h
+  protobuf-c-grpc2/protobuf-c-grpc2-synchronous.h
   protobuf-c-grpc2/protobuf-c-grpc2-io.h
   protobuf-c-grpc2/protobuf-c-grpc2-pipe.h
   protobuf-c-grpc2/protobuf-c-grpc2-file.h

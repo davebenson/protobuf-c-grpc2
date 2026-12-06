@@ -10,6 +10,7 @@
 
 #include "grpc2-reflection.pb-c.h"
 #include "protobuf-c-grpc2.h"
+#include "protobuf-c-grpc2-conn.h"
 #include "protobuf-c-grpc2-descriptors.h"
 #include "main.pb-c.h"
 #include "test-assert.h"

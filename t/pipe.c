@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "protobuf-c-grpc2/protobuf-c-grpc2.h"
+#include "protobuf-c-grpc2/protobuf-c-grpc2-conn.h"
 #include "protobuf-c-grpc2/protobuf-c-grpc2-pipe.h"
 #include "t/loopback.pb-c.h"
 

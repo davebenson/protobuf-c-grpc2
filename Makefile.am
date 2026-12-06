@@ -81,6 +81,8 @@ libprotobuf_c_grpc2_la_LIBADD = libprotobuf-c-grpc2-descriptors.la $(PROTOBUF_C_
 libprotobuf_c_grpc2_la_LDFLAGS = -version-info 0:0:0 -no-undefined
 grpc2include_HEADERS += \
 	protobuf-c-grpc2/protobuf-c-grpc2.h \
+	protobuf-c-grpc2/protobuf-c-grpc2-conn.h \
+	protobuf-c-grpc2/protobuf-c-grpc2-synchronous.h \
 	protobuf-c-grpc2/protobuf-c-grpc2-io.h \
 	protobuf-c-grpc2/protobuf-c-grpc2-pipe.h \
 	protobuf-c-grpc2/protobuf-c-grpc2-file.h \

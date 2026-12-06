@@ -84,7 +84,7 @@ There is a call for each of the other kinds of method:
 Responses are read with `protobuf_c_pull_stream_get_message()`, which waits.
 Requests come from a pull stream of yours, read only on your threads and only
 as fast as they can be sent. For a bidirectional call that means while you are
-reading responses. `protobuf-c-grpc2.h` has the details.
+reading responses. `protobuf-c-grpc2-synchronous.h` has the details.
 
 ## Answering from other threads
 
