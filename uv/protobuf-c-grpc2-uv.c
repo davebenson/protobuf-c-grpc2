@@ -492,6 +492,58 @@ uv_post_(ProtobufCGrpc2IoSystem *io, void (*fn)(void *), void *data)
 	return 0;
 }
 
+/* ---- background work: libuv's own thread pool ---- */
+
+typedef struct {
+	uv_work_t req;			/* must be first */
+	void *(*run)(void *);
+	void *data;
+	void *output;
+	void (*done)(void *, void *);
+	void *done_data;
+} UvWork;
+
+static void
+work_run(uv_work_t *req)
+{
+	UvWork *w = (UvWork *) req;
+
+	w->output = w->run(w->data);
+}
+
+static void
+work_done(uv_work_t *req, int status)
+{
+	UvWork *w = (UvWork *) req;
+	void (*done)(void *, void *) = w->done;
+	void *output = w->output, *done_data = w->done_data;
+
+	(void) status;			/* it is never cancelled */
+	free(w);
+	done(output, done_data);
+}
+
+static int
+uv_run_in_background_(ProtobufCGrpc2IoSystem *io, void *(*run)(void *),
+		      void *data, void (*done)(void *, void *),
+		      void *done_data)
+{
+	UvWork *w = calloc(1, sizeof(*w));
+
+	if (w == NULL)
+		return -1;
+	w->run = run;
+	w->data = data;
+	w->done = done;
+	w->done_data = done_data;
+	if (uv_queue_work(((UvIo *) io)->loop, &w->req, work_run,
+			  work_done) != 0) {
+		free(w);
+		return -1;
+	}
+	return 0;
+}
+
 static void
 io_closed(uv_handle_t *h)
 {
@@ -558,6 +610,7 @@ protobuf_c_grpc2_io_system_new_uv(const ProtobufCGrpc2UvOptions *options)
 	io->base.destroy = uv_destroy_;
 	io->base.ref = uv_ref_;
 	io->base.post = uv_post_;
+	io->base.run_in_background = uv_run_in_background_;
 	io->refs = 1;
 	io->floating = true;
 	return &io->base;

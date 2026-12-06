@@ -76,20 +76,19 @@ run_checks(ProtobufCGrpc2PasswordChecker *c, const char *hash,
 }
 
 static ProtobufCGrpc2ThreadedCheckerOptions
-opts(unsigned threads)
+opts(void)
 {
 	ProtobufCGrpc2ThreadedCheckerOptions o =
 		PROTOBUF_C_GRPC2_THREADED_CHECKER_OPTIONS_INIT;
 
 	o.io = io;
-	o.n_threads = threads;
 	return o;
 }
 
 static void
 test_errors(void)
 {
-	ProtobufCGrpc2ThreadedCheckerOptions o = opts(1);
+	ProtobufCGrpc2ThreadedCheckerOptions o = opts();
 
 	o.io = NULL;
 	test_assert(protobuf_c_grpc2_password_checker_new_crypt(&o) == NULL);
@@ -100,7 +99,7 @@ test_errors(void)
 static void
 test_crypt(void)
 {
-	ProtobufCGrpc2ThreadedCheckerOptions o = opts(3);
+	ProtobufCGrpc2ThreadedCheckerOptions o = opts();
 	ProtobufCGrpc2PasswordChecker *c =
 		protobuf_c_grpc2_password_checker_new_crypt(&o);
 	struct crypt_data data;
@@ -144,7 +143,7 @@ test_crypt(void)
 static void
 test_sodium(void)
 {
-	ProtobufCGrpc2ThreadedCheckerOptions o = opts(2);
+	ProtobufCGrpc2ThreadedCheckerOptions o = opts();
 	ProtobufCGrpc2PasswordChecker *c =
 		protobuf_c_grpc2_password_checker_new_sodium(&o);
 	char hash[crypto_pwhash_STRBYTES];
@@ -182,6 +181,8 @@ int
 main(void)
 {
 	ProtobufCGrpc2PollOptions po = PROTOBUF_C_GRPC2_POLL_OPTIONS_INIT;
+
+	po.thread_pool_size = 2;		/* many checks, few threads */
 
 	loop_thread = pthread_self();
 	loop = protobuf_c_grpc2_poll_loop_new();

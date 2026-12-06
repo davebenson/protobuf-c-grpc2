@@ -96,12 +96,9 @@ typedef struct ProtobufCGrpc2CurlTransportOptions {
 	/** sizeof(ProtobufCGrpc2CurlTransportOptions). */
 	size_t struct_size;
 	/** Required: the I/O system of the loop the answers are delivered on,
-	 *  which must have `post`. A reference is taken and released when the
+	 *  which must have `run_in_background` or `post`. A reference is taken and released when the
 	 *  transport is destroyed. */
 	ProtobufCGrpc2IoSystem *io;
-	/** Worker threads, which is how many requests are in flight at once;
-	 *  0 means 1 (fetches are rare). */
-	unsigned n_threads;
 	/** Total time allowed per request; 0 means 10 seconds. */
 	unsigned timeout_ms;
 	/** A file of CA certificates to trust instead of the system's, or
@@ -113,8 +110,8 @@ typedef struct ProtobufCGrpc2CurlTransportOptions {
 	{ sizeof(ProtobufCGrpc2CurlTransportOptions) }
 
 /**
- * A transport on libcurl that runs each request on a worker thread (so the
- * loop never blocks) and answers through the I/O system's `post`. Responses
+ * A transport on libcurl that runs each request in the background (so the
+ * loop never blocks), with the I/O system's run_in_background(). Responses
  * over 1 MiB fail. Returns NULL on failure, or if the library was built
  * without libcurl. It belongs to the credentials it is given to; if you never
  * give it to any, call its `destroy`.

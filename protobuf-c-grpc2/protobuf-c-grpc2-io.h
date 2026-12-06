@@ -219,15 +219,17 @@ struct ProtobufCGrpc2IoSystem {
 	 * `done(output, done_data)` from the loop's thread, where `output` is
 	 * what `run` returned: for work that would block the loop. `done` is
 	 * called exactly once and never inside this call; the caller keeps the
-	 * system alive until then (and the loop running: like `post`, it does
-	 * not keep the loop alive). Called from the loop's thread. Returns 0,
-	 * or -1 (and then neither function will be called).
+	 * system alive until then, and the loop running (whether the work
+	 * itself keeps the loop alive depends on the system: libuv's does,
+	 * `post`'s does not). Called from the loop's thread. Returns 0, or -1
+	 * (and then neither function will be called).
 	 *
-	 * A system with a thread pool of its own (libuv's uv_queue_work, say)
-	 * can provide this; the others need not. Call
-	 * protobuf_c_grpc2_io_run_in_background(), not this member: for a
-	 * system with `post` but no such member it runs `run` on the pool of
-	 * protobuf-c-grpc2-threadpool.h and returns the answer with `post`.
+	 * The libuv and GLib systems supply this from their own thread pools
+	 * (uv_queue_work, GThreadPool). The poll, epoll and io_uring systems
+	 * run a pool of protobuf-c-grpc2-threadpool.h of their own, of the
+	 * size given by their options' `thread_pool_size`. Other systems with
+	 * `post` need not have it: call protobuf_c_grpc2_io_run_in_background(),
+	 * not this member, which then uses a process-wide pool.
 	 */
 	int (*run_in_background)(ProtobufCGrpc2IoSystem *io,
 				 void *(*run)(void *data), void *data,

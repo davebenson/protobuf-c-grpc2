@@ -225,11 +225,9 @@ protobuf_c_grpc2_io_defer(ProtobufCGrpc2IoSystem *io, void (*fn)(void *),
 
 typedef struct {
 	ProtobufCGrpc2IoSystem *io;
-	void *(*run)(void *);
-	void *data;
+	void *output;
 	void (*done)(void *, void *);
 	void *done_data;
-	void *output;
 } Background;
 
 static void
@@ -247,32 +245,35 @@ static void
 background_ran(void *output, void *arg)	/* on a pool thread */
 {
 	Background *b = arg;
+	int tries;
 
 	b->output = output;
-	if (b->io->post(b->io, background_finish, b) != 0)
-		free(b);		/* the loop is gone: nobody to tell */
+	/* post() only fails when out of memory: try for a while */
+	for (tries = 0; tries < 1000; tries++) {
+		struct timespec ts = { 0, 1000000 };
+
+		if (b->io->post(b->io, background_finish, b) == 0)
+			return;
+		nanosleep(&ts, NULL);
+	}
+	free(b);			/* give up: nobody is told */
 }
 
 int
-protobuf_c_grpc2_io_run_in_background(ProtobufCGrpc2IoSystem *io,
-				      void *(*run)(void *), void *data,
-				      void (*done)(void *, void *),
-				      void *done_data)
+protobuf_c_grpc2_thread_pool_run_for_loop(ProtobufCGrpc2ThreadPool *pool,
+					  ProtobufCGrpc2IoSystem *io,
+					  void *(*run)(void *), void *data,
+					  void (*done)(void *, void *),
+					  void *done_data)
 {
-	ProtobufCGrpc2ThreadPool *pool;
 	Background *b;
 
-	if (io->run_in_background != NULL)
-		return io->run_in_background(io, run, data, done, done_data);
-	pool = protobuf_c_grpc2_thread_pool_default();
 	if (pool == NULL || io->post == NULL)
 		return -1;
 	b = calloc(1, sizeof(*b));
 	if (b == NULL)
 		return -1;
 	b->io = io;
-	b->run = run;
-	b->data = data;
 	b->done = done;
 	b->done_data = done_data;
 	if (protobuf_c_grpc2_thread_pool_submit(pool, run, data, background_ran,
@@ -281,4 +282,17 @@ protobuf_c_grpc2_io_run_in_background(ProtobufCGrpc2IoSystem *io,
 		return -1;
 	}
 	return 0;
+}
+
+int
+protobuf_c_grpc2_io_run_in_background(ProtobufCGrpc2IoSystem *io,
+				      void *(*run)(void *), void *data,
+				      void (*done)(void *, void *),
+				      void *done_data)
+{
+	if (io->run_in_background != NULL)
+		return io->run_in_background(io, run, data, done, done_data);
+	return protobuf_c_grpc2_thread_pool_run_for_loop(
+		protobuf_c_grpc2_thread_pool_default(), io, run, data, done,
+		done_data);
 }

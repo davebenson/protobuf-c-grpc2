@@ -55,6 +55,20 @@ int protobuf_c_grpc2_thread_pool_submit(ProtobufCGrpc2ThreadPool *pool,
 void protobuf_c_grpc2_thread_pool_free(ProtobufCGrpc2ThreadPool *pool);
 
 /**
+ * What an I/O system's `run_in_background` can be made of, if it has `post`:
+ * `run(data)` on a thread of `pool`, then `done(output, done_data)` on the
+ * loop's thread, delivered with io->post(). Returns 0, or -1 (and then
+ * neither function will be called), also if `io` has no `post`.
+ */
+int protobuf_c_grpc2_thread_pool_run_for_loop(ProtobufCGrpc2ThreadPool *pool,
+					      ProtobufCGrpc2IoSystem *io,
+					      void *(*run)(void *data),
+					      void *data,
+					      void (*done)(void *output,
+							   void *done_data),
+					      void *done_data);
+
+/**
  * A pool shared by the whole process, made on first use with the default
  * options. It is never freed. Returns NULL on failure.
  */

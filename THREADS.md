@@ -101,14 +101,17 @@ Two optional members of the I/O system, with helpers that work on any system:
 - `protobuf_c_grpc2_io_run_in_background(io, run, data, done, done_data)`
   calls `run(data)` on another thread, then `done(output, done_data)` on the
   loop thread, with what `run` returned. Use it for work that would block the
-  loop (a lookup, a slow file). A system with a thread pool of its own may
-  provide it natively; otherwise the helper uses the process-wide pool of
-  `protobuf-c-grpc2-threadpool.h`, and `post` to bring the answer back, so it
-  needs a system with `post`. Like `post`, neither keeps the loop running.
+  loop (a lookup, a slow file). The libuv and GLib systems run it on their own
+  thread pools (`uv_queue_work`, `GThreadPool`). The poll, epoll and io_uring
+  systems have a `ProtobufCGrpc2ThreadPool` each, made when first needed, whose
+  size is the `thread_pool_size` of their options (default 4). Any other
+  system with `post` gets the process-wide pool of
+  `protobuf-c-grpc2-threadpool.h`. The password checkers and the libcurl
+  token transport run on it.
 
-`ProtobufCGrpc2ThreadPool` (`_thread_pool_new`, `_submit`, `_free`) is that
-pool, for your own use too: threads start when work arrives, up to a limit
-(default 4), and exit after being idle (default 10 s).
+`ProtobufCGrpc2ThreadPool` (`_thread_pool_new`, `_submit`, `_free`) is available
+for your own use too: threads start when work arrives, up to a limit (default
+4), and exit after being idle (default 10 s).
 
 ## Answering from other threads
 

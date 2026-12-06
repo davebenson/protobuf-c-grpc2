@@ -44,6 +44,7 @@
 #include <unistd.h>
 
 #include "protobuf-c-grpc2-epoll.h"
+#include "protobuf-c-grpc2-threadpool.h"
 
 #define SEND_FLAGS MSG_NOSIGNAL
 #define MAX_EVENTS 256
@@ -107,6 +108,8 @@ typedef struct {
 	ProtobufCGrpc2EpollLoop *loop;
 	int refs;
 	bool floating;		/* the creation reference is not yet claimed */
+	unsigned pool_size;
+	ProtobufCGrpc2ThreadPool *pool;	/* made when first needed */
 } EpollIo;
 
 typedef struct {
@@ -1122,6 +1125,7 @@ epoll_destroy(ProtobufCGrpc2IoSystem *io)
 	if (--p->refs > 0)
 		return;
 	p->loop->n_objects--;
+	protobuf_c_grpc2_thread_pool_free(p->pool);
 	free(p);
 }
 
@@ -1130,6 +1134,23 @@ epoll_io_run_once(ProtobufCGrpc2IoSystem *io, int timeout_ms)
 {
 	return protobuf_c_grpc2_epoll_loop_run_once(((EpollIo *) io)->loop,
 						   timeout_ms);
+}
+
+static int
+epoll_run_in_background(ProtobufCGrpc2IoSystem *io, void *(*run)(void *),
+		     void *data, void (*done)(void *, void *), void *done_data)
+{
+	EpollIo *p = (EpollIo *) io;
+
+	if (p->pool == NULL) {
+		ProtobufCGrpc2ThreadPoolOptions to =
+			PROTOBUF_C_GRPC2_THREAD_POOL_OPTIONS_INIT;
+
+		to.max_threads = p->pool_size;
+		p->pool = protobuf_c_grpc2_thread_pool_new(&to);
+	}
+	return protobuf_c_grpc2_thread_pool_run_for_loop(p->pool, io, run, data,
+							 done, done_data);
 }
 
 ProtobufCGrpc2IoSystem *
@@ -1164,6 +1185,8 @@ protobuf_c_grpc2_io_system_new_epoll(const ProtobufCGrpc2EpollOptions *options)
 	io->base.destroy = epoll_destroy;
 	io->base.ref = epoll_ref;
 	io->base.post = epoll_post;
+	io->base.run_in_background = epoll_run_in_background;
+	io->pool_size = o.thread_pool_size;
 	io->base.run_once = epoll_io_run_once;
 	io->refs = 1;
 	io->floating = true;

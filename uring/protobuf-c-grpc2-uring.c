@@ -48,6 +48,7 @@
 #include <unistd.h>
 
 #include "protobuf-c-grpc2-uring.h"
+#include "protobuf-c-grpc2-threadpool.h"
 
 /* What the kernel reports back for one operation: `done(obj, result)`. */
 typedef struct Op Op;
@@ -110,6 +111,8 @@ typedef struct {
 	Loop *loop;
 	int refs;
 	bool floating;		/* the creation reference is not yet claimed */
+	unsigned pool_size;
+	ProtobufCGrpc2ThreadPool *pool;	/* made when first needed */
 } UringIo;
 
 typedef struct {
@@ -1302,7 +1305,25 @@ uring_destroy(ProtobufCGrpc2IoSystem *io)
 	if (--p->refs > 0)
 		return;
 	p->loop->n_objects--;
+	protobuf_c_grpc2_thread_pool_free(p->pool);
 	free(p);
+}
+
+static int
+uring_run_in_background(ProtobufCGrpc2IoSystem *io, void *(*run)(void *),
+		     void *data, void (*done)(void *, void *), void *done_data)
+{
+	UringIo *p = (UringIo *) io;
+
+	if (p->pool == NULL) {
+		ProtobufCGrpc2ThreadPoolOptions to =
+			PROTOBUF_C_GRPC2_THREAD_POOL_OPTIONS_INIT;
+
+		to.max_threads = p->pool_size;
+		p->pool = protobuf_c_grpc2_thread_pool_new(&to);
+	}
+	return protobuf_c_grpc2_thread_pool_run_for_loop(p->pool, io, run, data,
+							 done, done_data);
 }
 
 ProtobufCGrpc2IoSystem *
@@ -1334,6 +1355,8 @@ protobuf_c_grpc2_io_system_new_uring(const ProtobufCGrpc2UringOptions *options)
 	io->base.destroy = uring_destroy;
 	io->base.ref = uring_ref;
 	io->base.post = uring_post;
+	io->base.run_in_background = uring_run_in_background;
+	io->pool_size = o.thread_pool_size;
 	io->refs = 1;
 	io->floating = true;
 	o.loop->n_objects++;

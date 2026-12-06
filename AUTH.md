@@ -129,13 +129,15 @@ found; `--without-password` / `-DWITH_PASSWORD=OFF` skip it).
 `protobuf_c_grpc2_password_checker_new_crypt()` verifies what the system's
 `crypt_r` knows: bcrypt (`$2b$`), sha512-crypt, yescrypt... (bcrypt is not
 there on macOS), and `_new_sodium()` verifies libsodium's argon2id/argon2i
-(`crypto_pwhash_str()`) and scrypt hashes, everywhere. Both run the check on a
-small pool of worker threads and answer on the loop thread through the I/O
-system's `post`, so they need one with `post`:
+(`crypto_pwhash_str()`) and scrypt hashes, everywhere. Both run the check in the
+background, with the I/O system's `run_in_background` (its thread pool decides
+how many run at once: `thread_pool_size` in the options of the poll, epoll and
+io_uring systems), and answer on the loop thread, so they need an I/O system
+that has it or `post`:
 
     ProtobufCGrpc2ThreadedCheckerOptions co =
         PROTOBUF_C_GRPC2_THREADED_CHECKER_OPTIONS_INIT;
-    co.io = io;  co.n_threads = 4;          /* default 2 */
+    co.io = io;
     ba.password_checker = protobuf_c_grpc2_password_checker_new_sodium(&co);
 
 A hash a checker does not recognise never matches. Each constructor returns

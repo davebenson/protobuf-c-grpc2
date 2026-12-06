@@ -42,6 +42,9 @@ typedef struct ProtobufCGrpc2PollOptions {
 	size_t struct_size;
 	/** Required: the loop to run on. */
 	ProtobufCGrpc2PollLoop *loop;
+	/** How many jobs of run_in_background() run at once, on threads of a
+	 *  pool of this I/O system's own; 0 means 4. Further jobs wait. */
+	unsigned thread_pool_size;
 } ProtobufCGrpc2PollOptions;
 
 #define PROTOBUF_C_GRPC2_POLL_OPTIONS_INIT { sizeof(ProtobufCGrpc2PollOptions) }

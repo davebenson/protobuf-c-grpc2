@@ -78,6 +78,7 @@ typedef struct {
 	GMainContext *ctx;
 	int refs;
 	bool floating;		/* the creation reference is not yet claimed */
+	GThreadPool *pool;	/* made when first needed */
 } GlibIo;
 
 typedef struct {
@@ -957,6 +958,70 @@ glib_post(ProtobufCGrpc2IoSystem *io, void (*fn)(void *), void *data)
 	return task_post(((GlibIo *) io)->ctx, fn, data);
 }
 
+/* ---- background work: a GThreadPool ---- */
+
+#define BACKGROUND_THREADS 4
+
+typedef struct {
+	GlibIo *io;
+	void *(*run)(void *);
+	void *data;
+	void *output;
+	void (*done)(void *, void *);
+	void *done_data;
+} GlibWork;
+
+static void
+work_finish(void *arg)			/* on the context's thread */
+{
+	GlibWork *w = arg;
+	void (*done)(void *, void *) = w->done;
+	void *output = w->output, *done_data = w->done_data;
+
+	free(w);
+	done(output, done_data);
+}
+
+static void
+work_run(gpointer arg, gpointer unused)	/* on a pool thread */
+{
+	GlibWork *w = arg;
+
+	(void) unused;
+	w->output = w->run(w->data);
+	if (task_post(w->io->ctx, work_finish, w) != 0)
+		free(w);
+}
+
+static int
+glib_run_in_background(ProtobufCGrpc2IoSystem *io, void *(*run)(void *),
+		       void *data, void (*done)(void *, void *),
+		       void *done_data)
+{
+	GlibIo *p = (GlibIo *) io;
+	GlibWork *w;
+
+	if (p->pool == NULL) {
+		p->pool = g_thread_pool_new(work_run, NULL, BACKGROUND_THREADS,
+					    FALSE, NULL);
+		if (p->pool == NULL)
+			return -1;
+	}
+	w = calloc(1, sizeof(*w));
+	if (w == NULL)
+		return -1;
+	w->io = p;
+	w->run = run;
+	w->data = data;
+	w->done = done;
+	w->done_data = done_data;
+	if (!g_thread_pool_push(p->pool, w, NULL)) {
+		free(w);
+		return -1;
+	}
+	return 0;
+}
+
 /* ---- the I/O system ---- */
 
 /* Like g_object_ref_sink(): the first reference taken claims the creation
@@ -979,6 +1044,8 @@ glib_destroy(ProtobufCGrpc2IoSystem *io)
 
 	if (--p->refs > 0)
 		return;
+	if (p->pool != NULL)
+		g_thread_pool_free(p->pool, FALSE, TRUE);	/* waits */
 	g_main_context_unref(p->ctx);
 	free(p);
 }
@@ -1013,6 +1080,7 @@ protobuf_c_grpc2_io_system_new_glib(const ProtobufCGrpc2GlibOptions *options)
 	io->base.destroy = glib_destroy;
 	io->base.ref = glib_ref;
 	io->base.post = glib_post;
+	io->base.run_in_background = glib_run_in_background;
 	io->refs = 1;
 	io->floating = true;
 	return &io->base;

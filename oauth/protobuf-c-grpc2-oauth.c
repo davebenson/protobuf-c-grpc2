@@ -1,6 +1,6 @@
 /*
  * OAuth 2.0 call credentials: the token cache and the grants (this file), and
- * a libcurl transport that runs on worker threads (second half).
+ * a libcurl transport that runs in the background (second half).
  */
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
@@ -700,7 +700,7 @@ fail:
 }
 
 /* ------------------------------------------------------------------ */
-/* libcurl transport: worker threads, answers posted to the loop */
+/* libcurl transport: requests run in the background, answers on the loop */
 
 #ifdef HAVE_CURL
 
@@ -708,7 +708,6 @@ typedef struct CurlPool CurlPool;
 typedef struct CurlJob CurlJob;
 
 struct CurlJob {
-	CurlJob *next;
 	CurlPool *pool;
 	char *url, *authorization, *body;
 	ProtobufCGrpc2TokenResponseFn done;
@@ -723,12 +722,6 @@ struct CurlPool {
 	ProtobufCGrpc2IoSystem *io;
 	unsigned timeout_ms;
 	char *ca_file;
-	pthread_mutex_t mutex;
-	pthread_cond_t cond;
-	CurlJob *head, *tail;
-	bool stop;
-	pthread_t *threads;
-	unsigned n_threads;
 };
 
 #ifdef HAVE_CURL
@@ -825,13 +818,14 @@ curl_job_free(CurlJob *job)
 }
 
 static void
-curl_job_answer(void *arg)
+curl_job_answer(void *output, void *arg)
 {
 	CurlJob *job = arg;
 	ProtobufCGrpc2TokenResponseFn done = job->done;
 	void *done_data = job->done_data;
 	static const char oom[] = "out of memory";
 
+	(void) output;
 	if (job->answer == NULL)
 		done(done_data, 0, oom, sizeof oom - 1);
 	else
@@ -839,58 +833,26 @@ curl_job_answer(void *arg)
 	curl_job_free(job);
 }
 
+/* on a background thread */
 static void *
-curl_worker_main(void *arg)
+curl_job_background(void *arg)
 {
-	CurlPool *p = arg;
-#ifdef HAVE_CURL
+	CurlJob *job = arg;
 	CURL *easy = curl_easy_init();
-#endif
 
-	for (;;) {
-		CurlJob *job;
-		int tries;
-
-		pthread_mutex_lock(&p->mutex);
-		while (p->head == NULL && !p->stop)
-			pthread_cond_wait(&p->cond, &p->mutex);
-		job = p->head;
-		if (job == NULL) {
-			pthread_mutex_unlock(&p->mutex);
-			break;
-		}
-		p->head = job->next;
-		if (p->head == NULL)
-			p->tail = NULL;
-		pthread_mutex_unlock(&p->mutex);
-
-#ifdef HAVE_CURL
-		if (easy != NULL)
-			curl_job_run(p, easy, job);
-		else
-			job->answer = strdup("could not start libcurl");
-#endif
-		if (job->answer != NULL && job->answer_len == 0 &&
-		    job->http_status == 0)
-			job->answer_len = strlen(job->answer);
-		free_secret(job->authorization);
-		job->authorization = NULL;
-		free_secret(job->body);
-		job->body = NULL;
-		for (tries = 0; tries < 1000; tries++) {
-			struct timespec ts = { 0, 1000000 };
-
-			if (p->io->post(p->io, curl_job_answer, job) == 0)
-				break;
-			nanosleep(&ts, NULL);
-		}
-		if (tries == 1000)
-			curl_job_answer(job);
-	}
-#ifdef HAVE_CURL
-	if (easy != NULL)
+	if (easy != NULL) {
+		curl_job_run(job->pool, easy, job);
 		curl_easy_cleanup(easy);
-#endif
+	} else {
+		job->answer = strdup("could not start libcurl");
+	}
+	if (job->answer != NULL && job->answer_len == 0 &&
+	    job->http_status == 0)
+		job->answer_len = strlen(job->answer);
+	free_secret(job->authorization);
+	job->authorization = NULL;
+	free_secret(job->body);
+	job->body = NULL;
 	return NULL;
 }
 
@@ -901,6 +863,8 @@ curl_transport_post(ProtobufCGrpc2TokenTransport *self,
 {
 	CurlPool *p = (CurlPool *) self;
 	CurlJob *job = calloc(1, sizeof(*job));
+	static const char oom[] = "out of memory";
+	static const char cannot[] = "could not run the request";
 
 	if (job != NULL) {
 		job->pool = p;
@@ -915,38 +879,24 @@ curl_transport_post(ProtobufCGrpc2TokenTransport *self,
 		}
 	}
 	if (job == NULL) {
-		static const char oom[] = "out of memory";
-
 		done(done_data, 0, oom, sizeof oom - 1);
 		return;
 	}
 	job->done = done;
 	job->done_data = done_data;
-	pthread_mutex_lock(&p->mutex);
-	if (p->tail != NULL)
-		p->tail->next = job;
-	else
-		p->head = job;
-	p->tail = job;
-	pthread_cond_signal(&p->cond);
-	pthread_mutex_unlock(&p->mutex);
+	if (protobuf_c_grpc2_io_run_in_background(p->io, curl_job_background,
+						  job, curl_job_answer,
+						  job) != 0) {
+		curl_job_free(job);
+		done(done_data, 0, cannot, sizeof cannot - 1);
+	}
 }
 
 static void
 curl_transport_destroy(ProtobufCGrpc2TokenTransport *self)
 {
 	CurlPool *p = (CurlPool *) self;
-	unsigned i;
 
-	pthread_mutex_lock(&p->mutex);
-	p->stop = true;
-	pthread_cond_broadcast(&p->cond);
-	pthread_mutex_unlock(&p->mutex);
-	for (i = 0; i < p->n_threads; i++)
-		pthread_join(p->threads[i], NULL);
-	free(p->threads);
-	pthread_cond_destroy(&p->cond);
-	pthread_mutex_destroy(&p->mutex);
 	if (p->io->destroy != NULL)
 		p->io->destroy(p->io);
 	free(p->ca_file);
@@ -962,31 +912,19 @@ protobuf_c_grpc2_token_transport_new_curl(
 #ifdef HAVE_CURL
 	ProtobufCGrpc2CurlTransportOptions o;
 	CurlPool *p;
-	unsigned i;
 
 	pthread_once(&curl_once, curl_setup);
 	if (!curl_ok || options == NULL ||
 	    protobuf_c_grpc2_options_copy(&o, sizeof o, options) != 0 ||
-	    o.io == NULL || o.io->post == NULL)
+	    o.io == NULL ||
+	    (o.io->post == NULL && o.io->run_in_background == NULL))
 		return NULL;
 	p = calloc(1, sizeof(*p));
 	if (p == NULL)
 		return NULL;
-	p->n_threads = o.n_threads != 0 ? o.n_threads : 1;
 	p->timeout_ms = o.timeout_ms != 0 ? o.timeout_ms : 10000;
 	p->ca_file = dup_opt(o.ca_file);
-	p->threads = calloc(p->n_threads, sizeof(*p->threads));
-	if ((o.ca_file != NULL && p->ca_file == NULL) || p->threads == NULL ||
-	    pthread_mutex_init(&p->mutex, NULL) != 0) {
-		free(p->ca_file);
-		free(p->threads);
-		free(p);
-		return NULL;
-	}
-	if (pthread_cond_init(&p->cond, NULL) != 0) {
-		pthread_mutex_destroy(&p->mutex);
-		free(p->ca_file);
-		free(p->threads);
+	if (o.ca_file != NULL && p->ca_file == NULL) {
 		free(p);
 		return NULL;
 	}
@@ -995,14 +933,6 @@ protobuf_c_grpc2_token_transport_new_curl(
 	p->io = o.io;
 	if (p->io->ref != NULL)
 		p->io->ref(p->io);
-	for (i = 0; i < p->n_threads; i++)
-		if (pthread_create(&p->threads[i], NULL, curl_worker_main, p) != 0)
-			break;
-	if (i < p->n_threads) {
-		p->n_threads = i;
-		curl_transport_destroy(&p->base);
-		return NULL;
-	}
 	return &p->base;
 #else
 	(void) options;

@@ -4,9 +4,12 @@
  * cancelling reports nothing).
  */
 #include "t/test-assert.h"
+#include <pthread.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 
 #include "protobuf-c-grpc2/protobuf-c-grpc2-poll.h"
 
@@ -196,6 +199,67 @@ test_connect(void)
 	puts("poll: connect ok");
 }
 
+/* run_in_background on the poll system's own pool: `thread_pool_size` limits
+ * how many run at once, and the answers come on the loop's thread */
+static atomic_int bg_now, bg_max, bg_done;
+static pthread_t bg_loop_thread;
+
+static void *
+bg_run(void *arg)
+{
+	int now = atomic_fetch_add(&bg_now, 1) + 1, seen;
+
+	while ((seen = atomic_load(&bg_max)) < now &&
+	       !atomic_compare_exchange_weak(&bg_max, &seen, now))
+		;
+	usleep(5000);
+	atomic_fetch_sub(&bg_now, 1);
+	return arg;
+}
+
+static void
+bg_finished(void *output, void *done_data)
+{
+	test_assert(pthread_equal(pthread_self(), bg_loop_thread));
+	test_assert(output == done_data);
+	atomic_fetch_add(&bg_done, 1);
+}
+
+static void
+bg_noop(void *arg)
+{
+	(void) arg;
+}
+
+static void
+test_thread_pool_size(void)
+{
+	ProtobufCGrpc2PollLoop *l = protobuf_c_grpc2_poll_loop_new();
+	ProtobufCGrpc2PollOptions o = PROTOBUF_C_GRPC2_POLL_OPTIONS_INIT;
+	ProtobufCGrpc2IoSystem *i2;
+	void *t;
+	long k;
+
+	test_assert(l != NULL);
+	o.loop = l;
+	o.thread_pool_size = 2;
+	i2 = protobuf_c_grpc2_io_system_new_poll(&o);
+	test_assert(i2 != NULL && i2->run_in_background != NULL);
+	i2->ref(i2);
+	bg_loop_thread = pthread_self();
+	t = i2->timer_new(i2, bg_noop, NULL);
+	i2->timer_start(i2, t, 400);		/* keeps the loop running */
+	for (k = 1; k <= 10; k++)
+		test_assert(i2->run_in_background(i2, bg_run, (void *) k,
+						  bg_finished, (void *) k) == 0);
+	protobuf_c_grpc2_poll_loop_run(l);
+	test_assert(atomic_load(&bg_done) == 10);
+	test_assert(atomic_load(&bg_max) >= 1 && atomic_load(&bg_max) <= 2);
+	i2->timer_free(i2, t);
+	i2->destroy(i2);
+	test_assert(protobuf_c_grpc2_poll_loop_close(l) == 0);
+}
+
 int
 main(void)
 {
@@ -219,6 +283,7 @@ main(void)
 	test_hooks_and_run_once();
 	test_stop_and_close();
 	test_connect();
+	test_thread_pool_size();
 
 	/* reference counting: our ref is the last one */
 	test_assert(protobuf_c_grpc2_poll_loop_close(loop) == -1);
