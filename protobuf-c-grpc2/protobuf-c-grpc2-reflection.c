@@ -7,7 +7,8 @@
 #include <string.h>
 
 #include "protobuf-c-grpc2-internal.h"
-#include "protobuf-c-grpc2-descriptors.h"
+#include <google/protobuf/descriptor.pb-c.h>
+#include <protobuf-c/protobuf-c-registry.h>
 #include "grpc2-reflection.pb-c.h"
 
 typedef PbcGrpc2__Reflection__ServerReflectionRequest Request;
@@ -27,7 +28,7 @@ struct ProtobufCGrpc2Reflection {
 typedef struct {
 	ProtobufCGrpc2Server *server;
 	ProtobufCPushStream *responses;
-	PbcGrpc2__FileDescriptorSet *files;	/* made at the first need */
+	Google__Protobuf__FileDescriptorSet *files;	/* made at the first need */
 } Stream;
 
 /* ------------------------------------------------------------------ */
@@ -45,7 +46,7 @@ match_part(const char *name, const char *part)
 }
 
 static int
-enum_has(const PbcGrpc2__EnumDescriptorProto *e, const char *name)
+enum_has(const Google__Protobuf__EnumDescriptorProto *e, const char *name)
 {
 	const char *rest = match_part(name, e->name);
 	size_t i;
@@ -59,8 +60,8 @@ enum_has(const PbcGrpc2__EnumDescriptorProto *e, const char *name)
 	return 0;
 }
 
-static const PbcGrpc2__DescriptorProto *
-find_message(PbcGrpc2__DescriptorProto *const *messages, size_t n,
+static const Google__Protobuf__DescriptorProto *
+find_message(Google__Protobuf__DescriptorProto *const *messages, size_t n,
 	     const char *name)
 {
 	size_t i;
@@ -79,7 +80,7 @@ find_message(PbcGrpc2__DescriptorProto *const *messages, size_t n,
 }
 
 static int
-message_has(const PbcGrpc2__DescriptorProto *m, const char *name)
+message_has(const Google__Protobuf__DescriptorProto *m, const char *name)
 {
 	const char *rest = match_part(name, m->name);
 	size_t i;
@@ -105,7 +106,7 @@ message_has(const PbcGrpc2__DescriptorProto *m, const char *name)
 
 /* The part of a full name within the file's package, or NULL. */
 static const char *
-within_package(const PbcGrpc2__FileDescriptorProto *f, const char *name)
+within_package(const Google__Protobuf__FileDescriptorProto *f, const char *name)
 {
 	const char *rest;
 
@@ -116,7 +117,7 @@ within_package(const PbcGrpc2__FileDescriptorProto *f, const char *name)
 }
 
 static int
-file_defines(const PbcGrpc2__FileDescriptorProto *f, const char *symbol)
+file_defines(const Google__Protobuf__FileDescriptorProto *f, const char *symbol)
 {
 	const char *name = within_package(f, symbol);
 	size_t i, j;
@@ -144,7 +145,7 @@ file_defines(const PbcGrpc2__FileDescriptorProto *f, const char *symbol)
 }
 
 static size_t
-find_file(const PbcGrpc2__FileDescriptorSet *set, const char *filename)
+find_file(const Google__Protobuf__FileDescriptorSet *set, const char *filename)
 {
 	size_t i;
 
@@ -212,10 +213,10 @@ list_services(Stream *s, const Request *request)
 }
 
 /* The files of the services of the server. */
-static const PbcGrpc2__FileDescriptorSet *
+static const Google__Protobuf__FileDescriptorSet *
 stream_files(Stream *s)
 {
-	ProtobufCGrpc2DescriptorList list = { 0 };
+	ProtobufCDescriptorList list = { 0 };
 	const ProtobufCServiceDescriptor **services;
 	size_t n = s->server->n_services, i;
 
@@ -228,16 +229,16 @@ stream_files(Stream *s)
 		services[i] = s->server->services[i]->descriptor;
 	list.n_services = n;
 	list.services = services;
-	s->files = protobuf_c_grpc2_file_descriptor_set_new(&list, NULL);
+	s->files = protobuf_c_file_descriptor_set_new(&list, NULL);
 	free(services);
 	return s->files;
 }
 
 /* Mark a file and all that it imports. */
 static void
-mark_file(const PbcGrpc2__FileDescriptorSet *set, size_t index, char *marked)
+mark_file(const Google__Protobuf__FileDescriptorSet *set, size_t index, char *marked)
 {
-	const PbcGrpc2__FileDescriptorProto *f;
+	const Google__Protobuf__FileDescriptorProto *f;
 	size_t i;
 
 	if (index >= set->n_file || marked[index])
@@ -255,7 +256,7 @@ send_file(Stream *s, const Request *request, size_t index)
 	Response response = PBC_GRPC2__REFLECTION__SERVER_REFLECTION_RESPONSE__INIT;
 	PbcGrpc2__Reflection__FileDescriptorResponse files =
 		PBC_GRPC2__REFLECTION__FILE_DESCRIPTOR_RESPONSE__INIT;
-	const PbcGrpc2__FileDescriptorSet *set = s->files;
+	const Google__Protobuf__FileDescriptorSet *set = s->files;
 	char *marked = calloc(set->n_file, 1);
 	size_t i, k;
 	int failed = 0;
@@ -303,7 +304,7 @@ send_file(Stream *s, const Request *request, size_t index)
 static void
 answer(Stream *s, const Request *request)
 {
-	const PbcGrpc2__FileDescriptorSet *set;
+	const Google__Protobuf__FileDescriptorSet *set;
 	const char *name;
 	size_t i;
 
@@ -411,7 +412,7 @@ stream_destroy(ProtobufCPushStream *stream)
 {
 	Stream *s = stream->consumer_data;
 
-	protobuf_c_grpc2_descriptor_free(s->files);
+	protobuf_c_descriptor_proto_free(s->files);
 	free(s);
 }
 

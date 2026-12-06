@@ -27,7 +27,6 @@ distributions can split it into separate packages:
 | library                     | needs            | provides |
 |-----------------------------|------------------|----------|
 | `protobuf-c-grpc2`          | protobuf-c, nghttp2-v2, protobuf-c-text-formats | the HTTP/2+gRPC engine, servers and clients, and the plugin interfaces (no event loop or TLS) |
-| `protobuf-c-grpc2-descriptors` | protobuf-c   | `descriptor.proto` messages from protobuf-c's runtime descriptors (the core uses it for reflection) |
 | `protobuf-c-grpc2-uv`       | libuv            | a libuv I/O system |
 | `protobuf-c-grpc2-poll.h`   | POSIX            | a small poll(2) event loop and I/O system, for programs without an event loop of their own: built into the core library, which runs the loop of sync clients with it |
 | `protobuf-c-grpc2-password` | crypt_r(3) and/or libsodium | password checkers for basic authentication (bcrypt via crypt, argon2/scrypt via libsodium) |
@@ -218,7 +217,7 @@ So that tools such as `grpcurl` can call a server without its `.proto` files:
 This serves `grpc.reflection.v1` (and `v1alpha`). The descriptors are rebuilt
 from the generated code, so they match the `.proto` files on the wire but not in
 every detail (file names and oneof names are made up, and custom options and
-comments are lost); `protobuf-c-grpc2-descriptors.h`, a library of its own, has
+comments are lost); `protobuf-c-registry.h` in protobuf-c, which makes them, has
 the particulars.
 
 ## Authentication

@@ -29,9 +29,9 @@ EXTRA_DIST = CMakeLists.txt \
 	libprotobuf-c-grpc2.pc.in libprotobuf-c-grpc2-uv.pc.in \
 	libprotobuf-c-grpc2-openssl.pc.in libprotobuf-c-grpc2-uring.pc.in libprotobuf-c-grpc2-epoll.pc.in libprotobuf-c-grpc2-password.pc.in libprotobuf-c-grpc2-oauth.pc.in \
 	libprotobuf-c-grpc2-dispatch.pc.in libprotobuf-c-grpc2-gnutls.pc.in \
-	libprotobuf-c-grpc2-glib.pc.in libprotobuf-c-grpc2-descriptors.pc.in \
-	reflection/grpc2-descriptor.proto reflection/grpc2-reflection.proto \
-	t/reflection.c t/reflection-test.sh t/reflection/a1.proto t/reflection/a2.proto t/reflection/b1.proto \
+	libprotobuf-c-grpc2-glib.pc.in \
+	reflection/grpc2-reflection.proto \
+	t/reflection.c t/reflection/a1.proto t/reflection/a2.proto t/reflection/b1.proto \
 	t/reflection/b2.proto t/reflection/main.proto \
 	protobuf-c-grpc2/protobuf-c-grpc2-internal.h \
 	protobuf-c-grpc2/protobuf-c-grpc2-idmap.h \
@@ -50,17 +50,6 @@ EXTRA_DIST = CMakeLists.txt \
 	stress/go/.gitignore \
 	stress/addresses.tsv stress/bench.sh
 
-# ---- descriptor.proto messages: needs only protobuf-c ----
-# (before the core, which links it, so that it is installed first)
-lib_LTLIBRARIES += libprotobuf-c-grpc2-descriptors.la
-libprotobuf_c_grpc2_descriptors_la_SOURCES = \
-	protobuf-c-grpc2/protobuf-c-grpc2-descriptor.c \
-	protobuf-c-grpc2/grpc2-descriptor.pb-c.c
-libprotobuf_c_grpc2_descriptors_la_LIBADD = $(PROTOBUF_C_LIBS) -lm
-libprotobuf_c_grpc2_descriptors_la_LDFLAGS = -version-info 0:0:0 -no-undefined
-grpc2include_HEADERS += protobuf-c-grpc2/protobuf-c-grpc2-descriptors.h \
-	protobuf-c-grpc2/grpc2-descriptor.pb-c.h
-pkgconfig_DATA += libprotobuf-c-grpc2-descriptors.pc
 
 # ---- core: no event loop or TLS dependencies ----
 lib_LTLIBRARIES += libprotobuf-c-grpc2.la
@@ -79,7 +68,7 @@ libprotobuf_c_grpc2_la_SOURCES = \
 	protobuf-c-grpc2/protobuf-c-grpc2-idmap.c \
 	protobuf-c-grpc2/protobuf-c-grpc2-reflection.c \
 	protobuf-c-grpc2/grpc2-reflection.pb-c.c
-libprotobuf_c_grpc2_la_LIBADD = libprotobuf-c-grpc2-descriptors.la $(PROTOBUF_C_LIBS) $(NGHTTP2V2_LIBS) $(TEXT_FORMATS_LIBS)
+libprotobuf_c_grpc2_la_LIBADD = $(PROTOBUF_C_LIBS) $(NGHTTP2V2_LIBS) $(TEXT_FORMATS_LIBS)
 libprotobuf_c_grpc2_la_LDFLAGS = -version-info 0:0:0 -no-undefined
 grpc2include_HEADERS += \
 	protobuf-c-grpc2/protobuf-c-grpc2.h \
@@ -198,19 +187,18 @@ nodist_t_test_loopback_SOURCES = t/loopback.pb-c.h
 t_test_loopback_LDADD = libprotobuf-c-grpc2.la $(PROTOBUF_C_LIBS)
 
 check_PROGRAMS += t/test-reflection
-TESTS += t/reflection-test.sh
+TESTS += t/test-reflection
 t_test_reflection_SOURCES = t/reflection.c
 nodist_t_test_reflection_SOURCES = t/reflection/a1.pb-c.c t/reflection/a2.pb-c.c t/reflection/b1.pb-c.c t/reflection/b2.pb-c.c t/reflection/main.pb-c.c \
 	t/reflection/a1.pb-c.h t/reflection/a2.pb-c.h t/reflection/b1.pb-c.h t/reflection/b2.pb-c.h t/reflection/main.pb-c.h
 t_test_reflection_CPPFLAGS = $(AM_CPPFLAGS) -I$(srcdir)/t -I$(builddir)/t/reflection
-t_test_reflection_LDADD = libprotobuf-c-grpc2.la libprotobuf-c-grpc2-descriptors.la $(PROTOBUF_C_LIBS)
-AM_TESTS_ENVIRONMENT = PROTOC='$(PROTOC)'; export PROTOC;
-# one protoc run makes all of these, and the descriptor set to compare with
+t_test_reflection_LDADD = libprotobuf-c-grpc2.la $(PROTOBUF_C_LIBS)
+# one protoc run makes all of these
 t/reflection/stamp: $(top_srcdir)/t/reflection/a1.proto $(top_srcdir)/t/reflection/a2.proto $(top_srcdir)/t/reflection/b1.proto $(top_srcdir)/t/reflection/b2.proto $(top_srcdir)/t/reflection/main.proto
-	$(AM_V_GEN)$(MKDIR_P) t/reflection && $(PROTOC) --plugin=protoc-gen-c=$(PROTOC_GEN_C) -I$(top_srcdir)/t/reflection --c_out=t/reflection --include_imports --descriptor_set_out=t/reflection/protoc.desc $(top_srcdir)/t/reflection/a1.proto $(top_srcdir)/t/reflection/a2.proto $(top_srcdir)/t/reflection/b1.proto $(top_srcdir)/t/reflection/b2.proto $(top_srcdir)/t/reflection/main.proto && touch $@
+	$(AM_V_GEN)$(MKDIR_P) t/reflection && $(PROTOC) --plugin=protoc-gen-c=$(PROTOC_GEN_C) -I$(top_srcdir)/t/reflection --c_out=t/reflection $(top_srcdir)/t/reflection/a1.proto $(top_srcdir)/t/reflection/a2.proto $(top_srcdir)/t/reflection/b1.proto $(top_srcdir)/t/reflection/b2.proto $(top_srcdir)/t/reflection/main.proto && touch $@
 t/reflection/a1.pb-c.c t/reflection/a1.pb-c.h t/reflection/a2.pb-c.c t/reflection/a2.pb-c.h t/reflection/b1.pb-c.c t/reflection/b1.pb-c.h t/reflection/b2.pb-c.c t/reflection/b2.pb-c.h t/reflection/main.pb-c.c t/reflection/main.pb-c.h: t/reflection/stamp
 BUILT_SOURCES += t/reflection/stamp
-CLEANFILES += t/reflection/stamp t/reflection/protoc.desc t/reflection/ours.desc t/reflection/checked.desc \
+CLEANFILES += t/reflection/stamp \
 	t/reflection/a1.pb-c.c t/reflection/a2.pb-c.c t/reflection/b1.pb-c.c t/reflection/b2.pb-c.c t/reflection/main.pb-c.c \
 	t/reflection/a1.pb-c.h t/reflection/a2.pb-c.h t/reflection/b1.pb-c.h t/reflection/b2.pb-c.h t/reflection/main.pb-c.h
 

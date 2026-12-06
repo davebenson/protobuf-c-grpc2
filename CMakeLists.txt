@@ -165,7 +165,6 @@ target_include_directories(protobuf-c-grpc2 PUBLIC
   $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 target_link_libraries(protobuf-c-grpc2 PUBLIC
   PkgConfig::PROTOBUF_C PkgConfig::NGHTTP2V2 PkgConfig::TEXT_FORMATS Threads::Threads)
-target_link_libraries(protobuf-c-grpc2 PRIVATE protobuf-c-grpc2-descriptors)
 target_compile_options(protobuf-c-grpc2 PRIVATE -Wall -Wextra)
 set_target_properties(protobuf-c-grpc2 PROPERTIES
   VERSION ${PROJECT_VERSION} SOVERSION 0)
@@ -187,28 +186,7 @@ install(FILES
   DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/protobuf-c-grpc2)
 grpc2_pc(protobuf-c-grpc2)
 
-# ---- descriptor.proto messages (the core uses them for reflection) ----
-# descriptor.proto messages: needs only protobuf-c
-add_library(protobuf-c-grpc2-descriptors
-  protobuf-c-grpc2/protobuf-c-grpc2-descriptor.c
-  protobuf-c-grpc2/grpc2-descriptor.pb-c.c)
-target_include_directories(protobuf-c-grpc2-descriptors PUBLIC
-  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/protobuf-c-grpc2>
-  $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
-target_link_libraries(protobuf-c-grpc2-descriptors PUBLIC PkgConfig::PROTOBUF_C m)
-target_compile_options(protobuf-c-grpc2-descriptors PRIVATE -Wall -Wextra)
-set_target_properties(protobuf-c-grpc2-descriptors PROPERTIES
-  VERSION ${PROJECT_VERSION} SOVERSION 0)
-install(TARGETS protobuf-c-grpc2-descriptors
-  ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
-  LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR})
-install(FILES protobuf-c-grpc2/protobuf-c-grpc2-descriptors.h
-  protobuf-c-grpc2/grpc2-descriptor.pb-c.h
-  DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/protobuf-c-grpc2)
-grpc2_pc(protobuf-c-grpc2-descriptors)
-
-set_source_files_properties(protobuf-c-grpc2/grpc2-descriptor.pb-c.c
-  protobuf-c-grpc2/grpc2-reflection.pb-c.c PROPERTIES
+set_source_files_properties(protobuf-c-grpc2/grpc2-reflection.pb-c.c PROPERTIES
   COMPILE_OPTIONS "-Wno-unused-parameter;-Wno-missing-field-initializers")
 
 # ---- adapters ----
@@ -411,7 +389,7 @@ if(BUILD_TESTS)
   target_link_libraries(test-loopback protobuf-c-grpc2)
   add_test(NAME loopback COMMAND test-loopback)
 
-  # reflection: our descriptors against protoc's, which also checks ours
+  # reflection (the descriptors it serves are built by protobuf-c)
   set(RD ${CMAKE_CURRENT_SOURCE_DIR}/t/reflection)
   set(RB ${CMAKE_CURRENT_BINARY_DIR}/t/reflection)
   set(RPROTOS a1.proto a2.proto b1.proto b2.proto main.proto)
@@ -421,28 +399,17 @@ if(BUILD_TESTS)
   endforeach()
   file(MAKE_DIRECTORY ${RB})
   add_custom_command(
-    OUTPUT ${RGEN} ${RB}/protoc.desc
+    OUTPUT ${RGEN}
     COMMAND ${PROTOC} --plugin=protoc-gen-c=${PROTOC_GEN_C} -I${RD}
-            --c_out=${RB} --include_imports
-            --descriptor_set_out=${RB}/protoc.desc ${RPROTOS}
+            --c_out=${RB} ${RPROTOS}
     DEPENDS ${RD}/a1.proto ${RD}/a2.proto ${RD}/b1.proto ${RD}/b2.proto
             ${RD}/main.proto)
   add_executable(test-reflection t/reflection.c ${RGEN})
   target_include_directories(test-reflection PRIVATE ${RB}
     ${CMAKE_CURRENT_SOURCE_DIR}/t)
-  target_link_libraries(test-reflection protobuf-c-grpc2
-    protobuf-c-grpc2-descriptors)
-  add_test(NAME reflection
-    COMMAND test-reflection ${RB}/protoc.desc ${RB}/ours.desc)
-  # protoc refuses a set with circular imports, unresolved names and the like
-  add_test(NAME reflection-protoc
-    COMMAND ${PROTOC} --descriptor_set_in=${RB}/ours.desc
-            --descriptor_set_out=${RB}/checked.desc
-            pbc_grpc2/rc.deep/p3.proto)
-  set_tests_properties(reflection PROPERTIES TIMEOUT 60
-    FIXTURES_SETUP reflection_set)
-  set_tests_properties(reflection-protoc PROPERTIES
-    FIXTURES_REQUIRED reflection_set)
+  target_link_libraries(test-reflection protobuf-c-grpc2)
+  add_test(NAME reflection COMMAND test-reflection)
+  set_tests_properties(reflection PROPERTIES TIMEOUT 60)
 
   add_executable(test-protocol t/protocol.c
     ${CMAKE_CURRENT_BINARY_DIR}/t/loopback.pb-c.c)

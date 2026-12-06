@@ -228,7 +228,8 @@ struct ProtobufCGrpc2ServerOptions {
 	 *
 	 * The descriptors are rebuilt from the generated code, so they are
 	 * not those of the .proto files in every detail: see
-	 * protobuf-c-grpc2-descriptors.h. grpc2-reflection.pb-c.h has the
+	 * protobuf_c_file_descriptor_set_new() in protobuf-c-registry.h.
+	 * grpc2-reflection.pb-c.h has the
 	 * messages, for clients of the service.
 	 */
 	bool reflection;
