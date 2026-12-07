@@ -69,7 +69,7 @@ main(int argc, char **argv)
 	ProtobufCGrpc2EpollOptions po = PROTOBUF_C_GRPC2_EPOLL_OPTIONS_INIT;
 	ProtobufCGrpc2ClientOptions o = PROTOBUF_C_GRPC2_CLIENT_OPTIONS_INIT;
 	ProtobufCGrpc2Client *client;
-	ProtobufCService *service;
+	ProtobufCSvc *service;
 	Stress__Query q = STRESS__QUERY__INIT;
 
 	if (argc != 4) {
@@ -86,10 +86,10 @@ main(int argc, char **argv)
 	if (client == NULL)
 		return 1;
 	service = protobuf_c_grpc2_client_get_service(client,
-						      &stress__stress__descriptor);
+						      &stress__stress__svc_descriptor);
 	q.first_name = argv[2];
 	q.last_name = argv[3];
-	stress__stress__lookup(service, &q, address_stream(NULL));
+	stress__stress__svc__lookup(service, &q, address_stream(NULL));
 	protobuf_c_grpc2_epoll_loop_run(loop);
 	protobuf_c_grpc2_client_free(client);
 	return status;

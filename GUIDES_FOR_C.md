@@ -201,7 +201,7 @@ or for particular calls:
     ProtobufCGrpc2ClientCaller caller;
     protobuf_c_grpc2_client_caller_init(&caller, svc);
     caller.timeout_ms = 500;
-    example__greeter__say_hello(&caller.service, &req, on_reply, data);
+    example__greeter__svc__say_hello(&caller.service, &req, on_reply, data);
 
 (`default_timeout_ms` in the client options sets what handles start with.) The
 time remaining is sent as `grpc-timeout`. Servers enforce it, and have
@@ -338,12 +338,12 @@ There is no interceptor API, but a service is a small struct, so you can wrap
 one: your `invoke` does its work, then forwards.
 
     typedef struct {
-        ProtobufCService base;      /* descriptor, invoke, destroy */
-        ProtobufCService *next;
+        ProtobufCSvc base;      /* descriptor, invoke, destroy */
+        ProtobufCSvc *next;
     } Logging;
 
     static void
-    logging_invoke(ProtobufCService *service, const ProtobufCInvokeData *data)
+    logging_invoke(ProtobufCSvc *service, const ProtobufCInvokeData *data)
     {
         Logging *l = (Logging *) service;
 

@@ -22,8 +22,8 @@
 static ProtobufCGrpc2IoSystem *server_io;
 
 static void
-stress_noop(Stress__Stress_Service *s, const Stress__Req *req,
-	    Stress__Rsp_Closure closure, void *d)
+stress_noop(Stress__Stress_Svc *s, const Stress__Req *req,
+	    Stress__Rsp_SvcClosure closure, void *d)
 {
 	Stress__Rsp rsp = STRESS__RSP__INIT;
 	(void) s;
@@ -33,8 +33,8 @@ stress_noop(Stress__Stress_Service *s, const Stress__Req *req,
 }
 
 static void
-stress_spin(Stress__Stress_Service *s, const Stress__Req *req,
-	    Stress__Rsp_Closure closure, void *d)
+stress_spin(Stress__Stress_Svc *s, const Stress__Req *req,
+	    Stress__Rsp_SvcClosure closure, void *d)
 {
 	int64_t end = now_us_gtod() + (int64_t) req->duration_ms * 1000;
 
@@ -46,7 +46,7 @@ stress_spin(Stress__Stress_Service *s, const Stress__Req *req,
 typedef struct {
 	void *timer;
 	int64_t id, sent_ns;
-	Stress__Rsp_Closure closure;
+	Stress__Rsp_SvcClosure closure;
 	void *closure_data;
 } DelayState;
 
@@ -64,8 +64,8 @@ delay_fire(void *arg)
 }
 
 static void
-stress_delay(Stress__Stress_Service *s, const Stress__Req *req,
-	     Stress__Rsp_Closure closure, void *d)
+stress_delay(Stress__Stress_Svc *s, const Stress__Req *req,
+	     Stress__Rsp_SvcClosure closure, void *d)
 {
 	DelayState *st = calloc(1, sizeof(*st));
 	(void) s;
@@ -81,7 +81,7 @@ stress_delay(Stress__Stress_Service *s, const Stress__Req *req,
 }
 
 static void
-stress_lookup(Stress__Stress_Service *s, const Stress__Query *q,
+stress_lookup(Stress__Stress_Svc *s, const Stress__Query *q,
 	      ProtobufCPushStream *responses)
 {
 	size_t i;
@@ -132,7 +132,7 @@ echo_error(ProtobufCPushStream *requests, const ProtobufCError *error)
 }
 
 static void
-stress_echo(Stress__Stress_Service *s, ProtobufCPushStream *requests,
+stress_echo(Stress__Stress_Svc *s, ProtobufCPushStream *requests,
 	    ProtobufCPushStream *responses)
 {
 	(void) s;
@@ -147,8 +147,8 @@ stress_echo(Stress__Stress_Service *s, ProtobufCPushStream *requests,
 void
 run_server_c(int out_fd)
 {
-	Stress__Stress_Service service = STRESS__STRESS__INIT(stress_);
-	ProtobufCService *services[] = { &service.base };
+	Stress__Stress_Svc service = STRESS__STRESS__SVC_INIT(stress_);
+	ProtobufCSvc *services[] = { &service.base };
 	ProtobufCGrpc2ServerOptions opts = PROTOBUF_C_GRPC2_SERVER_OPTIONS_INIT;
 	ProtobufCGrpc2Server *server;
 	TestLoop *loop = test_loop_new();
@@ -178,7 +178,7 @@ run_server_c(int out_fd)
 static ProtobufCGrpc2Client *client;
 static ProtobufCGrpc2IoSystem *client_io;
 static void *finish_timer;
-static ProtobufCService *svc;
+static ProtobufCSvc *svc;
 static long issued, completed, pending, errors;
 static uint64_t replies_expected, replies_got, wrong_replies;
 static int filling;
@@ -245,11 +245,11 @@ start_one(void)
 		req.sent_ns = now_ns();
 		replies_expected++;
 		if (m == M_NOOP)
-			stress__stress__noop(svc, &req, on_rsp, tag);
+			stress__stress__svc__noop(svc, &req, on_rsp, tag);
 		else if (m == M_SPIN)
-			stress__stress__spin(svc, &req, on_rsp, tag);
+			stress__stress__svc__spin(svc, &req, on_rsp, tag);
 		else
-			stress__stress__delay(svc, &req, on_rsp, tag);
+			stress__stress__svc__delay(svc, &req, on_rsp, tag);
 		break;
 	case M_LOOKUP: {
 		Stress__Query q = STRESS__QUERY__INIT;
@@ -261,17 +261,17 @@ start_one(void)
 		q.first_name = (char *) first;
 		q.last_name = (char *) last;
 		replies_expected += count_matches(first, last);
-		stress__stress__lookup(svc, &q, test_responses(
+		stress__stress__svc__lookup(svc, &q, test_responses(
 			&stress__address__descriptor,
-			(ProtobufCClosure) on_address, tag));
+			(ProtobufCSvcClosure) on_address, tag));
 		break;
 	}
 	default: {
 		TestUp *in = test_up(&stress__req__descriptor);
 		int i;
 
-		stress__stress__echo(svc, in->stream, test_responses(
-			&stress__rsp__descriptor, (ProtobufCClosure) on_rsp,
+		stress__stress__svc__echo(svc, in->stream, test_responses(
+			&stress__rsp__descriptor, (ProtobufCSvcClosure) on_rsp,
 			tag));
 		for (i = 0; i < cfg.echo_count; i++) {
 			req.sent_ns = now_ns();
@@ -380,7 +380,7 @@ run_client_c(int fd)
 	finish_timer = client_io->timer_new(client_io, finish, NULL);
 	test_assert(finish_timer != NULL);
 	svc = protobuf_c_grpc2_client_get_service(client,
-						  &stress__stress__descriptor);
+						  &stress__stress__svc_descriptor);
 	test_assert(svc != NULL);
 
 	/* one call that is not counted, to connect; its end (on_call_done)
@@ -390,7 +390,7 @@ run_client_c(int fd)
 	{
 		Stress__Req req = STRESS__REQ__INIT;
 
-		stress__stress__noop(svc, &req, on_warm, NULL);
+		stress__stress__svc__noop(svc, &req, on_warm, NULL);
 	}
 	test_loop_run(loop);
 

@@ -98,7 +98,7 @@ typedef struct ServerShared {
 } ServerShared;
 
 struct ProtobufCGrpc2Server {
-	ProtobufCService **services;
+	ProtobufCSvc **services;
 	size_t n_services;
 	ProtobufCGrpc2ServerStatsUpdater *stats;
 
@@ -189,7 +189,7 @@ void protobuf_c_grpc2__conn_set_goaway(ProtobufCGrpc2Conn *conn,
 
 /* A client service handle, or a caller around one, taken apart. */
 typedef struct {
-	ProtobufCService *handle;	/* the client service handle */
+	ProtobufCSvc *handle;	/* the client service handle */
 	ProtobufCGrpc2Client *client;	/* NULL: a handle of a connection */
 	uint64_t timeout_ms;
 	ProtobufCGrpc2BeginCallFn begin_call;
@@ -230,7 +230,7 @@ size_t protobuf_c_grpc2__client_max_pending(
 	const ProtobufCGrpc2Client *client);
 
 /* -1 if `service` is neither */
-int protobuf_c_grpc2__resolve(ProtobufCService *service,
+int protobuf_c_grpc2__resolve(ProtobufCSvc *service,
 			      ProtobufCGrpc2__Target *target);
 /* Start a call, on this thread or by way of the loop as need be. `data` is
  * what invoke() was given. */
@@ -280,9 +280,9 @@ ProtobufCGrpc2StatsUpdater *protobuf_c_grpc2__client_stats_updater(
 	ProtobufCGrpc2Client *client);
 
 /* protobuf-c-grpc2.c: a client service handle bound to a client */
-ProtobufCService *protobuf_c_grpc2__client_service_new(
-	ProtobufCGrpc2Client *client, const ProtobufCServiceDescriptor *d,
+ProtobufCSvc *protobuf_c_grpc2__client_service_new(
+	ProtobufCGrpc2Client *client, const ProtobufCSvcDescriptor *d,
 	uint64_t timeout_ms);
-void protobuf_c_grpc2__client_service_free(ProtobufCService *service);
+void protobuf_c_grpc2__client_service_free(ProtobufCSvc *service);
 
 #endif

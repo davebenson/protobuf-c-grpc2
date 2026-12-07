@@ -278,7 +278,7 @@ static Source server_source, client_source;
 static int uploaded, upload_ends, upload_errors;
 
 static void
-impl_wide(Loopback__Counter_Service *s, const Loopback__Req *in,
+impl_wide(Loopback__Counter_Svc *s, const Loopback__Req *in,
 	  ProtobufCPushStream *responses)
 {
 	(void) s;
@@ -289,7 +289,7 @@ impl_wide(Loopback__Counter_Service *s, const Loopback__Req *in,
 }
 
 typedef struct {
-	Loopback__Rsp_Closure cl;
+	Loopback__Rsp_SvcClosure cl;
 	void *d;
 } Up;
 
@@ -327,8 +327,8 @@ up_destroy(ProtobufCPushStream *s)
 }
 
 static void
-impl_up(Loopback__Counter_Service *s, ProtobufCPushStream *requests,
-	Loopback__Rsp_Closure cl, void *d)
+impl_up(Loopback__Counter_Svc *s, ProtobufCPushStream *requests,
+	Loopback__Rsp_SvcClosure cl, void *d)
 {
 	Up *u = malloc(sizeof(*u));
 	(void) s;
@@ -397,27 +397,27 @@ on_rsp(const Loopback__Rsp *r, const ProtobufCError *e, void *d)
 static void
 test_connected(void)
 {
-	static Loopback__Counter_Service impl;	/* only these two are called */
+	static Loopback__Counter_Svc impl;	/* only these two are called */
 	ProtobufCGrpc2Server *server = protobuf_c_grpc2_server_new(NULL);
 	ProtobufCGrpc2Conn *cc, *sc;
-	ProtobufCService *client;
+	ProtobufCSvc *client;
 	Loopback__Req req = LOOPBACK__REQ__INIT;
 	ProtobufCPushStream *requests;
 	Sink k;
 	int most;
 
-	loopback__counter__init(&impl, NULL);
+	loopback__counter__svc_init(&impl, NULL);
 	impl.wide = impl_wide;
 	impl.up = impl_up;
 	test_assert(protobuf_c_grpc2_server_add_service(server, &impl.base) == 0);
 	sc = protobuf_c_grpc2_conn_server_new(server, NULL);
 	cc = protobuf_c_grpc2_conn_client_new(NULL);
 	client = protobuf_c_grpc2_conn_client_service(cc,
-					&loopback__counter__descriptor);
+					&loopback__counter__svc_descriptor);
 
 	/* responses: the source is read no faster than they leave */
 	req.n = 3000;
-	loopback__counter__wide(client, &req, sink_open(&k));
+	loopback__counter__svc__wide(client, &req, sink_open(&k));
 	move(cc, sc);
 	most = 0;
 	while (run_one()) {
@@ -433,7 +433,7 @@ test_connected(void)
 
 	/* a call that is cancelled stops its pipe */
 	req.n = 1000000;
-	loopback__counter__wide(client, &req, sink_open(&k));
+	loopback__counter__svc__wide(client, &req, sink_open(&k));
 	move(cc, sc);
 	run_one();
 	protobuf_c_push_stream_cancel(k.stream);
@@ -449,7 +449,7 @@ test_connected(void)
 			    source_open(&client_source,
 					&loopback__req__descriptor, 3000),
 			    requests, schedule, tasks) == 0);
-	loopback__counter__up(client, requests, on_rsp, NULL);
+	loopback__counter__svc__up(client, requests, on_rsp, NULL);
 	settle(cc, sc);
 	test_assert(client_source.closed == 1 && uploaded == 3000);
 	test_assert(upload_ends == 1 && replies == 1 && reply_n == 3000);
@@ -462,7 +462,7 @@ test_connected(void)
 					  &loopback__req__descriptor, 10),
 			      requests, schedule, tasks);
 	client_source.fail = 1;
-	loopback__counter__up(client, requests, on_rsp, NULL);
+	loopback__counter__svc__up(client, requests, on_rsp, NULL);
 	settle(cc, sc);
 	protobuf_c_grpc2_conn_handle_expiry(cc);
 	settle(cc, sc);

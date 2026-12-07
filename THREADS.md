@@ -7,10 +7,10 @@ the event loop. A client can opt out of that for its calls. With
 
     o.thread_safe = true;
     client = protobuf_c_grpc2_client_new(&o);       /* on the loop's thread */
-    svc = protobuf_c_grpc2_client_get_service(client, &example__greeter__descriptor);
+    svc = protobuf_c_grpc2_client_get_service(client, &example__greeter__svc_descriptor);
     ...
     /* from any thread */
-    example__greeter__say_hello(svc, &req, on_reply, data);
+    example__greeter__svc__say_hello(svc, &req, on_reply, data);
 
 The thread that creates the client is taken to be the loop thread. A call made
 from there goes straight through. A call from another thread packs the request
@@ -40,8 +40,8 @@ than wait, so many threads should bound what they have in flight.
 A `ProtobufCGrpc2SyncClient` makes calls that wait, with no callbacks and no
 event loop of yours (`protobuf-c-grpc2-synchronous.h`). It mirrors the
 asynchronous client: `ProtobufCGrpc2SyncClientOptions`, `_sync_client_new()`,
-`_sync_client_get_service()` (which gives a `ProtobufCSyncService`, the waiting
-counterpart of `ProtobufCService`), and `ProtobufCGrpc2SyncCaller` for per-call
+`_sync_client_get_service()` (which gives a `ProtobufCSyncSvc`, the waiting
+counterpart of `ProtobufCSvc`), and `ProtobufCGrpc2SyncCaller` for per-call
 settings. Call the methods with the helpers protoc-gen-c generates, named for
 the method and ending `__sync`:
 
@@ -49,18 +49,18 @@ the method and ending `__sync`:
     o.host = "example.com";
     o.port = 50051;
     ProtobufCGrpc2SyncClient *client = protobuf_c_grpc2_sync_client_new(&o);
-    ProtobufCSyncService *svc = protobuf_c_grpc2_sync_client_get_service(
-        client, &example__greeter__descriptor);
+    ProtobufCSyncSvc *svc = protobuf_c_grpc2_sync_client_get_service(
+        client, &example__greeter__svc_descriptor);
 
     ProtobufCError error;
     Example__HelloReply *reply =
-        example__greeter__say_hello__sync(svc, &req, &error);
+        example__greeter__sync_svc__say_hello(svc, &req, &error);
     if (reply != NULL)
         use(reply);
     else
         fprintf(stderr, "%s: %s\n", protobuf_c_grpc2_status_name(error.code),
                 error.message ? error.message : "");
-    protobuf_c_sync_service_free_message(svc, reply);
+    protobuf_c_sync_svc_free_message(svc, reply);
     protobuf_c_sync_error_clear(&error);
 
 The response is a copy in one allocation: do not free parts of it, or give it

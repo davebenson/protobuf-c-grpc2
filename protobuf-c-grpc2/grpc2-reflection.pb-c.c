@@ -957,7 +957,7 @@ const ProtobufCMessageDescriptor pbc_grpc2__reflection__error_response__descript
 };
 static const ProtobufCMethodDescriptor pbc_grpc2__reflection__server_reflection__method_descriptors[1] =
 {
-  { "ServerReflectionInfo", &pbc_grpc2__reflection__server_reflection_request__descriptor, &pbc_grpc2__reflection__server_reflection_response__descriptor, PROTOBUF_C_METHOD_INPUT_STREAMING | PROTOBUF_C_METHOD_OUTPUT_STREAMING },
+  { "ServerReflectionInfo", &pbc_grpc2__reflection__server_reflection_request__descriptor, &pbc_grpc2__reflection__server_reflection_response__descriptor },
 };
 const unsigned pbc_grpc2__reflection__server_reflection__method_indices_by_name[] = {
   0         /* ServerReflectionInfo */
@@ -973,15 +973,24 @@ const ProtobufCServiceDescriptor pbc_grpc2__reflection__server_reflection__descr
   pbc_grpc2__reflection__server_reflection__method_descriptors,
   pbc_grpc2__reflection__server_reflection__method_indices_by_name
 };
-void pbc_grpc2__reflection__server_reflection__server_reflection_info(ProtobufCService *service,
-                                                                      ProtobufCPushStream *requests,
-                                                                      ProtobufCPushStream *responses)
+static const unsigned pbc_grpc2__reflection__server_reflection__svc_method_flags[1] =
 {
-  ProtobufCInvokeData data = { sizeof(ProtobufCInvokeData), 0,
-    NULL, requests, responses,
-    NULL, NULL };
+  PROTOBUF_C_METHOD_INPUT_STREAMING | PROTOBUF_C_METHOD_OUTPUT_STREAMING,
+};
+const ProtobufCSvcDescriptor pbc_grpc2__reflection__server_reflection__svc_descriptor =
+{
+  PROTOBUF_C__SVC_DESCRIPTOR_MAGIC,
+  sizeof(ProtobufCSvcDescriptor),
+  &pbc_grpc2__reflection__server_reflection__descriptor,
+  pbc_grpc2__reflection__server_reflection__svc_method_flags
+};
+void pbc_grpc2__reflection__server_reflection__server_reflection_info(ProtobufCService *service,
+                                                                      const PbcGrpc2__Reflection__ServerReflectionRequest *input,
+                                                                      PbcGrpc2__Reflection__ServerReflectionResponse_Closure closure,
+                                                                      void *closure_data)
+{
   assert(service->descriptor == &pbc_grpc2__reflection__server_reflection__descriptor);
-  service->invoke(service, &data);
+  service->invoke(service, 0, (const ProtobufCMessage *) input, (ProtobufCClosure) closure, closure_data);
 }
 void pbc_grpc2__reflection__server_reflection__init (PbcGrpc2__Reflection__ServerReflection_Service *service,
                                                      PbcGrpc2__Reflection__ServerReflection_ServiceDestroy destroy)
@@ -989,4 +998,38 @@ void pbc_grpc2__reflection__server_reflection__init (PbcGrpc2__Reflection__Serve
   protobuf_c_service_generated_init (&service->base,
                                      &pbc_grpc2__reflection__server_reflection__descriptor,
                                      (ProtobufCServiceDestroy) destroy);
+}
+void pbc_grpc2__reflection__server_reflection__svc__server_reflection_info(ProtobufCSvc *service,
+                                                                           ProtobufCPushStream *requests,
+                                                                           ProtobufCPushStream *responses)
+{
+  ProtobufCInvokeData data = { sizeof(ProtobufCInvokeData), 0,
+    NULL, requests, responses,
+    NULL, NULL };
+  assert(service->descriptor == &pbc_grpc2__reflection__server_reflection__svc_descriptor);
+  service->invoke(service, &data);
+}
+void pbc_grpc2__reflection__server_reflection__svc_init (PbcGrpc2__Reflection__ServerReflection_Svc *service,
+                                                     PbcGrpc2__Reflection__ServerReflection_SvcDestroy destroy)
+{
+  protobuf_c_svc_generated_init (&service->base,
+                                     &pbc_grpc2__reflection__server_reflection__svc_descriptor,
+                                     (ProtobufCSvcDestroy) destroy);
+}
+void pbc_grpc2__reflection__server_reflection__sync_svc_init (PbcGrpc2__Reflection__ServerReflection_SyncSvc *service,
+                                                          PbcGrpc2__Reflection__ServerReflection_SyncSvcDestroy destroy)
+{
+  protobuf_c_sync_svc_generated_init (&service->base,
+                                          &pbc_grpc2__reflection__server_reflection__svc_descriptor,
+                                          (void (*)(ProtobufCSyncSvc *)) destroy);
+}
+ProtobufCPullStream *pbc_grpc2__reflection__server_reflection__sync_svc__server_reflection_info(ProtobufCSyncSvc *service,
+                                                                                                ProtobufCPullStream *requests)
+{
+  ProtobufCPullStream *responses = NULL;
+  ProtobufCSyncInvokeData data = { sizeof(ProtobufCSyncInvokeData), 0,
+    NULL, requests,
+    NULL, &responses };
+  protobuf_c_sync_svc_invoke(service, &pbc_grpc2__reflection__server_reflection__svc_descriptor, &data);
+  return responses;
 }

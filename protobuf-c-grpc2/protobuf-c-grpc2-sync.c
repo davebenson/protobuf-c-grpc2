@@ -242,8 +242,8 @@ result_error(ProtobufCErrorCode code, const char *message)
 
 typedef struct SyncFace SyncFace;
 struct SyncFace {
-	ProtobufCSyncService base;	/* first */
-	ProtobufCService *handle;	/* of the client, which owns it */
+	ProtobufCSyncSvc base;	/* first */
+	ProtobufCSvc *handle;	/* of the client, which owns it */
 	SyncFace *next;
 };
 
@@ -252,9 +252,9 @@ struct ProtobufCGrpc2SyncClient {
 	SyncFace *faces;
 };
 
-static void face_invoke(ProtobufCSyncService *service,
+static void face_invoke(ProtobufCSyncSvc *service,
 			const ProtobufCSyncInvokeData *data);
-static void caller_invoke(ProtobufCSyncService *service,
+static void caller_invoke(ProtobufCSyncSvc *service,
 			  const ProtobufCSyncInvokeData *data);
 
 ProtobufCGrpc2SyncClient *
@@ -309,7 +309,7 @@ protobuf_c_grpc2_sync_client_new(const ProtobufCGrpc2SyncClientOptions *options)
 }
 
 static void
-face_free_message(ProtobufCSyncService *service, ProtobufCMessage *message)
+face_free_message(ProtobufCSyncSvc *service, ProtobufCMessage *message)
 {
 	(void) service;
 	free(message);		/* one allocation, by the default allocator */
@@ -317,15 +317,15 @@ face_free_message(ProtobufCSyncService *service, ProtobufCMessage *message)
 
 /* a handle belongs to its client */
 static void
-face_destroy(ProtobufCSyncService *service)
+face_destroy(ProtobufCSyncSvc *service)
 {
 	(void) service;
 }
 
-ProtobufCSyncService *
+ProtobufCSyncSvc *
 protobuf_c_grpc2_sync_client_get_service(
 	ProtobufCGrpc2SyncClient *s,
-	const ProtobufCServiceDescriptor *descriptor)
+	const ProtobufCSvcDescriptor *descriptor)
 {
 	ProtobufCGrpc2__Waiter *w = &shared;
 	SyncFace *face;
@@ -337,7 +337,7 @@ protobuf_c_grpc2_sync_client_get_service(
 		if (face->base.descriptor == descriptor)
 			break;
 	if (face == NULL) {
-		ProtobufCService *handle = protobuf_c_grpc2_client_get_service(
+		ProtobufCSvc *handle = protobuf_c_grpc2_client_get_service(
 			s->client, descriptor);
 
 		face = handle != NULL ? calloc(1, sizeof(*face)) : NULL;
@@ -390,7 +390,7 @@ protobuf_c_grpc2_sync_client_cancel(ProtobufCGrpc2SyncClient *s,
 int
 protobuf_c_grpc2_sync_caller_init_sized(ProtobufCGrpc2SyncCaller *caller,
 					size_t struct_size,
-					ProtobufCSyncService *handle)
+					ProtobufCSyncSvc *handle)
 {
 	ProtobufCGrpc2__Target t;
 
@@ -412,7 +412,7 @@ protobuf_c_grpc2_sync_caller_init_sized(ProtobufCGrpc2SyncCaller *caller,
 
 /* The client behind a handle or a caller, and the settings of the call. */
 static int
-sync_target(ProtobufCSyncService *service, ProtobufCGrpc2__Target *t)
+sync_target(ProtobufCSyncSvc *service, ProtobufCGrpc2__Target *t)
 {
 	if (service->invoke == face_invoke)
 		return protobuf_c_grpc2__resolve(((SyncFace *) service)->handle, t);
@@ -1062,7 +1062,7 @@ call_for_stream(ProtobufCGrpc2__Target *t, unsigned method_index,
 		const ProtobufCMessage *input, ProtobufCPullStream *requests)
 {
 	const ProtobufCMethodDescriptor *m =
-		&t->handle->descriptor->methods[method_index];
+		&t->handle->descriptor->service->methods[method_index];
 	ProtobufCInvokeData data;
 	ProtobufCPullStream *pull;
 	Stream *s;
@@ -1118,7 +1118,7 @@ call_streaming_input(ProtobufCGrpc2__Target *t, unsigned method_index,
 		     ProtobufCPullStream *requests)
 {
 	const ProtobufCMethodDescriptor *m =
-		&t->handle->descriptor->methods[method_index];
+		&t->handle->descriptor->service->methods[method_index];
 	ProtobufCInvokeData data;
 	ProtobufCSyncCallResult result;
 	Stream *s;
@@ -1159,21 +1159,25 @@ call_streaming_input(ProtobufCGrpc2__Target *t, unsigned method_index,
 	return result;
 }
 
-/* ---- ProtobufCSyncService::invoke ---- */
+/* ---- ProtobufCSyncSvc::invoke ---- */
 
 static void
-sync_invoke(ProtobufCSyncService *service, const ProtobufCSyncInvokeData *data)
+sync_invoke(ProtobufCSyncSvc *service, const ProtobufCSyncInvokeData *data)
 {
 	ProtobufCGrpc2__Target t;
 	const ProtobufCMethodDescriptor *m;
 	bool in, out;
 
-	/* protobuf_c_sync_service_invoke() has checked `data` against the
+	/* protobuf_c_sync_svc_invoke() has checked `data` against the
 	 * method, and the service is one of ours */
 	sync_target(service, &t);
-	m = &t.handle->descriptor->methods[data->method_index];
-	in = (m->flags & PROTOBUF_C_METHOD_INPUT_STREAMING) != 0;
-	out = (m->flags & PROTOBUF_C_METHOD_OUTPUT_STREAMING) != 0;
+	m = &t.handle->descriptor->service->methods[data->method_index];
+	in = (protobuf_c_svc_descriptor_method_flags(t.handle->descriptor,
+				data->method_index) &
+	      PROTOBUF_C_METHOD_INPUT_STREAMING) != 0;
+	out = (protobuf_c_svc_descriptor_method_flags(t.handle->descriptor,
+				data->method_index) &
+	       PROTOBUF_C_METHOD_OUTPUT_STREAMING) != 0;
 	if (!protobuf_c_grpc2__client_is_foreign(t.client)) {
 		/* waiting here would be waiting for ourselves */
 		static const char why[] = "cannot wait on the loop thread";
@@ -1199,13 +1203,13 @@ sync_invoke(ProtobufCSyncService *service, const ProtobufCSyncInvokeData *data)
 }
 
 static void
-face_invoke(ProtobufCSyncService *service, const ProtobufCSyncInvokeData *data)
+face_invoke(ProtobufCSyncSvc *service, const ProtobufCSyncInvokeData *data)
 {
 	sync_invoke(service, data);
 }
 
 static void
-caller_invoke(ProtobufCSyncService *service,
+caller_invoke(ProtobufCSyncSvc *service,
 	      const ProtobufCSyncInvokeData *data)
 {
 	sync_invoke(service, data);

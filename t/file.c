@@ -361,7 +361,7 @@ schedule(void *data, void (*fn)(void *), void *arg)
 }
 
 static void
-impl_wide(Loopback__Counter_Service *s, const Loopback__Req *in,
+impl_wide(Loopback__Counter_Svc *s, const Loopback__Req *in,
 	  ProtobufCPushStream *responses)
 {
 	ProtobufCPullStream *source = protobuf_c_grpc2_file_reader(
@@ -390,7 +390,7 @@ upload_saved(const ProtobufCError *error, void *data)
 }
 
 static void
-impl_both(Loopback__Counter_Service *s, ProtobufCPushStream *requests,
+impl_both(Loopback__Counter_Svc *s, ProtobufCPushStream *requests,
 	  ProtobufCPushStream *responses)
 {
 	Upload *u = malloc(sizeof(*u));
@@ -479,13 +479,13 @@ status_stream(void)
 }
 
 static void
-download(ProtobufCService *client, ProtobufCGrpc2Conn *cc,
+download(ProtobufCSvc *client, ProtobufCGrpc2Conn *cc,
 	 ProtobufCGrpc2Conn *sc, const char *name, Outcome *out)
 {
 	Loopback__Req req = LOOPBACK__REQ__INIT;
 
 	req.text = (char *) name;
-	loopback__counter__wide(client, &req,
+	loopback__counter__svc__wide(client, &req,
 				writer(in_dir("downloaded"), NULL, out));
 	settle(cc, sc);
 }
@@ -494,10 +494,10 @@ download(ProtobufCService *client, ProtobufCGrpc2Conn *cc,
 static void
 test_served(void)
 {
-	static Loopback__Counter_Service impl;
+	static Loopback__Counter_Svc impl;
 	ProtobufCGrpc2Server *server = protobuf_c_grpc2_server_new(NULL);
 	ProtobufCGrpc2Conn *cc, *sc;
-	ProtobufCService *client;
+	ProtobufCSvc *client;
 	ProtobufCPushStream *requests;
 	ProtobufCErrorCode code;
 	ProtobufCPullStream *source;
@@ -507,14 +507,14 @@ test_served(void)
 	FILE *f;
 	int i;
 
-	loopback__counter__init(&impl, NULL);
+	loopback__counter__svc_init(&impl, NULL);
 	impl.wide = impl_wide;
 	impl.both = impl_both;
 	test_assert(protobuf_c_grpc2_server_add_service(server, &impl.base) == 0);
 	sc = protobuf_c_grpc2_conn_server_new(server, NULL);
 	cc = protobuf_c_grpc2_conn_client_new(NULL);
 	client = protobuf_c_grpc2_conn_client_service(cc,
-					&loopback__counter__descriptor);
+					&loopback__counter__svc_descriptor);
 
 	write_file(in_dir("big"), NULL, 5000);
 	download(client, cc, sc, "big", &out);
@@ -546,7 +546,7 @@ test_served(void)
 				in_dir("outgoing"), &loopback__req__descriptor,
 				NULL),
 			requests, schedule, NULL) == 0);
-	loopback__counter__both(client, requests, status_stream());
+	loopback__counter__svc__both(client, requests, status_stream());
 	settle(cc, sc);
 	test_assert(upload_ok == 1 && upload_failed == 0);
 	source = protobuf_c_grpc2_file_reader(in_dir("received"),
@@ -567,7 +567,7 @@ test_served(void)
 	protobuf_c_grpc2_pipe(protobuf_c_grpc2_file_reader(
 			in_dir("outgoing"), &loopback__req__descriptor, NULL),
 		requests, schedule, NULL);
-	loopback__counter__both(client, requests, status_stream());
+	loopback__counter__svc__both(client, requests, status_stream());
 	settle(cc, sc);
 	protobuf_c_grpc2_conn_handle_expiry(cc);
 	settle(cc, sc);

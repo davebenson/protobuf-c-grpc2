@@ -66,7 +66,7 @@ struct ProtobufCGrpc2Client {
 	atomic_int_least64_t last_call_id;
 	ProtobufCGrpc2__IdMap calls;	/* under way, whatever connection */
 
-	ProtobufCService **handles;
+	ProtobufCSvc **handles;
 	size_t n_handles;
 	ProtobufCGrpc2ClientStatsUpdater *stats;
 	bool shutting_down;
@@ -530,12 +530,12 @@ protobuf_c_grpc2__client_acquire_conn(ProtobufCGrpc2Client *c)
 	return c->conn;
 }
 
-ProtobufCService *
+ProtobufCSvc *
 protobuf_c_grpc2_client_get_service(ProtobufCGrpc2Client *c,
-				    const ProtobufCServiceDescriptor *descriptor)
+				    const ProtobufCSvcDescriptor *descriptor)
 {
-	ProtobufCService *svc;
-	ProtobufCService **h;
+	ProtobufCSvc *svc;
+	ProtobufCSvc **h;
 
 	if (c->shutting_down)
 		return NULL;
@@ -1062,11 +1062,11 @@ protobuf_c_grpc2__client_invoke_foreign(const ProtobufCGrpc2__Target *t,
 					const ProtobufCInvokeData *data)
 {
 	ProtobufCGrpc2Client *c = t->client;
-	ProtobufCService *service = t->handle;
+	ProtobufCSvc *service = t->handle;
 	int status = PROTOBUF_C_ERROR_RESOURCE_EXHAUSTED;
 	const char *why = "out of memory";
 	const ProtobufCMethodDescriptor *m =
-		&service->descriptor->methods[data->method_index];
+		&service->descriptor->service->methods[data->method_index];
 	ForeignSink *sink = NULL;
 	ResponsesProducer *producer = NULL;
 	ProtobufCGrpc2__Target failed = *t;

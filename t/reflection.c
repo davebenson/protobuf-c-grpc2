@@ -97,21 +97,22 @@ first_file_has(const char *message_name)
 }
 
 static void
-test_service(const ProtobufCServiceDescriptor *descriptor, const char *name)
+test_service(const ProtobufCSvcDescriptor *descriptor, const char *name)
 {
-	static Rc__Deep__Thing_Service thing;	/* never called */
+	static Rc__Deep__Thing_Svc thing;	/* never called */
 	ProtobufCGrpc2ServerOptions so = PROTOBUF_C_GRPC2_SERVER_OPTIONS_INIT;
 	ProtobufCGrpc2Server *server;
 	ProtobufCGrpc2Conn *sc, *cc;
-	ProtobufCServiceDescriptor d = *descriptor;
-	ProtobufCService *client;
+	ProtobufCServiceDescriptor inner = *descriptor->service;
+	ProtobufCSvcDescriptor d = *descriptor;
+	ProtobufCSvc *client;
 	TestUp *in;
 	ProtobufCInvokeData invoke;
 	Request req = PBC_GRPC2__REFLECTION__SERVER_REFLECTION_REQUEST__INIT;
 	size_t i;
 	int found = 0;
 
-	rc__deep__thing__init(&thing, NULL);
+	rc__deep__thing__svc_init(&thing, NULL);
 	so.reflection = true;
 	server = protobuf_c_grpc2_server_new(&so);
 	test_assert(server != NULL);
@@ -119,7 +120,8 @@ test_service(const ProtobufCServiceDescriptor *descriptor, const char *name)
 	test_assert(protobuf_c_grpc2_server_add_service(server, &thing.base) == 0);
 	sc = protobuf_c_grpc2_conn_server_new(server, NULL);
 	cc = protobuf_c_grpc2_conn_client_new(NULL);
-	d.name = name;
+	d.service = &inner;
+	inner.name = name;
 	client = protobuf_c_grpc2_conn_client_service(cc, &d);
 	in = test_up(&pbc_grpc2__reflection__server_reflection_request__descriptor);
 	memset(&invoke, 0, sizeof invoke);
@@ -189,10 +191,10 @@ static void
 test_name_taken(void)
 {
 	ProtobufCGrpc2ServerOptions so = PROTOBUF_C_GRPC2_SERVER_OPTIONS_INIT;
-	ProtobufCService mine = { 0 };
-	ProtobufCService *services[] = { &mine };
+	ProtobufCSvc mine = { 0 };
+	ProtobufCSvc *services[] = { &mine };
 
-	mine.descriptor = &pbc_grpc2__reflection__server_reflection__descriptor;
+	mine.descriptor = &pbc_grpc2__reflection__server_reflection__svc_descriptor;
 	so.services = services;
 	so.n_services = 1;
 	so.reflection = true;
@@ -203,9 +205,9 @@ int
 main(void)
 {
 	test_name_taken();
-	test_service(&pbc_grpc2__reflection__server_reflection__descriptor,
+	test_service(&pbc_grpc2__reflection__server_reflection__svc_descriptor,
 		     "grpc.reflection.v1.ServerReflection");
-	test_service(&pbc_grpc2__reflection__server_reflection__descriptor,
+	test_service(&pbc_grpc2__reflection__server_reflection__svc_descriptor,
 		     "grpc.reflection.v1alpha.ServerReflection");
 	return 0;
 }

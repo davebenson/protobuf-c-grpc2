@@ -45,7 +45,7 @@ typedef struct ProtobufCGrpc2MethodStats {
 	 *  fields are only ever added at the end, so read a field only if
 	 *  struct_size covers it. */
 	size_t struct_size;
-	const ProtobufCServiceDescriptor *service;
+	const ProtobufCSvcDescriptor *service;
 	const ProtobufCMethodDescriptor *method;
 	/** Calls that have begun and are not over. */
 	uint64_t pending;
@@ -138,7 +138,7 @@ struct ProtobufCGrpc2StatsUpdater {
 	 * it). Every call that starts ends, exactly once, with `method_end`.
 	 */
 	void *(*method_start)(ProtobufCGrpc2StatsUpdater *self,
-			      const ProtobufCServiceDescriptor *service,
+			      const ProtobufCSvcDescriptor *service,
 			      unsigned method_index);
 	/** The call received a message (a request on a server, a response on
 	 *  a client). */
@@ -156,7 +156,7 @@ struct ProtobufCGrpc2StatsUpdater {
 	 * service, a client the handle).
 	 */
 	int (*service_added)(ProtobufCGrpc2StatsUpdater *self,
-			     const ProtobufCServiceDescriptor *service);
+			     const ProtobufCSvcDescriptor *service);
 	/** A snapshot of the numbers; NULL if out of memory. It stays valid
 	 *  until it is given to `free_stats`, or until the updater is
 	 *  destroyed. */

@@ -25,7 +25,7 @@
 
 typedef struct {
 	ProtobufCGrpc2Client *client;
-	ProtobufCService *service;
+	ProtobufCSvc *service;
 	int pending;
 } Conn;
 
@@ -84,7 +84,7 @@ call(Conn *c)
 	q.first_name = (char *) first;
 	q.last_name = (char *) last;
 	c->pending++;
-	stress__stress__lookup(c->service, &q, address_stream(c));
+	stress__stress__svc__lookup(c->service, &q, address_stream(c));
 }
 
 static void
@@ -159,7 +159,7 @@ main(int argc, char **argv)
 		if (conns[i].client == NULL)
 			return 1;
 		conns[i].service = protobuf_c_grpc2_client_get_service(
-			conns[i].client, &stress__stress__descriptor);
+			conns[i].client, &stress__stress__svc_descriptor);
 		call(&conns[i]);
 		/* not all at once: the server's listen queue is short */
 		while (i + 1 - n_warm >= 32 || (i == n_conns - 1 && n_warm < n_conns))

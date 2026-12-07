@@ -107,15 +107,15 @@ respond(void *arg)
 }
 
 static void
-greeter_say_hello(Example__Greeter_Service *s, const Example__HelloRequest *req,
-		  Example__HelloReply_Closure cl, void *d)
+greeter_say_hello(Example__Greeter_Svc *s, const Example__HelloRequest *req,
+		  Example__HelloReply_SvcClosure cl, void *d)
 {
 	(void) s; (void) req;
 	cl(NULL, NULL, d);
 }
 
 static void
-greeter_say_hello_many(Example__Greeter_Service *s,
+greeter_say_hello_many(Example__Greeter_Svc *s,
 		       const Example__HelloRequest *req,
 		       ProtobufCPushStream *responses)
 {
@@ -142,7 +142,7 @@ collect_end(ProtobufCPushStream *st)
 	void **closure = st->consumer_data;
 
 	reply.message = "done";
-	((Example__HelloReply_Closure) closure[0])(&reply, NULL, closure[1]);
+	((Example__HelloReply_SvcClosure) closure[0])(&reply, NULL, closure[1]);
 }
 
 static void
@@ -150,7 +150,7 @@ collect_error(ProtobufCPushStream *st, const ProtobufCError *error)
 {
 	void **closure = st->consumer_data;
 
-	((Example__HelloReply_Closure) closure[0])(NULL, error, closure[1]);
+	((Example__HelloReply_SvcClosure) closure[0])(NULL, error, closure[1]);
 }
 
 static void
@@ -160,8 +160,8 @@ collect_destroy(ProtobufCPushStream *st)
 }
 
 static void
-greeter_collect(Example__Greeter_Service *s, ProtobufCPushStream *requests,
-		Example__HelloReply_Closure cl, void *d)
+greeter_collect(Example__Greeter_Svc *s, ProtobufCPushStream *requests,
+		Example__HelloReply_SvcClosure cl, void *d)
 {
 	void **closure = malloc(2 * sizeof(*closure));
 	(void) s;
@@ -180,7 +180,7 @@ greeter_collect(Example__Greeter_Service *s, ProtobufCPushStream *requests,
 static ProtobufCGrpc2Server *server;
 static ProtobufCGrpc2Client *client;
 static ProtobufCGrpc2IoSystem *timer_io;
-static ProtobufCService *svc;
+static ProtobufCSvc *svc;
 static int outcomes;
 static int whole_got, whole_ended, part_got, part_failed, uploaded;
 static ProtobufCPushStream *part_stream;
@@ -258,7 +258,7 @@ call_many(int count, int *got)
 	r->error = reply_error;
 	r->consumer_data = got;
 	req.count = count;
-	example__greeter__say_hello_many(svc, &req, r);
+	example__greeter__svc__say_hello_many(svc, &req, r);
 }
 
 static void
@@ -281,7 +281,7 @@ upload(void *arg)
 	producer_init(p, protobuf_c_push_stream_alloc(
 			&example__hello_request__descriptor, NULL),
 		      N_MESSAGES);
-	example__greeter__collect(svc, p->stream, on_collected, NULL);
+	example__greeter__svc__collect(svc, p->stream, on_collected, NULL);
 	for (i = 0; i < p->count && producer_may(p, i); i++) {
 		Example__HelloRequest req = EXAMPLE__HELLO_REQUEST__INIT;
 
@@ -295,8 +295,8 @@ upload(void *arg)
 int
 main(void)
 {
-	Example__Greeter_Service greeter = EXAMPLE__GREETER__INIT(greeter_);
-	ProtobufCService *services[] = { &greeter.base };
+	Example__Greeter_Svc greeter = EXAMPLE__GREETER__SVC_INIT(greeter_);
+	ProtobufCSvc *services[] = { &greeter.base };
 	ProtobufCGrpc2ServerOptions so = PROTOBUF_C_GRPC2_SERVER_OPTIONS_INIT;
 	ProtobufCGrpc2ClientOptions co = PROTOBUF_C_GRPC2_CLIENT_OPTIONS_INIT;
 	TestLoop *loop = test_loop_new();
@@ -320,7 +320,7 @@ main(void)
 	client = protobuf_c_grpc2_client_new(&co);
 	test_assert(client != NULL);
 	svc = protobuf_c_grpc2_client_get_service(client,
-					&example__greeter__descriptor);
+					&example__greeter__svc_descriptor);
 	timer_io = test_loop_new_io(loop);
 	timer_io->ref(timer_io);
 	tick = timer_io->timer_new(timer_io, tick_cb, NULL);

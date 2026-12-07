@@ -18,7 +18,7 @@
 
 static ProtobufCGrpc2Client *client;
 static ProtobufCGrpc2IoSystem *io;
-static ProtobufCService *store;
+static ProtobufCSvc *store;
 static int pending, failures;
 
 static void
@@ -74,7 +74,7 @@ start(const FilesOp *op)
 	if (op->kind == OP_LIST) {
 		Files__Empty empty = FILES__EMPTY__INIT;
 
-		files__file_store__list(store, &empty, on_listing, (void *) op);
+		files__file_store__svc__list(store, &empty, on_listing, (void *) op);
 	} else if (op->kind == OP_GET) {
 		ProtobufCGrpc2FileOptions format = files_format(op->path);
 		ProtobufCPushStream *responses =
@@ -90,7 +90,7 @@ start(const FilesOp *op)
 			return;
 		}
 		name.name = (char *) op->name;
-		files__file_store__download(store, &name, responses);
+		files__file_store__svc__download(store, &name, responses);
 	} else {
 		ProtobufCPullStream *source =
 			files_upload_source(op->path, op->name);
@@ -105,7 +105,7 @@ start(const FilesOp *op)
 			op_done(op, &no_memory);
 			return;
 		}
-		files__file_store__upload(store, requests, on_summary,
+		files__file_store__svc__upload(store, requests, on_summary,
 					  (void *) op);
 	}
 }
@@ -136,7 +136,7 @@ main(int argc, char **argv)
 	if (client == NULL)
 		return 1;
 	store = protobuf_c_grpc2_client_get_service(
-		client, &files__file_store__descriptor);
+		client, &files__file_store__svc_descriptor);
 	for (i = 0; i < n; i++)
 		start(&ops[i]);
 	protobuf_c_grpc2_poll_loop_run(loop);

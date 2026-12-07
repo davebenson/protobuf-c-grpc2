@@ -64,8 +64,8 @@ principal_or_dash(void)
 }
 
 static void
-greeter_say_hello(Example__Greeter_Service *s, const Example__HelloRequest *req,
-		  Example__HelloReply_Closure cl, void *d)
+greeter_say_hello(Example__Greeter_Svc *s, const Example__HelloRequest *req,
+		  Example__HelloReply_SvcClosure cl, void *d)
 {
 	Example__HelloReply reply = EXAMPLE__HELLO_REPLY__INIT;
 	char text[128];
@@ -77,7 +77,7 @@ greeter_say_hello(Example__Greeter_Service *s, const Example__HelloRequest *req,
 }
 
 static void
-greeter_say_hello_many(Example__Greeter_Service *s,
+greeter_say_hello_many(Example__Greeter_Svc *s,
 		       const Example__HelloRequest *req,
 		       ProtobufCPushStream *responses)
 {
@@ -88,7 +88,7 @@ greeter_say_hello_many(Example__Greeter_Service *s,
 typedef struct {
 	int total;
 	char who[32];
-	Example__HelloReply_Closure cl;
+	Example__HelloReply_SvcClosure cl;
 	void *d;
 } SumStream;
 
@@ -127,8 +127,8 @@ sum_destroy(ProtobufCPushStream *st)
 }
 
 static void
-greeter_collect(Example__Greeter_Service *s, ProtobufCPushStream *requests,
-		Example__HelloReply_Closure cl, void *d)
+greeter_collect(Example__Greeter_Svc *s, ProtobufCPushStream *requests,
+		Example__HelloReply_SvcClosure cl, void *d)
 {
 	SumStream *ss = calloc(1, sizeof(*ss));
 	(void) s;
@@ -430,8 +430,8 @@ check_basic(void)
 int
 main(void)
 {
-	ProtobufCService *services[] = { NULL };
-	Example__Greeter_Service greeter = EXAMPLE__GREETER__INIT(greeter_);
+	ProtobufCSvc *services[] = { NULL };
+	Example__Greeter_Svc greeter = EXAMPLE__GREETER__SVC_INIT(greeter_);
 	ProtobufCGrpc2ServerOptions so = PROTOBUF_C_GRPC2_SERVER_OPTIONS_INIT;
 	ProtobufCGrpc2BearerAuthOptions bo = PROTOBUF_C_GRPC2_BEARER_AUTH_OPTIONS_INIT;
 	unsigned port = test_free_port();
@@ -471,7 +471,7 @@ main(void)
 	for (i = 0; i < N_CASES; i++) {
 		Case *cs = &cases[i];
 		ProtobufCGrpc2ClientOptions co = PROTOBUF_C_GRPC2_CLIENT_OPTIONS_INIT;
-		ProtobufCService *svc;
+		ProtobufCSvc *svc;
 		Example__HelloRequest req = EXAMPLE__HELLO_REQUEST__INIT;
 		char name[16];
 
@@ -497,19 +497,19 @@ main(void)
 		cs->client = protobuf_c_grpc2_client_new(&co);
 		test_assert(cs->client != NULL);
 		svc = protobuf_c_grpc2_client_get_service(cs->client,
-							  &example__greeter__descriptor);
+							  &example__greeter__svc_descriptor);
 		if (cs->timeout_ms)
 			protobuf_c_grpc2_client_service_set_timeout_ms(svc, cs->timeout_ms);
 
 		snprintf(name, sizeof name, "c%zu", i);
 		req.name = name;
 		if (!cs->streaming) {
-			example__greeter__say_hello(svc, &req, on_reply, cs);
+			example__greeter__svc__say_hello(svc, &req, on_reply, cs);
 		} else {
 			TestUp *in = test_up(&example__hello_request__descriptor);
 			int k;
 
-			example__greeter__collect(svc, in->stream, on_reply, cs);
+			example__greeter__svc__collect(svc, in->stream, on_reply, cs);
 			/* sent before any credentials or verdict can have come */
 			for (k = 1; k <= 3; k++) {
 				req.count = k;

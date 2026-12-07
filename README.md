@@ -59,7 +59,7 @@ the rest zero.
 
 ## Building a server
 
-    ProtobufCService *services[] = { &my_service.base };
+    ProtobufCSvc *services[] = { &my_service.base };
     ProtobufCGrpc2ServerOptions o = PROTOBUF_C_GRPC2_SERVER_OPTIONS_INIT;
     o.services = services;
     o.n_services = 1;
@@ -106,7 +106,7 @@ connection, and backs off after failed attempts.
     o.secure_transport =                                          /* optional TLS */
         protobuf_c_grpc2_secure_transport_system_new_openssl(&ssl);
     ProtobufCGrpc2Client *client = protobuf_c_grpc2_client_new(&o);
-    ProtobufCService *svc = protobuf_c_grpc2_client_get_service(client, &desc);
+    ProtobufCSvc *svc = protobuf_c_grpc2_client_get_service(client, &desc);
     /* call through svc with the generated callers */
     protobuf_c_grpc2_client_free(client);
 
@@ -126,7 +126,7 @@ A client sets a timeout per service handle. Handles are cheap, and each call of
 `protobuf_c_grpc2_client_get_service()` gives a new one (which lasts as long as
 the client), so get one for each timeout you need and keep it:
 
-    ProtobufCService *quick = protobuf_c_grpc2_client_get_service(client, &desc);
+    ProtobufCSvc *quick = protobuf_c_grpc2_client_get_service(client, &desc);
     protobuf_c_grpc2_client_service_set_timeout_ms(quick, 2000);
 
 (`default_timeout_ms` of the client options is what new handles start with.)
@@ -152,7 +152,7 @@ status callback, and works with the generated callers:
     caller.timeout_ms = 500;
     caller.status = on_status;      /* (const ProtobufCGrpc2CallStatus *, data) */
     caller.data = state;
-    example__greeter__say_hello(&caller.service, &req, on_reply, state);
+    example__greeter__svc__say_hello(&caller.service, &req, on_reply, state);
 
 The `status` callback runs exactly once for every call, after the last invocation of the
 response closure, calls that could not be started included. A call copies what
@@ -168,7 +168,7 @@ A program with one thread can instead ask for the ID beforehand, with no
 caller at all:
 
     int64_t id = protobuf_c_grpc2_client_next_call_id(client);
-    example__greeter__say_hello(svc, &req, on_reply, data);
+    example__greeter__svc__say_hello(svc, &req, on_reply, data);
 
 (a `thread_safe` client answers 0: another thread could take the ID first.)
 
@@ -302,7 +302,7 @@ them:
 
     static void
     files_upload(Files_Service *s, ProtobufCPushStream *requests,
-                 Summary_Closure closure, void *closure_data)
+                 Summary_SvcClosure closure, void *closure_data)
     {
         /* on_saved() answers: the file is in place, or untouched */
         protobuf_c_grpc2_file_writer(requests, path, NULL, on_saved, ...);
@@ -310,7 +310,7 @@ them:
 
 (Check the results of those calls, and never make a path from a name a client
 sent without checking it.) A client uploads a file with a reader and
-a sync client (`files__file_store__upload__sync()`), or `protobuf_c_grpc2_pipe()`,
+a sync client (`files__file_store__sync_svc__upload()`), or `protobuf_c_grpc2_pipe()`,
 and downloads one with a writer, using `protobuf_c_grpc2_copy()` for a call
 that waits.
 

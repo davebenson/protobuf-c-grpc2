@@ -20,8 +20,8 @@
 #define MEDIUM (200u << 10)
 
 static void
-greeter_say_hello(Example__Greeter_Service *s, const Example__HelloRequest *req,
-		  Example__HelloReply_Closure cl, void *d)
+greeter_say_hello(Example__Greeter_Svc *s, const Example__HelloRequest *req,
+		  Example__HelloReply_SvcClosure cl, void *d)
 {
 	Example__HelloReply reply = EXAMPLE__HELLO_REPLY__INIT;
 	size_t n = strlen(req->name);
@@ -35,7 +35,7 @@ greeter_say_hello(Example__Greeter_Service *s, const Example__HelloRequest *req,
 }
 
 static void
-greeter_say_hello_many(Example__Greeter_Service *s, const Example__HelloRequest *r,
+greeter_say_hello_many(Example__Greeter_Svc *s, const Example__HelloRequest *r,
 		       ProtobufCPushStream *responses)
 {
 	(void) s; (void) r;
@@ -43,8 +43,8 @@ greeter_say_hello_many(Example__Greeter_Service *s, const Example__HelloRequest 
 }
 
 static void
-greeter_collect(Example__Greeter_Service *s, ProtobufCPushStream *requests,
-		Example__HelloReply_Closure cl, void *d)
+greeter_collect(Example__Greeter_Svc *s, ProtobufCPushStream *requests,
+		Example__HelloReply_SvcClosure cl, void *d)
 {
 	(void) s;
 	protobuf_c_push_stream_discard(requests);
@@ -127,8 +127,8 @@ static void
 call(int i, size_t name_len)
 {
 	Example__HelloRequest req = EXAMPLE__HELLO_REQUEST__INIT;
-	ProtobufCService *svc = protobuf_c_grpc2_client_get_service(
-		clients[i], &example__greeter__descriptor);
+	ProtobufCSvc *svc = protobuf_c_grpc2_client_get_service(
+		clients[i], &example__greeter__svc_descriptor);
 	char *name = malloc(name_len + 1);
 
 	test_assert(name != NULL);
@@ -137,15 +137,15 @@ call(int i, size_t name_len)
 	req.name = name;
 	expects[n_calls].expect = name_len + 8;	/* "Hello, " + name + "!" */
 	pending++;
-	example__greeter__say_hello(svc, &req, on_reply, &expects[n_calls++]);
+	example__greeter__svc__say_hello(svc, &req, on_reply, &expects[n_calls++]);
 	free(name);			/* the request is serialized by now */
 }
 
 int
 main(void)
 {
-	Example__Greeter_Service greeter = EXAMPLE__GREETER__INIT(greeter_);
-	ProtobufCService *services[] = { &greeter.base };
+	Example__Greeter_Svc greeter = EXAMPLE__GREETER__SVC_INIT(greeter_);
+	ProtobufCSvc *services[] = { &greeter.base };
 	ProtobufCGrpc2ServerOptions so = PROTOBUF_C_GRPC2_SERVER_OPTIONS_INIT;
 	unsigned port = test_free_port();
 	int i, rv;

@@ -4,9 +4,9 @@
  *
  * The counterpart of ProtobufCGrpc2Client, ProtobufCGrpc2ClientCaller and the
  * rest of protobuf-c-grpc2.h, with the same names preceded by "Sync", and a
- * ProtobufCSyncService (protobuf-c.h) in place of a ProtobufCService: call its
+ * ProtobufCSyncSvc (protobuf-c.h) in place of a ProtobufCSvc: call its
  * methods with the helpers protoc-gen-c generates (named for the method, and
- * ending "__sync"), or with protobuf_c_sync_service_invoke().
+ * ending "__sync"), or with protobuf_c_sync_svc_invoke().
  *
  * Nothing here needs an event loop of yours. There is a single one in the
  * process, shared by every sync client, which no thread runs unless it is
@@ -40,7 +40,7 @@ typedef struct ProtobufCGrpc2SyncClient ProtobufCGrpc2SyncClient;
  *   o.host = "example.com";
  *   o.port = 50051;
  *   ProtobufCGrpc2SyncClient *client = protobuf_c_grpc2_sync_client_new(&o);
- *   ProtobufCSyncService *svc = protobuf_c_grpc2_sync_client_get_service(client, &desc);
+ *   ProtobufCSyncSvc *svc = protobuf_c_grpc2_sync_client_get_service(client, &desc);
  */
 typedef struct ProtobufCGrpc2SyncClientOptions {
 	/** sizeof(ProtobufCGrpc2SyncClientOptions). */
@@ -86,14 +86,14 @@ ProtobufCGrpc2SyncClient *protobuf_c_grpc2_sync_client_new(
 	const ProtobufCGrpc2SyncClientOptions *options);
 
 /**
- * A ProtobufCSyncService for `descriptor` that talks to the server through this
+ * A ProtobufCSyncSvc for `descriptor` that talks to the server through this
  * client, from any thread. The handle is owned by the client (do not free it)
  * and is cheap. Every call has one outcome:
  *
  *  - a method with one response gives it, or an error, as the result of its
- *    generated helper (see ProtobufCSyncService). The response is one
+ *    generated helper (see ProtobufCSyncSvc). The response is one
  *    allocation, so do not free parts of it: release it with
- *    protobuf_c_sync_service_free_message().
+ *    protobuf_c_sync_svc_free_message().
  *  - a method with a stream of responses gives a ProtobufCPullStream:
  *    protobuf_c_pull_stream_get_message() waits, and so never says BLOCKED.
  *    PROTOBUF_C_PULL_END means that the call succeeded; a failure of any kind,
@@ -122,9 +122,9 @@ ProtobufCGrpc2SyncClient *protobuf_c_grpc2_sync_client_new(
  *    and once you have it, call ready() before asking for more. Closing the
  *    stream of responses closes `requests`, if that has not happened already.
  */
-ProtobufCSyncService *protobuf_c_grpc2_sync_client_get_service(
+ProtobufCSyncSvc *protobuf_c_grpc2_sync_client_get_service(
 	ProtobufCGrpc2SyncClient *client,
-	const ProtobufCServiceDescriptor *descriptor);
+	const ProtobufCSvcDescriptor *descriptor);
 
 /** Free the client, closing its connection, and its handles. No other thread
  *  may be in a call of this client, or start one, from the moment this is
@@ -147,21 +147,21 @@ void protobuf_c_grpc2_sync_client_cancel(ProtobufCGrpc2SyncClient *client,
  *   ProtobufCGrpc2SyncCaller caller;
  *   protobuf_c_grpc2_sync_caller_init(&caller, handle);
  *   caller.timeout_ms = 2000;
- *   rsp = example__greeter__say_hello__sync(&caller.service, &req, &error);
+ *   rsp = example__greeter__sync_svc__say_hello(&caller.service, &req, &error);
  *
  * A call takes what it needs from the caller as it is made. `status` is called
  * once for every call, before it returns; `begin_call`, with the call's ID
  * (see protobuf_c_grpc2_sync_client_cancel()), before any other callback.
  */
 typedef struct ProtobufCGrpc2SyncCaller {
-	ProtobufCSyncService service;	/* call through this */
+	ProtobufCSyncSvc service;	/* call through this */
 	size_t struct_size;
 	/** Timeout (ms, 0 = none); starts as that of the handle. */
 	uint64_t timeout_ms;
 	ProtobufCGrpc2BeginCallFn begin_call;
 	ProtobufCGrpc2StatusFn status;
 	void *data;			/* passed to the callbacks */
-	ProtobufCSyncService *handle;	/* private */
+	ProtobufCSyncSvc *handle;	/* private */
 } ProtobufCGrpc2SyncCaller;
 
 /** Returns -1, leaving `caller` unusable, if `handle` is not a sync client's
@@ -171,7 +171,7 @@ typedef struct ProtobufCGrpc2SyncCaller {
 						(handle))
 int protobuf_c_grpc2_sync_caller_init_sized(ProtobufCGrpc2SyncCaller *caller,
 					    size_t struct_size,
-					    ProtobufCSyncService *handle);
+					    ProtobufCSyncSvc *handle);
 
 /* ------------------------------------------------------------------ */
 /* Making other waiting work wait, with the same loop */

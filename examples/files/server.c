@@ -51,8 +51,8 @@ compare_names(const void *a, const void *b)
 }
 
 static void
-store_list(Files__FileStore_Service *s, const Files__Empty *in,
-	   Files__Listing_Closure closure, void *closure_data)
+store_list(Files__FileStore_Svc *s, const Files__Empty *in,
+	   Files__Listing_SvcClosure closure, void *closure_data)
 {
 	static const ProtobufCError unreadable = {
 		PROTOBUF_C_ERROR_UNAVAILABLE, "the store cannot be read"
@@ -208,7 +208,7 @@ download_on_thread(ProtobufCPullStream *file, ProtobufCPushStream *responses)
 }
 
 static void
-store_download(Files__FileStore_Service *s, const Files__Name *in,
+store_download(Files__FileStore_Svc *s, const Files__Name *in,
 	       ProtobufCPushStream *responses)
 {
 	ProtobufCGrpc2FileOptions format;
@@ -244,7 +244,7 @@ store_download(Files__FileStore_Service *s, const Files__Name *in,
  */
 typedef struct {
 	ProtobufCPushStream *to_file;	/* once named */
-	Files__Summary_Closure closure;	/* NULL once answered */
+	Files__Summary_SvcClosure closure;	/* NULL once answered */
 	void *closure_data;
 	long long records;
 } Upload;
@@ -337,8 +337,8 @@ upload_destroy(ProtobufCPushStream *requests)
 }
 
 static void
-store_upload(Files__FileStore_Service *s, ProtobufCPushStream *requests,
-	     Files__Summary_Closure closure, void *closure_data)
+store_upload(Files__FileStore_Svc *s, ProtobufCPushStream *requests,
+	     Files__Summary_SvcClosure closure, void *closure_data)
 {
 	Upload *u = calloc(1, sizeof(*u));
 	(void) s;
@@ -362,9 +362,9 @@ store_upload(Files__FileStore_Service *s, ProtobufCPushStream *requests,
 int
 main(int argc, char **argv)
 {
-	static Files__FileStore_Service store =
-		FILES__FILE_STORE__INIT(store_);
-	ProtobufCService *services[] = { &store.base };
+	static Files__FileStore_Svc store =
+		FILES__FILE_STORE__SVC_INIT(store_);
+	ProtobufCSvc *services[] = { &store.base };
 	ProtobufCGrpc2ServerOptions o = PROTOBUF_C_GRPC2_SERVER_OPTIONS_INIT;
 	ProtobufCGrpc2PollOptions po = PROTOBUF_C_GRPC2_POLL_OPTIONS_INIT;
 	ProtobufCGrpc2PollLoop *loop;

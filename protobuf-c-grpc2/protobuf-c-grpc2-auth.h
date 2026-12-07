@@ -47,7 +47,7 @@ typedef struct ProtobufCGrpc2AuthCallInfo {
 	 *  are only ever added at the end, so read a field only if
 	 *  struct_size covers it. */
 	size_t struct_size;
-	const ProtobufCServiceDescriptor *service;
+	const ProtobufCSvcDescriptor *service;
 	const ProtobufCMethodDescriptor *method;
 	/** Server side: the identity of the TLS client if its certificate
 	 *  was verified (see ProtobufCGrpc2ClientAuth and

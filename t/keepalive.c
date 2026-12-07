@@ -19,13 +19,13 @@
 
 /* ---- the service ---- */
 
-static Example__Greeter_Service greeter;
-static Example__HelloReply_Closure parked_cl;
+static Example__Greeter_Svc greeter;
+static Example__HelloReply_SvcClosure parked_cl;
 static void *parked_data;
 
 static void
-greeter_say_hello(Example__Greeter_Service *s, const Example__HelloRequest *req,
-		  Example__HelloReply_Closure cl, void *d)
+greeter_say_hello(Example__Greeter_Svc *s, const Example__HelloRequest *req,
+		  Example__HelloReply_SvcClosure cl, void *d)
 {
 	Example__HelloReply reply = EXAMPLE__HELLO_REPLY__INIT;
 	(void) s;
@@ -40,7 +40,7 @@ greeter_say_hello(Example__Greeter_Service *s, const Example__HelloRequest *req,
 }
 
 static void
-greeter_say_hello_many(Example__Greeter_Service *s,
+greeter_say_hello_many(Example__Greeter_Svc *s,
 		       const Example__HelloRequest *req,
 		       ProtobufCPushStream *responses)
 {
@@ -49,8 +49,8 @@ greeter_say_hello_many(Example__Greeter_Service *s,
 }
 
 static void
-greeter_collect(Example__Greeter_Service *s, ProtobufCPushStream *requests,
-		Example__HelloReply_Closure cl, void *d)
+greeter_collect(Example__Greeter_Svc *s, ProtobufCPushStream *requests,
+		Example__HelloReply_SvcClosure cl, void *d)
 {
 	(void) s;
 	protobuf_c_push_stream_discard(requests);
@@ -108,7 +108,7 @@ static void
 pair_new(Pair *p, const ProtobufCGrpc2ConnOptions *copts,
 	 const ProtobufCGrpc2ConnOptions *sopts)
 {
-	ProtobufCService *services[] = { &greeter.base };
+	ProtobufCSvc *services[] = { &greeter.base };
 	ProtobufCGrpc2ServerOptions o = PROTOBUF_C_GRPC2_SERVER_OPTIONS_INIT;
 
 	o.services = services;
@@ -125,8 +125,8 @@ pair_new(Pair *p, const ProtobufCGrpc2ConnOptions *copts,
 static void
 pair_call(Pair *p, const char *name)
 {
-	ProtobufCService *svc = protobuf_c_grpc2_conn_client_service(
-		p->c, &example__greeter__descriptor);
+	ProtobufCSvc *svc = protobuf_c_grpc2_conn_client_service(
+		p->c, &example__greeter__svc_descriptor);
 	ProtobufCGrpc2ClientCaller caller;
 	Example__HelloRequest req = EXAMPLE__HELLO_REQUEST__INIT;
 
@@ -135,7 +135,7 @@ pair_call(Pair *p, const char *name)
 	caller.data = &p->status;
 	p->status = -1;
 	req.name = (char *) name;
-	example__greeter__say_hello(&caller.service, &req, on_reply, NULL);
+	example__greeter__svc__say_hello(&caller.service, &req, on_reply, NULL);
 	pump(p);
 }
 
@@ -248,20 +248,20 @@ static void
 test_conn_cancel(void)
 {
 	Pair p;
-	ProtobufCService *svc;
+	ProtobufCSvc *svc;
 	ProtobufCGrpc2ClientCaller caller;
 	Example__HelloRequest req = EXAMPLE__HELLO_REQUEST__INIT;
 	int64_t id = 0;
 
 	pair_new(&p, NULL, NULL);
 	svc = protobuf_c_grpc2_conn_client_service(p.c,
-						   &example__greeter__descriptor);
+						   &example__greeter__svc_descriptor);
 	test_assert(protobuf_c_grpc2_client_caller_init(&caller, svc) == 0);
 	caller.begin_call = keep_id;
 	caller.data = &id;
 	req.name = "park";
 	test_assert(protobuf_c_grpc2_conn_next_call_id(p.c) == 1);
-	example__greeter__say_hello(&caller.service, &req, on_reply, NULL);
+	example__greeter__svc__say_hello(&caller.service, &req, on_reply, NULL);
 	test_assert(id == 1);
 	test_assert(protobuf_c_grpc2_conn_next_call_id(p.c) == 2);
 	pump(&p);
@@ -331,7 +331,7 @@ test_limits(void)
 
 static ProtobufCGrpc2Server *server;
 static ProtobufCGrpc2Client *client;
-static ProtobufCService *svc;
+static ProtobufCSvc *svc;
 static ProtobufCGrpc2IoSystem *timer_io;
 static void *call_timer, *watchdog;
 static int n_started, n_ok, n_failed;
@@ -362,7 +362,7 @@ call_cb(void *unused)
 		caller.status = loop_status;
 		req.name = "x";
 		n_started++;
-		example__greeter__say_hello(&caller.service, &req, on_reply, NULL);
+		example__greeter__svc__say_hello(&caller.service, &req, on_reply, NULL);
 	} else if (n_ok + n_failed == N_CALLS) {
 		ProtobufCGrpc2Stats *stats = protobuf_c_grpc2_client_get_stats(client);
 
@@ -395,7 +395,7 @@ keep_code(const ProtobufCGrpc2CallStatus *status, void *data)
 
 typedef struct {
 	ProtobufCGrpc2Client *client;
-	ProtobufCService *svc;
+	ProtobufCSvc *svc;
 	int first, at_once;
 } NextId;
 
@@ -412,12 +412,12 @@ while_backing_off(const ProtobufCGrpc2CallStatus *status, void *data)
 	req.name = "x";
 	/* a call that fails at once uses its ID, wanted or not */
 	id = protobuf_c_grpc2_client_next_call_id(n->client);
-	example__greeter__say_hello(n->svc, &req, on_reply, NULL);
+	example__greeter__svc__say_hello(n->svc, &req, on_reply, NULL);
 	test_assert(protobuf_c_grpc2_client_next_call_id(n->client) == id + 1);
 	test_assert(protobuf_c_grpc2_client_caller_init(&caller, n->svc) == 0);
 	caller.status = keep_code;
 	caller.data = &n->at_once;
-	example__greeter__say_hello(&caller.service, &req, on_reply, NULL);
+	example__greeter__svc__say_hello(&caller.service, &req, on_reply, NULL);
 	test_assert(n->at_once == PROTOBUF_C_ERROR_UNAVAILABLE);
 }
 
@@ -441,14 +441,14 @@ test_next_call_id(void)
 	n.client = protobuf_c_grpc2_client_new(&co);
 	test_assert(n.client != NULL);
 	n.svc = protobuf_c_grpc2_client_get_service(n.client,
-						    &example__greeter__descriptor);
+						    &example__greeter__svc_descriptor);
 	test_assert(protobuf_c_grpc2_client_caller_init(&caller, n.svc) == 0);
 	req.name = "x";
 
 	test_assert(protobuf_c_grpc2_client_next_call_id(n.client) == 1);
 	caller.status = while_backing_off;
 	caller.data = &n;
-	example__greeter__say_hello(&caller.service, &req, on_reply, NULL);
+	example__greeter__svc__say_hello(&caller.service, &req, on_reply, NULL);
 	test_loop_run(loop);	/* the failure, and then the backoff */
 	test_assert(n.first == PROTOBUF_C_ERROR_UNAVAILABLE);
 
@@ -457,7 +457,7 @@ test_next_call_id(void)
 	test_assert(id == 4);
 	caller.status = keep_code;
 	caller.data = &status;
-	example__greeter__say_hello(&caller.service, &req, on_reply, NULL);
+	example__greeter__svc__say_hello(&caller.service, &req, on_reply, NULL);
 	protobuf_c_grpc2_client_cancel(n.client, id);
 	test_loop_run(loop);
 	test_assert(status == PROTOBUF_C_ERROR_CANCELLED);
@@ -471,7 +471,7 @@ test_next_call_id(void)
 static void
 test_reconnect(void)
 {
-	ProtobufCService *services[] = { &greeter.base };
+	ProtobufCSvc *services[] = { &greeter.base };
 	ProtobufCGrpc2ServerOptions so = PROTOBUF_C_GRPC2_SERVER_OPTIONS_INIT;
 	ProtobufCGrpc2ClientOptions co = PROTOBUF_C_GRPC2_CLIENT_OPTIONS_INIT;
 	TestLoop *loop = test_loop_new();
@@ -494,7 +494,7 @@ test_reconnect(void)
 	client = protobuf_c_grpc2_client_new(&co);
 	test_assert(client != NULL);
 	svc = protobuf_c_grpc2_client_get_service(client,
-						  &example__greeter__descriptor);
+						  &example__greeter__svc_descriptor);
 	test_assert(svc != NULL);
 
 	timer_io = test_loop_new_io(loop);
@@ -512,7 +512,7 @@ test_reconnect(void)
 int
 main(void)
 {
-	greeter = (Example__Greeter_Service) EXAMPLE__GREETER__INIT(greeter_);
+	greeter = (Example__Greeter_Svc) EXAMPLE__GREETER__SVC_INIT(greeter_);
 	test_keepalive();
 	test_limits();
 	test_conn_cancel();

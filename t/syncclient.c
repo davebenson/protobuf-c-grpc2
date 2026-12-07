@@ -28,14 +28,14 @@ enum { M_SAY_HELLO, M_SAY_HELLO_MANY, M_COLLECT };
 /* calls of "park" are answered only as the server stops */
 #define MAX_PARKED 16
 static struct {
-	Example__HelloReply_Closure cl;
+	Example__HelloReply_SvcClosure cl;
 	void *d;
 } parked[MAX_PARKED];
 static int n_parked;
 
 static void
-greeter_say_hello(Example__Greeter_Service *s, const Example__HelloRequest *req,
-		  Example__HelloReply_Closure cl, void *d)
+greeter_say_hello(Example__Greeter_Svc *s, const Example__HelloRequest *req,
+		  Example__HelloReply_SvcClosure cl, void *d)
 {
 	static const ProtobufCError not_found = {
 		PROTOBUF_C_ERROR_NOT_FOUND, "nobody of that name"
@@ -117,7 +117,7 @@ feed_start(int count, ProtobufCPushStream *responses)
 }
 
 static void
-greeter_say_hello_many(Example__Greeter_Service *s,
+greeter_say_hello_many(Example__Greeter_Svc *s,
 		       const Example__HelloRequest *req,
 		       ProtobufCPushStream *responses)
 {
@@ -146,7 +146,7 @@ typedef struct {
 	int n;
 	long bytes;
 	int answered;
-	Example__HelloReply_Closure cl;
+	Example__HelloReply_SvcClosure cl;
 	void *d;
 } Collect;
 
@@ -202,8 +202,8 @@ collect_destroy(ProtobufCPushStream *st)
 }
 
 static void
-greeter_collect(Example__Greeter_Service *s, ProtobufCPushStream *requests,
-		Example__HelloReply_Closure cl, void *d)
+greeter_collect(Example__Greeter_Svc *s, ProtobufCPushStream *requests,
+		Example__HelloReply_SvcClosure cl, void *d)
 {
 	Collect *c = calloc(1, sizeof(*c));
 	(void) s;
@@ -241,7 +241,7 @@ both_error(ProtobufCPushStream *st, const ProtobufCError *error)
 }
 
 static void
-counter_both(Loopback__Counter_Service *s, ProtobufCPushStream *requests,
+counter_both(Loopback__Counter_Svc *s, ProtobufCPushStream *requests,
 	     ProtobufCPushStream *responses)
 {
 	(void) s;
@@ -261,16 +261,16 @@ static ProtobufCGrpc2Server *server;
 static void *
 serve(void *unused)
 {
-	static Example__Greeter_Service greeter;
-	static Loopback__Counter_Service counter;	/* only Both is called */
-	ProtobufCService *services[] = { &greeter.base, &counter.base };
+	static Example__Greeter_Svc greeter;
+	static Loopback__Counter_Svc counter;	/* only Both is called */
+	ProtobufCSvc *services[] = { &greeter.base, &counter.base };
 	ProtobufCGrpc2ServerOptions o = PROTOBUF_C_GRPC2_SERVER_OPTIONS_INIT;
 	TestLoop *loop = test_loop_new();
 	(void) unused;
 
 	test_assert(loop != NULL);
-	greeter = (Example__Greeter_Service) EXAMPLE__GREETER__INIT(greeter_);
-	loopback__counter__init(&counter, NULL);
+	greeter = (Example__Greeter_Svc) EXAMPLE__GREETER__SVC_INIT(greeter_);
+	loopback__counter__svc_init(&counter, NULL);
 	counter.both = counter_both;
 	o.services = services;
 	o.n_services = 2;
@@ -304,36 +304,36 @@ stop_server(void *unused)
 
 /* ---- calls ---- */
 
-static ProtobufCSyncService *svc;
+static ProtobufCSyncSvc *svc;
 static ProtobufCGrpc2SyncClient *client;
 
 /* the four kinds of call, by method index, as the generated helpers make them */
 static ProtobufCSyncCallResult
-invoke_result(ProtobufCSyncService *service, unsigned method,
+invoke_result(ProtobufCSyncSvc *service, unsigned method,
 	      const ProtobufCMessage *input, ProtobufCPullStream *requests)
 {
 	ProtobufCSyncCallResult r = { { PROTOBUF_C_ERROR_OK, NULL }, NULL };
 	ProtobufCSyncInvokeData d = { sizeof d, method, input, requests, &r,
 				      NULL };
 
-	protobuf_c_sync_service_invoke(service, service->descriptor, &d);
+	protobuf_c_sync_svc_invoke(service, service->descriptor, &d);
 	return r;
 }
 
 static ProtobufCPullStream *
-invoke_stream(ProtobufCSyncService *service, unsigned method,
+invoke_stream(ProtobufCSyncSvc *service, unsigned method,
 	      const ProtobufCMessage *input, ProtobufCPullStream *requests)
 {
 	ProtobufCPullStream *s = NULL;
 	ProtobufCSyncInvokeData d = { sizeof d, method, input, requests, NULL,
 				      &s };
 
-	protobuf_c_sync_service_invoke(service, service->descriptor, &d);
+	protobuf_c_sync_svc_invoke(service, service->descriptor, &d);
 	return s;
 }
 
 static ProtobufCSyncCallResult
-say(ProtobufCSyncService *service, const char *name)
+say(ProtobufCSyncSvc *service, const char *name)
 {
 	Example__HelloRequest req = EXAMPLE__HELLO_REQUEST__INIT;
 
@@ -342,7 +342,7 @@ say(ProtobufCSyncService *service, const char *name)
 }
 
 static void
-expect(ProtobufCSyncService *service, const char *name, ProtobufCErrorCode code)
+expect(ProtobufCSyncSvc *service, const char *name, ProtobufCErrorCode code)
 {
 	ProtobufCSyncCallResult r = say(service, name);
 
@@ -471,7 +471,7 @@ test_server_streaming(void)
 
 enum { M_BOTH = 3 };			/* of Counter */
 
-static ProtobufCSyncService *counter_svc;
+static ProtobufCSyncSvc *counter_svc;
 
 /*
  * A source of requests: `left` of them, then END (or ERROR). With `gated`, it
@@ -577,7 +577,7 @@ source_open(Source *src, const ProtobufCMessageDescriptor *type, int count)
 }
 
 static ProtobufCSyncCallResult
-collect_from(ProtobufCSyncService *service, Source *src, int count)
+collect_from(ProtobufCSyncSvc *service, Source *src, int count)
 {
 	ProtobufCSyncCallResult r;
 
@@ -622,7 +622,7 @@ unblock(void *arg)
 }
 
 static void
-test_client_streaming(ProtobufCSyncService *dead_svc)
+test_client_streaming(ProtobufCSyncSvc *dead_svc)
 {
 	static char kilobyte[1024];
 	ProtobufCSyncCallResult r;
@@ -845,7 +845,7 @@ worker(void *arg)
 		if (i == 25)
 			test_assert(protobuf_c_grpc2_sync_client_get_service(
 					    client,
-					    &example__greeter__descriptor) != NULL);
+					    &example__greeter__svc_descriptor) != NULL);
 	}
 	return NULL;
 }
@@ -866,7 +866,7 @@ main(void)
 {
 	pthread_t server_thread, threads[N_THREADS];
 	ProtobufCGrpc2SyncClient *dead;
-	ProtobufCSyncService *dead_svc;
+	ProtobufCSyncSvc *dead_svc;
 	long i;
 
 	port = test_free_port();
@@ -879,7 +879,7 @@ main(void)
 	client = new_client(port);
 	test_assert(client != NULL);
 	svc = protobuf_c_grpc2_sync_client_get_service(client,
-					&example__greeter__descriptor);
+					&example__greeter__svc_descriptor);
 	test_assert(svc != NULL);
 
 	/* one thread: it runs the loop itself */
@@ -891,7 +891,7 @@ main(void)
 
 	test_server_streaming();
 	counter_svc = protobuf_c_grpc2_sync_client_get_service(client,
-					&loopback__counter__descriptor);
+					&loopback__counter__svc_descriptor);
 	test_assert(counter_svc != NULL);
 	test_bidi();
 
@@ -906,7 +906,7 @@ main(void)
 	dead = new_client(test_free_port());
 	test_assert(dead != NULL);
 	dead_svc = protobuf_c_grpc2_sync_client_get_service(dead,
-					&example__greeter__descriptor);
+					&example__greeter__svc_descriptor);
 	expect(dead_svc, "x", PROTOBUF_C_ERROR_UNAVAILABLE);
 	expect(dead_svc, "x", PROTOBUF_C_ERROR_UNAVAILABLE);	/* backing off */
 	test_client_streaming(dead_svc);

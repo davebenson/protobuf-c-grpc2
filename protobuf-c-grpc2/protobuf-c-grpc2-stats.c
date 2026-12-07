@@ -54,7 +54,7 @@ fill_totals(ProtobufCGrpc2Stats *s, const Counters *c, bool timed)
 /* The per-method counters of the "default" updaters. A call's cookie is a
  * pointer to its method's Counters; the arrays do not move once made. */
 typedef struct {
-	const ProtobufCServiceDescriptor *descriptor;
+	const ProtobufCSvcDescriptor *descriptor;
 	Counters *methods;
 	size_t n_methods;
 } ServiceEntry;
@@ -69,7 +69,7 @@ typedef struct {
  * before it (so, where it is, if it is there). Addresses are compared as
  * integers, as unrelated pointers cannot be compared otherwise. */
 static size_t
-table_lower_bound(const MethodTable *t, const ProtobufCServiceDescriptor *d)
+table_lower_bound(const MethodTable *t, const ProtobufCSvcDescriptor *d)
 {
 	size_t lo = 0, hi = t->n_services;
 
@@ -88,7 +88,7 @@ table_lower_bound(const MethodTable *t, const ProtobufCServiceDescriptor *d)
  * into the sorted array) if `create` and it is not there. NULL if it is not
  * there and not made, or out of memory. */
 static ServiceEntry *
-table_find(MethodTable *t, const ProtobufCServiceDescriptor *d, bool create)
+table_find(MethodTable *t, const ProtobufCSvcDescriptor *d, bool create)
 {
 	ServiceEntry *e;
 	Counters *methods;
@@ -103,7 +103,7 @@ table_find(MethodTable *t, const ProtobufCServiceDescriptor *d, bool create)
 	}
 	if (!create)
 		return NULL;
-	methods = calloc(d->n_methods ? d->n_methods : 1, sizeof(Counters));
+	methods = calloc(d->service->n_methods ? d->service->n_methods : 1, sizeof(Counters));
 	if (methods == NULL)
 		return NULL;
 	e = realloc(t->services, (t->n_services + 1) * sizeof(*e));
@@ -117,7 +117,7 @@ table_find(MethodTable *t, const ProtobufCServiceDescriptor *d, bool create)
 	memmove(&e[pos + 1], &e[pos], (t->n_services - pos) * sizeof(*e));
 	e[pos].descriptor = d;
 	e[pos].methods = methods;
-	e[pos].n_methods = d->n_methods;
+	e[pos].n_methods = d->service->n_methods;
 	t->n_services++;
 	t->last = pos;
 	return &e[pos];
@@ -135,7 +135,7 @@ table_free(MethodTable *t)
 
 /* Counters of a method, or NULL (out of memory: then only the totals count). */
 static Counters *
-table_method(MethodTable *t, const ProtobufCServiceDescriptor *d, unsigned index)
+table_method(MethodTable *t, const ProtobufCSvcDescriptor *d, unsigned index)
 {
 	ServiceEntry *e = table_find(t, d, true);
 
@@ -145,7 +145,7 @@ table_method(MethodTable *t, const ProtobufCServiceDescriptor *d, unsigned index
 static const char *
 service_name(const ServiceEntry *e)
 {
-	return e->descriptor->name != NULL ? e->descriptor->name : "";
+	return e->descriptor->service->name != NULL ? e->descriptor->service->name : "";
 }
 
 /* Fill in the methods of a snapshot: the methods that have had a call (a
@@ -185,12 +185,12 @@ table_snapshot(const MethodTable *t, ProtobufCGrpc2Stats *s)
 			const Counters *c = &e->methods[j];
 			ProtobufCGrpc2MethodStats *m = &s->methods[n];
 
-			if (e->descriptor->methods[j].name == NULL ||
+			if (e->descriptor->service->methods[j].name == NULL ||
 			    c->started == 0)
 				continue;
 			m->struct_size = sizeof *m;
 			m->service = e->descriptor;
-			m->method = &e->descriptor->methods[j];
+			m->method = &e->descriptor->service->methods[j];
 			m->completed = c->completed;
 			m->pending = c->started > c->completed
 				? c->started - c->completed : 0;
@@ -243,7 +243,7 @@ typedef struct {
  * and tables. */
 static void *
 default_start(Counters *total, MethodTable *table,
-	      const ProtobufCServiceDescriptor *d, unsigned index)
+	      const ProtobufCSvcDescriptor *d, unsigned index)
 {
 	Counters *m = table_method(table, d, index);
 
@@ -254,7 +254,7 @@ default_start(Counters *total, MethodTable *table,
 }
 
 static void *
-dserver_start(ProtobufCGrpc2StatsUpdater *u, const ProtobufCServiceDescriptor *d,
+dserver_start(ProtobufCGrpc2StatsUpdater *u, const ProtobufCSvcDescriptor *d,
 	      unsigned index)
 {
 	DefaultServer *s = (DefaultServer *) u;
@@ -263,7 +263,7 @@ dserver_start(ProtobufCGrpc2StatsUpdater *u, const ProtobufCServiceDescriptor *d
 }
 
 static void *
-dclient_start(ProtobufCGrpc2StatsUpdater *u, const ProtobufCServiceDescriptor *d,
+dclient_start(ProtobufCGrpc2StatsUpdater *u, const ProtobufCSvcDescriptor *d,
 	      unsigned index)
 {
 	DefaultClient *c = (DefaultClient *) u;
@@ -339,14 +339,14 @@ dclient_duration(ProtobufCGrpc2StatsUpdater *u, void *m, ProtobufCErrorCode stat
 
 static int
 dserver_service_added(ProtobufCGrpc2StatsUpdater *u,
-		      const ProtobufCServiceDescriptor *d)
+		      const ProtobufCSvcDescriptor *d)
 {
 	return table_find(&((DefaultServer *) u)->table, d, true) != NULL ? 0 : -1;
 }
 
 static int
 dclient_service_added(ProtobufCGrpc2StatsUpdater *u,
-		      const ProtobufCServiceDescriptor *d)
+		      const ProtobufCSvcDescriptor *d)
 {
 	return table_find(&((DefaultClient *) u)->table, d, true) != NULL ? 0 : -1;
 }
@@ -526,7 +526,7 @@ typedef struct {
 } SmallClient;
 
 static void *
-sserver_start(ProtobufCGrpc2StatsUpdater *u, const ProtobufCServiceDescriptor *d,
+sserver_start(ProtobufCGrpc2StatsUpdater *u, const ProtobufCSvcDescriptor *d,
 	      unsigned index)
 {
 	(void) d; (void) index;
@@ -535,7 +535,7 @@ sserver_start(ProtobufCGrpc2StatsUpdater *u, const ProtobufCServiceDescriptor *d
 }
 
 static void *
-sclient_start(ProtobufCGrpc2StatsUpdater *u, const ProtobufCServiceDescriptor *d,
+sclient_start(ProtobufCGrpc2StatsUpdater *u, const ProtobufCSvcDescriptor *d,
 	      unsigned index)
 {
 	(void) d; (void) index;
@@ -601,7 +601,7 @@ sclient_duration(ProtobufCGrpc2StatsUpdater *u, void *m, ProtobufCErrorCode stat
 
 static int
 small_service_added(ProtobufCGrpc2StatsUpdater *u,
-		    const ProtobufCServiceDescriptor *d)
+		    const ProtobufCSvcDescriptor *d)
 {
 	(void) u; (void) d;
 	return 0;
@@ -859,7 +859,7 @@ protobuf_c_grpc2_stats_to_string(const ProtobufCGrpc2Stats *s)
 
 		text_printf(&t, "  %s/%s: %llu pending, %llu completed (%llu failed), "
 			    "%llu in, %llu out",
-			    m->service->name != NULL ? m->service->name : "?",
+			    m->service->service->name != NULL ? m->service->service->name : "?",
 			    m->method->name,
 			    (unsigned long long) m->pending,
 			    (unsigned long long) m->completed,

@@ -34,8 +34,8 @@ static nghttp2_tstamp now_ts;
 /* ---- the service under test: only Unary is implemented ---- */
 
 static void
-impl_unary(Loopback__Counter_Service *s, const Loopback__Req *in,
-	   Loopback__Rsp_Closure cl, void *d)
+impl_unary(Loopback__Counter_Svc *s, const Loopback__Req *in,
+	   Loopback__Rsp_SvcClosure cl, void *d)
 {
 	Loopback__Rsp rsp = LOOPBACK__RSP__INIT;
 	(void) s;
@@ -76,7 +76,7 @@ count_destroyed(ProtobufCPushStream *st)
 static ProtobufCPushStream *held;
 
 static void
-impl_hold(Loopback__Counter_Service *s, ProtobufCPushStream *requests,
+impl_hold(Loopback__Counter_Svc *s, ProtobufCPushStream *requests,
 	  ProtobufCPushStream *responses)
 {
 	(void) s;
@@ -474,14 +474,14 @@ test_server_deadlines(ProtobufCGrpc2Server *server)
 static void
 test_server_responses(void)
 {
-	Loopback__Counter_Service impl;
+	Loopback__Counter_Svc impl;
 	ProtobufCGrpc2Server *server = protobuf_c_grpc2_server_new(NULL);
 	Raw r;
 	uint8_t body[256], payload[64];
 	size_t n, pn;
 	Loopback__Req req = LOOPBACK__REQ__INIT;
 
-	loopback__counter__init(&impl, NULL);
+	loopback__counter__svc_init(&impl, NULL);
 	impl.unary = impl_unary;
 	impl.hold = impl_hold;
 	test_assert(protobuf_c_grpc2_server_add_service(server, &impl.base) == 0);
@@ -640,7 +640,7 @@ client_sees_timeout(int mode, int http_status, uint32_t rst_code,
 	nghttp2_settings st;
 	ProtobufCGrpc2Conn *ours;
 	ProtobufCGrpc2ConnOptions o;
-	ProtobufCService *svc;
+	ProtobufCSvc *svc;
 	Loopback__Req req = LOOPBACK__REQ__INIT;
 	Raw r;
 
@@ -656,7 +656,7 @@ client_sees_timeout(int mode, int http_status, uint32_t rst_code,
 	o = (ProtobufCGrpc2ConnOptions) PROTOBUF_C_GRPC2_CONN_OPTIONS_INIT;
 	o.on_call_done = cb_done;
 	ours = protobuf_c_grpc2_conn_client_new(&o);
-	svc = protobuf_c_grpc2_conn_client_service(ours, &loopback__counter__descriptor);
+	svc = protobuf_c_grpc2_conn_client_service(ours, &loopback__counter__svc_descriptor);
 
 	last_status = -1;
 	last_msg[0] = 0;
@@ -664,7 +664,7 @@ client_sees_timeout(int mode, int http_status, uint32_t rst_code,
 	if (timeout_ms > 0)
 		test_assert(protobuf_c_grpc2_client_service_set_timeout_ms(svc, timeout_ms) == 0);
 	req.n = 1;
-	loopback__counter__unary(svc, &req, cb_rsp, NULL);
+	loopback__counter__svc__unary(svc, &req, cb_rsp, NULL);
 	pump_raw(raw, ours);
 	if (wait_ms > 0) {
 		test_assert(last_status == -1);	/* still waiting */

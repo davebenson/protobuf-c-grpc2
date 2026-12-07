@@ -6,7 +6,7 @@
  * with operations "list", "get NAME FILE" and "put FILE NAME".
  *
  * The client is a ProtobufCGrpc2SyncClient: no event loop of ours, and the
- * calls are those protoc-gen-c generates for a ProtobufCSyncService. -j has
+ * calls are those protoc-gen-c generates for a ProtobufCSyncSvc. -j has
  * that many threads share the client, taking operations in turn.
  */
 #include <pthread.h>
@@ -22,7 +22,7 @@
 #define MAX_OPS 32
 #define MAX_THREADS 16
 
-static ProtobufCSyncService *store;
+static ProtobufCSyncSvc *store;
 static FilesOp ops[MAX_OPS];
 static int n_ops, next_op, failures;
 static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
@@ -49,7 +49,7 @@ do_list(const FilesOp *op)
 {
 	Files__Empty empty = FILES__EMPTY__INIT;
 	ProtobufCError error;
-	Files__Listing *l = files__file_store__list__sync(store, &empty,
+	Files__Listing *l = files__file_store__sync_svc__list(store, &empty,
 							  &error);
 	size_t i;
 
@@ -57,7 +57,7 @@ do_list(const FilesOp *op)
 		for (i = 0; i < l->n_names; i++)
 			printf("%s\n", l->names[i]);
 	report(op, &error);
-	protobuf_c_sync_service_free_message(store, l);
+	protobuf_c_sync_svc_free_message(store, l);
 	protobuf_c_sync_error_clear(&error);
 }
 
@@ -88,7 +88,7 @@ do_get(const FilesOp *op)
 		report(op, &no_memory);
 		return;
 	}
-	responses = files__file_store__download__sync(store, &name);
+	responses = files__file_store__sync_svc__download(store, &name);
 	if (responses == NULL) {
 		protobuf_c_push_stream_error(file, &no_memory);
 		return;
@@ -109,9 +109,9 @@ do_put(const FilesOp *op)
 		return;
 	}
 	/* the call reads the file, and closes it */
-	summary = files__file_store__upload__sync(store, source, &error);
+	summary = files__file_store__sync_svc__upload(store, source, &error);
 	report(op, &error);
-	protobuf_c_sync_service_free_message(store, summary);
+	protobuf_c_sync_svc_free_message(store, summary);
 	protobuf_c_sync_error_clear(&error);
 }
 
@@ -163,7 +163,7 @@ run(unsigned port, int n_threads)
 	if (client == NULL)
 		return -1;
 	store = protobuf_c_grpc2_sync_client_get_service(
-		client, &files__file_store__descriptor);
+		client, &files__file_store__svc_descriptor);
 	run_ops(n_threads);
 	protobuf_c_grpc2_sync_client_free(client);
 	return 0;

@@ -98,8 +98,8 @@ static void
 start_calls(void)
 {
 	Example__HelloRequest req = EXAMPLE__HELLO_REQUEST__INIT;
-	ProtobufCService *greeter = protobuf_c_grpc2_client_get_service(
-		client, &example__greeter__descriptor);
+	ProtobufCSvc *greeter = protobuf_c_grpc2_client_get_service(
+		client, &example__greeter__svc_descriptor);
 	ProtobufCPushStream *requests, *replies;
 	static const char *const friends[] = { "alice", "bob", "carol" };
 	size_t i;
@@ -109,7 +109,7 @@ start_calls(void)
 	/* The first call makes the client connect. Calls made before the
 	 * connection is up are queued. */
 	req.name = (char *) name;
-	example__greeter__say_hello(greeter, &req, on_reply, "SayHello");
+	example__greeter__svc__say_hello(greeter, &req, on_reply, "SayHello");
 
 	/* server streaming: we make the stream the replies are written to */
 	req.count = 3;
@@ -119,12 +119,12 @@ start_calls(void)
 	replies->end = many_end;
 	replies->error = many_error;
 	replies->consumer_data = "SayHelloMany";
-	example__greeter__say_hello_many(greeter, &req, replies);
+	example__greeter__svc__say_hello_many(greeter, &req, replies);
 
 	/* client streaming: we make the stream, the call reads it */
 	requests = protobuf_c_push_stream_alloc(
 		&example__hello_request__descriptor, NULL);
-	example__greeter__collect(greeter, requests, on_reply, "Collect");
+	example__greeter__svc__collect(greeter, requests, on_reply, "Collect");
 	for (i = 0; i < sizeof friends / sizeof friends[0]; i++) {
 		req.name = (char *) friends[i];
 		protobuf_c_push_stream_message(requests, &req.base);
