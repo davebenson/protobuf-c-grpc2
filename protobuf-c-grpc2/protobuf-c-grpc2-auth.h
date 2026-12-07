@@ -27,6 +27,7 @@
 #include <stdint.h>
 
 #include <protobuf-c/protobuf-c.h>
+#include <protobuf-c/protobuf-c-svc.h>
 
 #include "protobuf-c-grpc2-io.h"
 

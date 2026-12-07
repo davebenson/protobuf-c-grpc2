@@ -5,7 +5,7 @@
 #define PROTOBUF_C_grpc2_2dreflection_2eproto__INCLUDED
 
 #include <protobuf-c/protobuf-c.h>
-#include <protobuf-c/protobuf-c-streams.h>
+#include <protobuf-c/protobuf-c-svc.h>
 
 PROTOBUF_C__BEGIN_DECLS
 

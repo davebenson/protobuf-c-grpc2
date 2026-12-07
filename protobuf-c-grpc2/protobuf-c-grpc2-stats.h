@@ -29,6 +29,7 @@
 #include <stdint.h>
 
 #include <protobuf-c/protobuf-c.h>
+#include <protobuf-c/protobuf-c-svc.h>
 
 #ifdef __cplusplus
 extern "C" {
