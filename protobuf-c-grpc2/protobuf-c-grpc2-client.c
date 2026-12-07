@@ -66,7 +66,7 @@ struct ProtobufCGrpc2Client {
 	atomic_int_least64_t last_call_id;
 	ProtobufCGrpc2__IdMap calls;	/* under way, whatever connection */
 
-	ProtobufCSvc **handles;
+	ProtobufCAsyncSvc **handles;
 	size_t n_handles;
 	ProtobufCGrpc2ClientStatsUpdater *stats;
 	bool shutting_down;
@@ -530,12 +530,12 @@ protobuf_c_grpc2__client_acquire_conn(ProtobufCGrpc2Client *c)
 	return c->conn;
 }
 
-ProtobufCSvc *
+ProtobufCAsyncSvc *
 protobuf_c_grpc2_client_get_service(ProtobufCGrpc2Client *c,
 				    const ProtobufCSvcDescriptor *descriptor)
 {
-	ProtobufCSvc *svc;
-	ProtobufCSvc **h;
+	ProtobufCAsyncSvc *svc;
+	ProtobufCAsyncSvc **h;
 
 	if (c->shutting_down)
 		return NULL;
@@ -658,7 +658,7 @@ typedef struct Op {
 	ProtobufCGrpc2Client *client;
 	int kind;
 	ProtobufCGrpc2__Target target;	/* OP_CALL */
-	ProtobufCInvokeData data;	/* OP_CALL */
+	ProtobufCAsyncInvokeData data;	/* OP_CALL */
 	ForeignSink *sink;		/* not OP_CANCEL, if requests stream */
 	const ProtobufCMessageDescriptor *desc;	/* of the packed message */
 	uint8_t *data_packed;
@@ -1059,10 +1059,10 @@ protobuf_c_grpc2_client_cancel(ProtobufCGrpc2Client *c, int64_t call_id)
 
 void
 protobuf_c_grpc2__client_invoke_foreign(const ProtobufCGrpc2__Target *t,
-					const ProtobufCInvokeData *data)
+					const ProtobufCAsyncInvokeData *data)
 {
 	ProtobufCGrpc2Client *c = t->client;
-	ProtobufCSvc *service = t->handle;
+	ProtobufCAsyncSvc *service = t->handle;
 	int status = PROTOBUF_C_ERROR_RESOURCE_EXHAUSTED;
 	const char *why = "out of memory";
 	const ProtobufCMethodDescriptor *m =

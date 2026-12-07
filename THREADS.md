@@ -10,7 +10,7 @@ the event loop. A client can opt out of that for its calls. With
     svc = protobuf_c_grpc2_client_get_service(client, &example__greeter__svc_descriptor);
     ...
     /* from any thread */
-    example__greeter__svc__say_hello(svc, &req, on_reply, data);
+    example__greeter__async_svc__say_hello(svc, &req, on_reply, data);
 
 The thread that creates the client is taken to be the loop thread. A call made
 from there goes straight through. A call from another thread packs the request
@@ -41,7 +41,7 @@ A `ProtobufCGrpc2SyncClient` makes calls that wait, with no callbacks and no
 event loop of yours (`protobuf-c-grpc2-synchronous.h`). It mirrors the
 asynchronous client: `ProtobufCGrpc2SyncClientOptions`, `_sync_client_new()`,
 `_sync_client_get_service()` (which gives a `ProtobufCSyncSvc`, the waiting
-counterpart of `ProtobufCSvc`), and `ProtobufCGrpc2SyncCaller` for per-call
+counterpart of `ProtobufCAsyncSvc`), and `ProtobufCGrpc2SyncCaller` for per-call
 settings. Call the methods with the helpers protoc-gen-c generates, named for
 the method and ending `__sync`:
 

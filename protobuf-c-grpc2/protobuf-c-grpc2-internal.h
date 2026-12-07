@@ -98,7 +98,7 @@ typedef struct ServerShared {
 } ServerShared;
 
 struct ProtobufCGrpc2Server {
-	ProtobufCSvc **services;
+	ProtobufCAsyncSvc **services;
 	size_t n_services;
 	ProtobufCGrpc2ServerStatsUpdater *stats;
 
@@ -189,7 +189,7 @@ void protobuf_c_grpc2__conn_set_goaway(ProtobufCGrpc2Conn *conn,
 
 /* A client service handle, or a caller around one, taken apart. */
 typedef struct {
-	ProtobufCSvc *handle;	/* the client service handle */
+	ProtobufCAsyncSvc *handle;	/* the client service handle */
 	ProtobufCGrpc2Client *client;	/* NULL: a handle of a connection */
 	uint64_t timeout_ms;
 	ProtobufCGrpc2BeginCallFn begin_call;
@@ -230,12 +230,12 @@ size_t protobuf_c_grpc2__client_max_pending(
 	const ProtobufCGrpc2Client *client);
 
 /* -1 if `service` is neither */
-int protobuf_c_grpc2__resolve(ProtobufCSvc *service,
+int protobuf_c_grpc2__resolve(ProtobufCAsyncSvc *service,
 			      ProtobufCGrpc2__Target *target);
 /* Start a call, on this thread or by way of the loop as need be. `data` is
  * what invoke() was given. */
 void protobuf_c_grpc2__invoke(const ProtobufCGrpc2__Target *target,
-			      const ProtobufCInvokeData *data);
+			      const ProtobufCAsyncInvokeData *data);
 
 /* A thread_safe client, called from a thread other than its loop thread: its
  * home thread, or, for a sync client, any but the one running the shared loop. */
@@ -252,11 +252,11 @@ void protobuf_c_grpc2__client_set_finalized_flag(ProtobufCGrpc2Client *client,
 /* this thread is running the loop that the sync clients share (or is not) */
 void protobuf_c_grpc2__set_driving(bool is_driving);
 void protobuf_c_grpc2__client_invoke_foreign(
-	const ProtobufCGrpc2__Target *target, const ProtobufCInvokeData *data);
+	const ProtobufCGrpc2__Target *target, const ProtobufCAsyncInvokeData *data);
 /* What client_invoke does on the loop thread. For a call made on another
  * thread the streams have been wired up there already, and `foreign` says so. */
 void protobuf_c_grpc2__client_invoke_local(
-	const ProtobufCGrpc2__Target *target, const ProtobufCInvokeData *data,
+	const ProtobufCGrpc2__Target *target, const ProtobufCAsyncInvokeData *data,
 	bool foreign);
 
 /* A call that never got under way: tell all who are to be told. The caller
@@ -265,7 +265,7 @@ void protobuf_c_grpc2__fail_unstarted(
 	const ProtobufCGrpc2__Target *target,
 	ProtobufCGrpc2CallDoneFn on_call_done, void *user_data,
 	const ProtobufCMethodDescriptor *method,
-	const ProtobufCInvokeData *data, int code, const char *message);
+	const ProtobufCAsyncInvokeData *data, int code, const char *message);
 /* A stream of requests of a call that will not happen: whatever is written to
  * it is dropped. NULL is ignored. */
 void protobuf_c_grpc2__refuse_requests(ProtobufCPushStream *requests);
@@ -280,9 +280,9 @@ ProtobufCGrpc2StatsUpdater *protobuf_c_grpc2__client_stats_updater(
 	ProtobufCGrpc2Client *client);
 
 /* protobuf-c-grpc2.c: a client service handle bound to a client */
-ProtobufCSvc *protobuf_c_grpc2__client_service_new(
+ProtobufCAsyncSvc *protobuf_c_grpc2__client_service_new(
 	ProtobufCGrpc2Client *client, const ProtobufCSvcDescriptor *d,
 	uint64_t timeout_ms);
-void protobuf_c_grpc2__client_service_free(ProtobufCSvc *service);
+void protobuf_c_grpc2__client_service_free(ProtobufCAsyncSvc *service);
 
 #endif

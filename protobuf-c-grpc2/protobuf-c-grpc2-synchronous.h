@@ -4,7 +4,7 @@
  *
  * The counterpart of ProtobufCGrpc2Client, ProtobufCGrpc2ClientCaller and the
  * rest of protobuf-c-grpc2.h, with the same names preceded by "Sync", and a
- * ProtobufCSyncSvc (protobuf-c.h) in place of a ProtobufCSvc: call its
+ * ProtobufCSyncSvc (protobuf-c.h) in place of a ProtobufCAsyncSvc: call its
  * methods with the helpers protoc-gen-c generates (named for the method, and
  * ending "__sync"), or with protobuf_c_sync_svc_invoke().
  *

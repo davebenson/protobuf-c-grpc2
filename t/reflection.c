@@ -99,20 +99,20 @@ first_file_has(const char *message_name)
 static void
 test_service(const ProtobufCSvcDescriptor *descriptor, const char *name)
 {
-	static Rc__Deep__Thing_Svc thing;	/* never called */
+	static Rc__Deep__Thing_AsyncSvc thing;	/* never called */
 	ProtobufCGrpc2ServerOptions so = PROTOBUF_C_GRPC2_SERVER_OPTIONS_INIT;
 	ProtobufCGrpc2Server *server;
 	ProtobufCGrpc2Conn *sc, *cc;
 	ProtobufCServiceDescriptor inner = *descriptor->service;
 	ProtobufCSvcDescriptor d = *descriptor;
-	ProtobufCSvc *client;
+	ProtobufCAsyncSvc *client;
 	TestUp *in;
-	ProtobufCInvokeData invoke;
+	ProtobufCAsyncInvokeData invoke;
 	Request req = PBC_GRPC2__REFLECTION__SERVER_REFLECTION_REQUEST__INIT;
 	size_t i;
 	int found = 0;
 
-	rc__deep__thing__svc_init(&thing, NULL);
+	rc__deep__thing__async_svc_init(&thing, NULL);
 	so.reflection = true;
 	server = protobuf_c_grpc2_server_new(&so);
 	test_assert(server != NULL);
@@ -191,8 +191,8 @@ static void
 test_name_taken(void)
 {
 	ProtobufCGrpc2ServerOptions so = PROTOBUF_C_GRPC2_SERVER_OPTIONS_INIT;
-	ProtobufCSvc mine = { 0 };
-	ProtobufCSvc *services[] = { &mine };
+	ProtobufCAsyncSvc mine = { 0 };
+	ProtobufCAsyncSvc *services[] = { &mine };
 
 	mine.descriptor = &pbc_grpc2__reflection__server_reflection__svc_descriptor;
 	so.services = services;

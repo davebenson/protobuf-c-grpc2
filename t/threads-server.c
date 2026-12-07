@@ -26,7 +26,7 @@ struct Job {
 	int kind;			/* 0 hello, 1 many, 2 sum */
 	char name[48];
 	int count;
-	Example__HelloReply_SvcClosure cl;
+	Example__HelloReply_AsyncSvcClosure cl;
 	void *d;
 	ProtobufCPushStream *responses;	/* of kind 1 */
 };
@@ -116,7 +116,7 @@ check_loop_thread(void)
 }
 
 static Job *
-new_job(int kind, const char *name, int count, Example__HelloReply_SvcClosure cl,
+new_job(int kind, const char *name, int count, Example__HelloReply_AsyncSvcClosure cl,
 	void *d)
 {
 	Job *j = calloc(1, sizeof(*j));
@@ -130,8 +130,8 @@ new_job(int kind, const char *name, int count, Example__HelloReply_SvcClosure cl
 }
 
 static void
-greeter_say_hello(Example__Greeter_Svc *s, const Example__HelloRequest *req,
-		  Example__HelloReply_SvcClosure cl, void *d)
+greeter_say_hello(Example__Greeter_AsyncSvc *s, const Example__HelloRequest *req,
+		  Example__HelloReply_AsyncSvcClosure cl, void *d)
 {
 	(void) s;
 	check_loop_thread();
@@ -145,7 +145,7 @@ greeter_say_hello(Example__Greeter_Svc *s, const Example__HelloRequest *req,
 }
 
 static void
-greeter_say_hello_many(Example__Greeter_Svc *s,
+greeter_say_hello_many(Example__Greeter_AsyncSvc *s,
 		       const Example__HelloRequest *req,
 		       ProtobufCPushStream *responses)
 {
@@ -159,7 +159,7 @@ greeter_say_hello_many(Example__Greeter_Svc *s,
 
 typedef struct {
 	int total;
-	Example__HelloReply_SvcClosure cl;
+	Example__HelloReply_AsyncSvcClosure cl;
 	void *d;
 } SumStream;
 
@@ -196,8 +196,8 @@ sum_destroy(ProtobufCPushStream *st)
 }
 
 static void
-greeter_collect(Example__Greeter_Svc *s, ProtobufCPushStream *requests,
-		Example__HelloReply_SvcClosure cl, void *d)
+greeter_collect(Example__Greeter_AsyncSvc *s, ProtobufCPushStream *requests,
+		Example__HelloReply_AsyncSvcClosure cl, void *d)
 {
 	SumStream *ss = calloc(1, sizeof(*ss));
 	(void) s;
@@ -216,7 +216,7 @@ greeter_collect(Example__Greeter_Svc *s, ProtobufCPushStream *requests,
 static TestLoop *loop;
 static ProtobufCGrpc2Server *server;
 static ProtobufCGrpc2Client *client;
-static ProtobufCSvc *svc;
+static ProtobufCAsyncSvc *svc;
 static ProtobufCGrpc2IoSystem *timer_io;
 static void *finish_timer, *watchdog, *pump_timer;
 static int issued, outstanding;
@@ -258,13 +258,13 @@ pump_cb(void *unused)
 
 		snprintf(name, sizeof name, "c%d", issued++);
 		req.name = name;
-		example__greeter__svc__say_hello(svc, &req, on_hello, NULL);
+		example__greeter__async_svc__say_hello(svc, &req, on_hello, NULL);
 		req.count = 3;
-		example__greeter__svc__say_hello_many(svc, &req,
+		example__greeter__async_svc__say_hello_many(svc, &req,
 			test_responses(&example__hello_reply__descriptor,
-				       (ProtobufCSvcClosure) on_many, NULL));
+				       (ProtobufCAsyncSvcClosure) on_many, NULL));
 		in = test_up(&example__hello_request__descriptor);
-		example__greeter__svc__collect(svc, in->stream, on_sum, NULL);
+		example__greeter__async_svc__collect(svc, in->stream, on_sum, NULL);
 		for (k = 1; k <= 4; k++) {
 			req.count = k;
 			test_send(in, &req.base);
@@ -356,9 +356,9 @@ on_sum(const Example__HelloReply *r, const ProtobufCError *error, void *d)
 int
 main(void)
 {
-	ProtobufCSvc *services[] = { NULL };
-	Example__Greeter_Svc greeter =
-		EXAMPLE__GREETER__SVC_INIT(greeter_);
+	ProtobufCAsyncSvc *services[] = { NULL };
+	Example__Greeter_AsyncSvc greeter =
+		EXAMPLE__GREETER__ASYNC_SVC_INIT(greeter_);
 	ProtobufCGrpc2ServerOptions so = PROTOBUF_C_GRPC2_SERVER_OPTIONS_INIT;
 	ProtobufCGrpc2ClientOptions co = PROTOBUF_C_GRPC2_CLIENT_OPTIONS_INIT;
 	pthread_t th[N_WORKERS];
@@ -418,7 +418,7 @@ main(void)
 		Example__HelloRequest late = EXAMPLE__HELLO_REQUEST__INIT;
 
 		late.name = "late";
-		example__greeter__svc__say_hello(svc, &late, on_hello, NULL);
+		example__greeter__async_svc__say_hello(svc, &late, on_hello, NULL);
 	}
 	test_loop_run(loop);
 	test_assert(late_job != NULL);	/* the handler holds its closure */

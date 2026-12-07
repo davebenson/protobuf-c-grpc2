@@ -22,13 +22,13 @@ enum { M_SAY_HELLO, M_SAY_HELLO_MANY, M_COLLECT };
 
 static pthread_t main_thread;
 static TestLoop *loop;
-static Example__Greeter_Svc greeter;
+static Example__Greeter_AsyncSvc greeter;
 static ProtobufCGrpc2Server *server;
 static ProtobufCGrpc2Client *client, *dead_client;
 static ProtobufCGrpc2SyncClient *sclient, *dead_sclient;
 static ProtobufCGrpc2IoSystem *timer_io;
 static void *tick_timer, *watchdog;
-static ProtobufCSvc *svc, *dead_svc;
+static ProtobufCAsyncSvc *svc, *dead_svc;
 static ProtobufCSyncSvc *ssvc, *dead_ssvc;
 static atomic_int worker_done;
 static atomic_int refused_in_callback;	/* what a call from a callback got */
@@ -38,14 +38,14 @@ static atomic_int refused_in_callback;	/* what a call from a callback got */
 /* calls of "park" are answered only at the end */
 #define MAX_PARKED 8
 static struct {
-	Example__HelloReply_SvcClosure cl;
+	Example__HelloReply_AsyncSvcClosure cl;
 	void *d;
 } parked[MAX_PARKED];
 static int n_parked;
 
 static void
-greeter_say_hello(Example__Greeter_Svc *s, const Example__HelloRequest *req,
-		  Example__HelloReply_SvcClosure cl, void *d)
+greeter_say_hello(Example__Greeter_AsyncSvc *s, const Example__HelloRequest *req,
+		  Example__HelloReply_AsyncSvcClosure cl, void *d)
 {
 	Example__HelloReply reply = EXAMPLE__HELLO_REPLY__INIT;
 	char text[128];
@@ -67,7 +67,7 @@ greeter_say_hello(Example__Greeter_Svc *s, const Example__HelloRequest *req,
 }
 
 static void
-greeter_say_hello_many(Example__Greeter_Svc *s,
+greeter_say_hello_many(Example__Greeter_AsyncSvc *s,
 		       const Example__HelloRequest *req,
 		       ProtobufCPushStream *responses)
 {
@@ -83,7 +83,7 @@ greeter_say_hello_many(Example__Greeter_Svc *s,
 }
 
 typedef struct {
-	Example__HelloReply_SvcClosure cl;
+	Example__HelloReply_AsyncSvcClosure cl;
 	void *d;
 } Stream;
 
@@ -118,8 +118,8 @@ collect_destroy(ProtobufCPushStream *st)
 }
 
 static void
-greeter_collect(Example__Greeter_Svc *s, ProtobufCPushStream *requests,
-		Example__HelloReply_SvcClosure cl, void *d)
+greeter_collect(Example__Greeter_AsyncSvc *s, ProtobufCPushStream *requests,
+		Example__HelloReply_AsyncSvcClosure cl, void *d)
 {
 	Stream *ss = calloc(1, sizeof(*ss));
 	(void) s;
@@ -134,7 +134,7 @@ greeter_collect(Example__Greeter_Svc *s, ProtobufCPushStream *requests,
 }
 
 static ProtobufCPushStream *
-replies_to(ProtobufCSvcClosure fn, void *data)
+replies_to(ProtobufCAsyncSvcClosure fn, void *data)
 {
 	return test_responses(&example__hello_reply__descriptor, fn, data);
 }
@@ -188,7 +188,7 @@ check(const Record *r, ProtobufCErrorCode status, int replies, int ends)
 }
 
 static void
-caller_for(ProtobufCGrpc2ClientCaller *caller, ProtobufCSvc *handle,
+caller_for(ProtobufCGrpc2ClientCaller *caller, ProtobufCAsyncSvc *handle,
 	   Record *rec)
 {
 	test_assert(protobuf_c_grpc2_client_caller_init(caller, handle) == 0);
@@ -206,33 +206,33 @@ start_async_calls(void)
 
 	req.name = "a";
 	caller_for(&caller, svc, &r_unary);
-	example__greeter__svc__say_hello(&caller.service, &req, rec_reply, &r_unary);
+	example__greeter__async_svc__say_hello(&caller.service, &req, rec_reply, &r_unary);
 
 	req.count = 3;
 	caller_for(&caller, svc, &r_many);
-	example__greeter__svc__say_hello_many(&caller.service, &req,
-		replies_to((ProtobufCSvcClosure) rec_reply, &r_many));
+	example__greeter__async_svc__say_hello_many(&caller.service, &req,
+		replies_to((ProtobufCAsyncSvcClosure) rec_reply, &r_many));
 
 	caller_for(&caller, svc, &r_collect);
 	in = test_up(&example__hello_request__descriptor);
-	example__greeter__svc__collect(&caller.service, in->stream, rec_reply,
+	example__greeter__async_svc__collect(&caller.service, in->stream, rec_reply,
 				  &r_collect);
 	test_send(in, &req.base);
 	test_end(in);
 
 	req.name = "none";
 	caller_for(&caller, svc, &r_none);
-	example__greeter__svc__say_hello(&caller.service, &req, rec_reply, &r_none);
+	example__greeter__async_svc__say_hello(&caller.service, &req, rec_reply, &r_none);
 
 	req.name = "park";
 	caller_for(&caller, svc, &r_timeout);
 	caller.timeout_ms = 50;
-	example__greeter__svc__say_hello(&caller.service, &req, rec_reply,
+	example__greeter__async_svc__say_hello(&caller.service, &req, rec_reply,
 				    &r_timeout);
 
 	/* nothing listens there */
 	caller_for(&caller, dead_svc, &r_dead);
-	example__greeter__svc__say_hello(&caller.service, &req, rec_reply, &r_dead);
+	example__greeter__async_svc__say_hello(&caller.service, &req, rec_reply, &r_dead);
 
 	memset(&caller, 0xaa, sizeof caller);
 }
@@ -329,7 +329,7 @@ worker(void *unused)
 	test_assert(wakeup != NULL);
 	caller_for(&acaller, svc, &r_foreign);
 	acaller.status = wake_status;
-	example__greeter__svc__say_hello(&acaller.service, &req, rec_reply,
+	example__greeter__async_svc__say_hello(&acaller.service, &req, rec_reply,
 				    &r_foreign);
 	protobuf_c_grpc2_wait_sync(wakeup);
 	test_assert(r_foreign.statuses == 1);
@@ -403,7 +403,7 @@ tick_cb(void *unused)
 		backoff_tried = 1;
 		req.name = "x";
 		caller_for(&caller, dead_svc, &r_backoff);
-		example__greeter__svc__say_hello(&caller.service, &req, rec_reply,
+		example__greeter__async_svc__say_hello(&caller.service, &req, rec_reply,
 					    &r_backoff);
 		test_assert(r_backoff.statuses == 1);	/* before returning */
 	}
@@ -424,7 +424,7 @@ watchdog_cb(void *unused)
 }
 
 static ProtobufCGrpc2Client *
-new_client(unsigned port, ProtobufCSvc **service)
+new_client(unsigned port, ProtobufCAsyncSvc **service)
 {
 	ProtobufCGrpc2ClientOptions co = PROTOBUF_C_GRPC2_CLIENT_OPTIONS_INIT;
 	ProtobufCGrpc2Client *c;
@@ -445,14 +445,14 @@ new_client(unsigned port, ProtobufCSvc **service)
 int
 main(void)
 {
-	ProtobufCSvc *services[] = { &greeter.base };
+	ProtobufCAsyncSvc *services[] = { &greeter.base };
 	ProtobufCGrpc2ServerOptions so = PROTOBUF_C_GRPC2_SERVER_OPTIONS_INIT;
 	ProtobufCGrpc2ClientCaller caller;
 	pthread_t th;
 	unsigned port = test_free_port();
 
 	main_thread = pthread_self();
-	greeter = (Example__Greeter_Svc) EXAMPLE__GREETER__SVC_INIT(greeter_);
+	greeter = (Example__Greeter_AsyncSvc) EXAMPLE__GREETER__ASYNC_SVC_INIT(greeter_);
 
 	loop = test_loop_new();
 	test_assert(loop != NULL);

@@ -24,7 +24,7 @@ static ProtobufCGrpc2Client *client, *dead_client;
 static void *finish_timer, *watchdog, *retry_timer;
 static size_t n_done, n_dead_done;
 static bool finished;
-static ProtobufCSvc *dead_svc;
+static ProtobufCAsyncSvc *dead_svc;
 
 #define N_FAKE 8		/* services nobody serves, called once each */
 #define N_CALLS (7 + N_FAKE)	/* on the live client */
@@ -234,8 +234,8 @@ totals(const ProtobufCGrpc2Stats *s)
 static int in_flight_seen;
 
 static void
-greeter_say_hello(Example__Greeter_Svc *s, const Example__HelloRequest *req,
-		  Example__HelloReply_SvcClosure cl, void *d)
+greeter_say_hello(Example__Greeter_AsyncSvc *s, const Example__HelloRequest *req,
+		  Example__HelloReply_AsyncSvcClosure cl, void *d)
 {
 	Example__HelloReply reply = EXAMPLE__HELLO_REPLY__INIT;
 	ProtobufCGrpc2Stats *st;
@@ -261,7 +261,7 @@ greeter_say_hello(Example__Greeter_Svc *s, const Example__HelloRequest *req,
 }
 
 static void
-greeter_say_hello_many(Example__Greeter_Svc *s,
+greeter_say_hello_many(Example__Greeter_AsyncSvc *s,
 		       const Example__HelloRequest *req,
 		       ProtobufCPushStream *responses)
 {
@@ -278,7 +278,7 @@ greeter_say_hello_many(Example__Greeter_Svc *s,
 
 typedef struct {
 	int total;
-	Example__HelloReply_SvcClosure cl;
+	Example__HelloReply_AsyncSvcClosure cl;
 	void *d;
 } SumStream;
 
@@ -315,8 +315,8 @@ sum_destroy(ProtobufCPushStream *st)
 }
 
 static void
-greeter_collect(Example__Greeter_Svc *s, ProtobufCPushStream *requests,
-		Example__HelloReply_SvcClosure cl, void *d)
+greeter_collect(Example__Greeter_AsyncSvc *s, ProtobufCPushStream *requests,
+		Example__HelloReply_AsyncSvcClosure cl, void *d)
 {
 	SumStream *ss = calloc(1, sizeof(*ss));
 	(void) s;
@@ -366,7 +366,7 @@ fake_services_init(void)
 }
 
 /* A call to the first method of a service the server does not have. */
-static ProtobufCSvc *fake_svc[N_FAKE];
+static ProtobufCAsyncSvc *fake_svc[N_FAKE];
 
 static void
 fake_closure(const ProtobufCMessage *m, const ProtobufCError *error,
@@ -376,13 +376,13 @@ fake_closure(const ProtobufCMessage *m, const ProtobufCError *error,
 }
 
 static void
-call_fake(ProtobufCSvc *svc)
+call_fake(ProtobufCAsyncSvc *svc)
 {
 	Example__HelloRequest req = EXAMPLE__HELLO_REQUEST__INIT;
 
 	req.name = "nobody";
 	{
-		ProtobufCInvokeData data = {
+		ProtobufCAsyncInvokeData data = {
 			sizeof data, 0, &req.base, NULL, NULL, fake_closure,
 			NULL
 		};
@@ -392,7 +392,7 @@ call_fake(ProtobufCSvc *svc)
 }
 
 static ProtobufCPushStream *
-replies_to(ProtobufCSvcClosure fn, void *data)
+replies_to(ProtobufCAsyncSvcClosure fn, void *data)
 {
 	return test_responses(&example__hello_reply__descriptor, fn, data);
 }
@@ -634,7 +634,7 @@ dead_second_call(void *unused)
 	/* by now the failed attempt has put the client into its backoff, so
 	 * this call fails at once */
 	req.name = "dead";
-	example__greeter__svc__say_hello(dead_svc, &req, NULL, NULL);
+	example__greeter__async_svc__say_hello(dead_svc, &req, NULL, NULL);
 }
 
 static void
@@ -662,14 +662,14 @@ on_reply(const Example__HelloReply *r, const ProtobufCError *error, void *ud)
 int
 main(void)
 {
-	ProtobufCSvc *services[] = { NULL };
-	Example__Greeter_Svc greeter = EXAMPLE__GREETER__SVC_INIT(greeter_);
+	ProtobufCAsyncSvc *services[] = { NULL };
+	Example__Greeter_AsyncSvc greeter = EXAMPLE__GREETER__ASYNC_SVC_INIT(greeter_);
 	ProtobufCGrpc2ServerOptions so = PROTOBUF_C_GRPC2_SERVER_OPTIONS_INIT;
 	ProtobufCGrpc2ClientOptions co = PROTOBUF_C_GRPC2_CLIENT_OPTIONS_INIT;
 	ProtobufCGrpc2ClientOptions dco = PROTOBUF_C_GRPC2_CLIENT_OPTIONS_INIT;
 	Example__HelloRequest req = EXAMPLE__HELLO_REQUEST__INIT;
 	TestUp *in;
-	ProtobufCSvc *svc;
+	ProtobufCAsyncSvc *svc;
 	unsigned port = test_free_port(), dead_port = test_free_port();
 	ProtobufCGrpc2Stats *st;
 	size_t i;
@@ -729,18 +729,18 @@ main(void)
 	}
 	req.name = "a";
 	for (k = 0; k < 4; k++)
-		example__greeter__svc__say_hello(svc, &req, on_reply, NULL);
+		example__greeter__async_svc__say_hello(svc, &req, on_reply, NULL);
 	req.name = "fail";
-	example__greeter__svc__say_hello(svc, &req, on_reply, NULL);
+	example__greeter__async_svc__say_hello(svc, &req, on_reply, NULL);
 	/* a second handle of the same service adds to the same counters */
 	svc = protobuf_c_grpc2_client_get_service(client, &example__greeter__svc_descriptor);
 	test_assert(svc != NULL);
 	req.name = "many";
 	req.count = 3;
-	example__greeter__svc__say_hello_many(svc, &req,
-		replies_to((ProtobufCSvcClosure) on_reply, NULL));
+	example__greeter__async_svc__say_hello_many(svc, &req,
+		replies_to((ProtobufCAsyncSvcClosure) on_reply, NULL));
 	in = test_up(&example__hello_request__descriptor);
-	example__greeter__svc__collect(svc, in->stream, on_reply, NULL);
+	example__greeter__async_svc__collect(svc, in->stream, on_reply, NULL);
 	for (k = 1; k <= 3; k++) {
 		req.count = k;
 		test_send(in, &req.base);
@@ -774,7 +774,7 @@ main(void)
 						       &example__greeter__svc_descriptor);
 	test_assert(dead_svc != NULL);
 	req.name = "dead";
-	example__greeter__svc__say_hello(dead_svc, &req, NULL, NULL);
+	example__greeter__async_svc__say_hello(dead_svc, &req, NULL, NULL);
 
 	test_loop_run(loop);
 	test_assert(finished);

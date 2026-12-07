@@ -40,7 +40,7 @@ load_book(const char *path)
 }
 
 static void
-lookup(Stress__Stress_Svc *service, const Stress__Query *q,
+lookup(Stress__Stress_AsyncSvc *service, const Stress__Query *q,
        ProtobufCPushStream *responses)
 {
 	size_t i;
@@ -75,8 +75,8 @@ lookup(Stress__Stress_Svc *service, const Stress__Query *q,
 int
 main(int argc, char **argv)
 {
-	Stress__Stress_Svc service = STRESS__STRESS__SVC_INIT(stress_);
-	ProtobufCSvc *services[] = { &service.base };
+	Stress__Stress_AsyncSvc service = STRESS__STRESS__ASYNC_SVC_INIT(stress_);
+	ProtobufCAsyncSvc *services[] = { &service.base };
 	ProtobufCGrpc2EpollLoop *loop = protobuf_c_grpc2_epoll_loop_new();
 	ProtobufCGrpc2EpollOptions po = PROTOBUF_C_GRPC2_EPOLL_OPTIONS_INIT;
 	ProtobufCGrpc2ServerOptions o = PROTOBUF_C_GRPC2_SERVER_OPTIONS_INIT;

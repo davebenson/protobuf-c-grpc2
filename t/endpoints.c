@@ -24,8 +24,8 @@
 /* ---- the service ---- */
 
 static void
-greeter_say_hello(Example__Greeter_Svc *s, const Example__HelloRequest *req,
-		  Example__HelloReply_SvcClosure cl, void *d)
+greeter_say_hello(Example__Greeter_AsyncSvc *s, const Example__HelloRequest *req,
+		  Example__HelloReply_AsyncSvcClosure cl, void *d)
 {
 	Example__HelloReply reply = EXAMPLE__HELLO_REPLY__INIT;
 	size_t n = strlen(req->name) + 16;
@@ -48,7 +48,7 @@ slow_cancel(ProtobufCPushStream *s)
 }
 
 static void
-greeter_say_hello_many(Example__Greeter_Svc *s,
+greeter_say_hello_many(Example__Greeter_AsyncSvc *s,
 		       const Example__HelloRequest *req,
 		       ProtobufCPushStream *responses)
 {
@@ -72,7 +72,7 @@ greeter_say_hello_many(Example__Greeter_Svc *s,
 
 typedef struct {
 	int total;
-	Example__HelloReply_SvcClosure cl;
+	Example__HelloReply_AsyncSvcClosure cl;
 	void *d;
 } SumStream;
 
@@ -111,8 +111,8 @@ sum_destroy(ProtobufCPushStream *st)
 }
 
 static void
-greeter_collect(Example__Greeter_Svc *s, ProtobufCPushStream *requests,
-		Example__HelloReply_SvcClosure cl, void *d)
+greeter_collect(Example__Greeter_AsyncSvc *s, ProtobufCPushStream *requests,
+		Example__HelloReply_AsyncSvcClosure cl, void *d)
 {
 	SumStream *ss = calloc(1, sizeof(*ss));
 	(void) s;
@@ -131,7 +131,7 @@ greeter_collect(Example__Greeter_Svc *s, ProtobufCPushStream *requests,
 static TestLoop *loop;
 static ProtobufCGrpc2Server *server;
 static ProtobufCGrpc2Client *client;
-static ProtobufCSvc *svc;
+static ProtobufCAsyncSvc *svc;
 static ProtobufCGrpc2IoSystem *timer_io;	/* only for finish_timer */
 static void *finish_timer;
 static int pending;
@@ -179,7 +179,7 @@ static ProtobufCPushStream *
 replies_stream(void)
 {
 	return test_responses(&example__hello_reply__descriptor,
-			      (ProtobufCSvcClosure) on_reply, NULL);
+			      (ProtobufCAsyncSvcClosure) on_reply, NULL);
 }
 
 static void
@@ -193,7 +193,7 @@ finish_cb(void *unused)
 		req.name = "again";
 		fast_fail_status = -1;
 		probing = 1;
-		example__greeter__svc__say_hello(svc, &req, on_reply, NULL);
+		example__greeter__async_svc__say_hello(svc, &req, on_reply, NULL);
 		probing = 0;
 		test_assert(fast_fail_status == PROTOBUF_C_ERROR_UNAVAILABLE);
 	}
@@ -210,18 +210,18 @@ finish_cb(void *unused)
 static void
 start_calls(void)
 {
-	ProtobufCSvc *svc2;
+	ProtobufCAsyncSvc *svc2;
 	Example__HelloRequest req = EXAMPLE__HELLO_REQUEST__INIT;
 	TestUp *in;
 	int i;
 
 	pending = 4;
 	req.name = "tls";
-	example__greeter__svc__say_hello(svc, &req, on_reply, NULL);
+	example__greeter__async_svc__say_hello(svc, &req, on_reply, NULL);
 	req.count = 2;
-	example__greeter__svc__say_hello_many(svc, &req, replies_stream());
+	example__greeter__async_svc__say_hello_many(svc, &req, replies_stream());
 	in = test_up(&example__hello_request__descriptor);
-	example__greeter__svc__collect(svc, in->stream, on_reply, NULL);
+	example__greeter__async_svc__collect(svc, in->stream, on_reply, NULL);
 	for (i = 1; i <= 4; i++) {
 		req.count = i;
 		test_send(in, &req.base);
@@ -235,7 +235,7 @@ start_calls(void)
 	test_assert(protobuf_c_grpc2_client_service_set_timeout_ms(svc2, 150) == 0);
 	req.name = "slow";
 	req.count = 1;
-	example__greeter__svc__say_hello_many(svc2, &req, replies_stream());
+	example__greeter__async_svc__say_hello_many(svc2, &req, replies_stream());
 }
 
 /*
@@ -243,9 +243,9 @@ start_calls(void)
  * leave the I/O system with the caller.
  */
 static void
-check_option_handling(TestLoop *l, ProtobufCSvc *const *services)
+check_option_handling(TestLoop *l, ProtobufCAsyncSvc *const *services)
 {
-	ProtobufCSvc *twice[2] = { services[0], services[0] };
+	ProtobufCAsyncSvc *twice[2] = { services[0], services[0] };
 	ProtobufCGrpc2ServerOptions so = PROTOBUF_C_GRPC2_SERVER_OPTIONS_INIT;
 	ProtobufCGrpc2ClientOptions co = PROTOBUF_C_GRPC2_CLIENT_OPTIONS_INIT;
 	ProtobufCGrpc2Server *server;
@@ -307,10 +307,10 @@ check_option_handling(TestLoop *l, ProtobufCSvc *const *services)
 static void
 run(int mode)
 {
-	ProtobufCSvc *services[] = { NULL };
+	ProtobufCAsyncSvc *services[] = { NULL };
 	ProtobufCGrpc2ServerOptions so = PROTOBUF_C_GRPC2_SERVER_OPTIONS_INIT;
 	ProtobufCGrpc2ClientOptions co = PROTOBUF_C_GRPC2_CLIENT_OPTIONS_INIT;
-	Example__Greeter_Svc greeter = EXAMPLE__GREETER__SVC_INIT(greeter_);
+	Example__Greeter_AsyncSvc greeter = EXAMPLE__GREETER__ASYNC_SVC_INIT(greeter_);
 	unsigned port = test_free_port();
 	int rv;
 

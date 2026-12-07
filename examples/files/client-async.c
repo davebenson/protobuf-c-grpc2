@@ -18,7 +18,7 @@
 
 static ProtobufCGrpc2Client *client;
 static ProtobufCGrpc2IoSystem *io;
-static ProtobufCSvc *store;
+static ProtobufCAsyncSvc *store;
 static int pending, failures;
 
 static void
@@ -74,7 +74,7 @@ start(const FilesOp *op)
 	if (op->kind == OP_LIST) {
 		Files__Empty empty = FILES__EMPTY__INIT;
 
-		files__file_store__svc__list(store, &empty, on_listing, (void *) op);
+		files__file_store__async_svc__list(store, &empty, on_listing, (void *) op);
 	} else if (op->kind == OP_GET) {
 		ProtobufCGrpc2FileOptions format = files_format(op->path);
 		ProtobufCPushStream *responses =
@@ -90,7 +90,7 @@ start(const FilesOp *op)
 			return;
 		}
 		name.name = (char *) op->name;
-		files__file_store__svc__download(store, &name, responses);
+		files__file_store__async_svc__download(store, &name, responses);
 	} else {
 		ProtobufCPullStream *source =
 			files_upload_source(op->path, op->name);
@@ -105,7 +105,7 @@ start(const FilesOp *op)
 			op_done(op, &no_memory);
 			return;
 		}
-		files__file_store__svc__upload(store, requests, on_summary,
+		files__file_store__async_svc__upload(store, requests, on_summary,
 					  (void *) op);
 	}
 }

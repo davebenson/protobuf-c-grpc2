@@ -26,8 +26,8 @@
 /* ---- SayHello: unary ---- */
 
 static void
-greeter_say_hello(Example__Greeter_Svc *service, const Example__HelloRequest *req,
-	  Example__HelloReply_SvcClosure closure, void *closure_data)
+greeter_say_hello(Example__Greeter_AsyncSvc *service, const Example__HelloRequest *req,
+	  Example__HelloReply_AsyncSvcClosure closure, void *closure_data)
 {
 	Example__HelloReply reply = EXAMPLE__HELLO_REPLY__INIT;
 	char text[256];
@@ -89,7 +89,7 @@ many_cancel(ProtobufCPushStream *responses)
 }
 
 static void
-greeter_say_hello_many(Example__Greeter_Svc *service,
+greeter_say_hello_many(Example__Greeter_AsyncSvc *service,
 	       const Example__HelloRequest *req,
 	       ProtobufCPushStream *responses)
 {
@@ -109,7 +109,7 @@ greeter_say_hello_many(Example__Greeter_Svc *service,
 
 typedef struct {
 	char *names;			/* "a, b, c" */
-	Example__HelloReply_SvcClosure closure;
+	Example__HelloReply_AsyncSvcClosure closure;
 	void *closure_data;
 } Collect;
 
@@ -159,8 +159,8 @@ collect_destroy(ProtobufCPushStream *requests)
 }
 
 static void
-greeter_collect(Example__Greeter_Svc *service, ProtobufCPushStream *requests,
-	Example__HelloReply_SvcClosure closure, void *closure_data)
+greeter_collect(Example__Greeter_AsyncSvc *service, ProtobufCPushStream *requests,
+	Example__HelloReply_AsyncSvcClosure closure, void *closure_data)
 {
 	Collect *cs = calloc(1, sizeof(*cs));
 	(void) service;
@@ -195,8 +195,8 @@ main(int argc, char **argv)
 {
 	/* The INIT macro takes a prefix and appends the lower-cased method
 	 * names: greeter_say_hello, greeter_say_hello_many, greeter_collect. */
-	Example__Greeter_Svc greeter = EXAMPLE__GREETER__SVC_INIT(greeter_);
-	ProtobufCSvc *services[] = { &greeter.base };
+	Example__Greeter_AsyncSvc greeter = EXAMPLE__GREETER__ASYNC_SVC_INIT(greeter_);
+	ProtobufCAsyncSvc *services[] = { &greeter.base };
 	uv_loop_t *loop = uv_default_loop();
 	int port = argc > 1 ? atoi(argv[1]) : 50051;
 	ProtobufCGrpc2ServerOptions opts = PROTOBUF_C_GRPC2_SERVER_OPTIONS_INIT;

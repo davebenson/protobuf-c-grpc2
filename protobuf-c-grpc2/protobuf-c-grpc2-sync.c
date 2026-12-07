@@ -243,7 +243,7 @@ result_error(ProtobufCErrorCode code, const char *message)
 typedef struct SyncFace SyncFace;
 struct SyncFace {
 	ProtobufCSyncSvc base;	/* first */
-	ProtobufCSvc *handle;	/* of the client, which owns it */
+	ProtobufCAsyncSvc *handle;	/* of the client, which owns it */
 	SyncFace *next;
 };
 
@@ -337,7 +337,7 @@ protobuf_c_grpc2_sync_client_get_service(
 		if (face->base.descriptor == descriptor)
 			break;
 	if (face == NULL) {
-		ProtobufCSvc *handle = protobuf_c_grpc2_client_get_service(
+		ProtobufCAsyncSvc *handle = protobuf_c_grpc2_client_get_service(
 			s->client, descriptor);
 
 		face = handle != NULL ? calloc(1, sizeof(*face)) : NULL;
@@ -491,7 +491,7 @@ static ProtobufCSyncCallResult
 call_unary(ProtobufCGrpc2__Target *t, unsigned method_index,
 	   const ProtobufCMessage *input)
 {
-	ProtobufCInvokeData data;
+	ProtobufCAsyncInvokeData data;
 	Unary u;
 
 	memset(&u, 0, sizeof u);
@@ -981,7 +981,7 @@ stream_refused(const ProtobufCMessageDescriptor *output,
  */
 static Stream *
 stream_start(ProtobufCGrpc2__Target *t, const ProtobufCMethodDescriptor *m,
-	     ProtobufCInvokeData *data, ProtobufCPullStream *requests)
+	     ProtobufCAsyncInvokeData *data, ProtobufCPullStream *requests)
 {
 	ProtobufCPushStream *up = NULL;
 	Stream *s;
@@ -1019,7 +1019,7 @@ stream_start(ProtobufCGrpc2__Target *t, const ProtobufCMethodDescriptor *m,
  * NULL if out of memory, and then nothing has changed. */
 static ProtobufCPullStream *
 stream_responses(Stream *s, const ProtobufCMethodDescriptor *m,
-		 ProtobufCInvokeData *data)
+		 ProtobufCAsyncInvokeData *data)
 {
 	ProtobufCPushStream *push = protobuf_c_push_stream_alloc(m->output,
 								 NULL);
@@ -1063,7 +1063,7 @@ call_for_stream(ProtobufCGrpc2__Target *t, unsigned method_index,
 {
 	const ProtobufCMethodDescriptor *m =
 		&t->handle->descriptor->service->methods[method_index];
-	ProtobufCInvokeData data;
+	ProtobufCAsyncInvokeData data;
 	ProtobufCPullStream *pull;
 	Stream *s;
 
@@ -1119,7 +1119,7 @@ call_streaming_input(ProtobufCGrpc2__Target *t, unsigned method_index,
 {
 	const ProtobufCMethodDescriptor *m =
 		&t->handle->descriptor->service->methods[method_index];
-	ProtobufCInvokeData data;
+	ProtobufCAsyncInvokeData data;
 	ProtobufCSyncCallResult result;
 	Stream *s;
 

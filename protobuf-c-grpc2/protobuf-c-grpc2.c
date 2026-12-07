@@ -54,7 +54,7 @@ struct ProtobufCGrpc2Conn {
 };
 
 struct ClientService {
-	ProtobufCSvc base;		/* must be first */
+	ProtobufCAsyncSvc base;		/* must be first */
 	uint64_t timeout_ms;		/* 0: calls have no deadline */
 	ProtobufCGrpc2Client *client;	/* channel mode: the connection comes
 					 * from here (it may change) */
@@ -108,7 +108,7 @@ struct Call {
 	int64_t stream_id;
 
 	/* method being invoked */
-	ProtobufCSvc *service;	/* server only */
+	ProtobufCAsyncSvc *service;	/* server only */
 	const ProtobufCMethodDescriptor *method;
 	unsigned method_index;
 	unsigned stream_flags;		/* PROTOBUF_C_METHOD_*_STREAMING */
@@ -176,7 +176,7 @@ struct Call {
 	ProtobufCPushStream *requests;
 
 	/* client side */
-	ProtobufCSvcClosure closure;
+	ProtobufCAsyncSvcClosure closure;
 	void *closure_data;
 	ProtobufCPushStream *responses;	/* until finished */
 	bool send_paused;		/* we have paused our producer */
@@ -1024,7 +1024,7 @@ server_invoke(Call *c, const ProtobufCMessage *input)
 	const char *saved_principal = current_principal;
 	ServerShared *shared = c->conn != NULL && c->conn->server != NULL
 		? c->conn->server->shared : NULL;
-	ProtobufCInvokeData data;
+	ProtobufCAsyncInvokeData data;
 	ProtobufCPushStream *requests = NULL;
 
 	memset(&data, 0, sizeof data);
@@ -1472,7 +1472,7 @@ client_complete(Call *c, int status, const char *message)
 			else
 				protobuf_c_push_stream_error(s, &error);
 		} else if (c->closure != NULL) {
-			ProtobufCSvcClosure closure = c->closure;
+			ProtobufCAsyncSvcClosure closure = c->closure;
 
 			c->closure = NULL;
 			if (status == PROTOBUF_C_ERROR_OK)
@@ -1811,7 +1811,7 @@ protobuf_c_grpc2__fail_unstarted(const ProtobufCGrpc2__Target *t,
 				 ProtobufCGrpc2CallDoneFn on_call_done,
 				 void *user_data,
 				 const ProtobufCMethodDescriptor *method,
-				 const ProtobufCInvokeData *data,
+				 const ProtobufCAsyncInvokeData *data,
 				 int code, const char *message)
 {
 	if (t->call_id == 0) {
@@ -1882,10 +1882,10 @@ protobuf_c_grpc2_conn_cancel(ProtobufCGrpc2Conn *conn, int64_t call_id)
 
 void
 protobuf_c_grpc2__client_invoke_local(const ProtobufCGrpc2__Target *t,
-				      const ProtobufCInvokeData *data,
+				      const ProtobufCAsyncInvokeData *data,
 				      bool foreign)
 {
-	ProtobufCSvc *service = t->handle;
+	ProtobufCAsyncSvc *service = t->handle;
 	uint64_t timeout_ms = t->timeout_ms;
 	ClientService *cs = (ClientService *) service;
 	ProtobufCGrpc2Conn *conn = cs->client
@@ -2055,13 +2055,13 @@ protobuf_c_grpc2__client_invoke_local(const ProtobufCGrpc2__Target *t,
 	}
 }
 
-static void client_invoke(ProtobufCSvc *service,
-			  const ProtobufCInvokeData *data);
-static void caller_invoke(ProtobufCSvc *service,
-			  const ProtobufCInvokeData *data);
+static void client_invoke(ProtobufCAsyncSvc *service,
+			  const ProtobufCAsyncInvokeData *data);
+static void caller_invoke(ProtobufCAsyncSvc *service,
+			  const ProtobufCAsyncInvokeData *data);
 
 int
-protobuf_c_grpc2__resolve(ProtobufCSvc *service, ProtobufCGrpc2__Target *t)
+protobuf_c_grpc2__resolve(ProtobufCAsyncSvc *service, ProtobufCGrpc2__Target *t)
 {
 	ClientService *cs;
 
@@ -2096,10 +2096,10 @@ protobuf_c_grpc2__resolve(ProtobufCSvc *service, ProtobufCGrpc2__Target *t)
 
 void
 protobuf_c_grpc2__invoke(const ProtobufCGrpc2__Target *t,
-			 const ProtobufCInvokeData *given)
+			 const ProtobufCAsyncInvokeData *given)
 {
 	const ProtobufCSvcDescriptor *d = t->handle->descriptor;
-	ProtobufCInvokeData data;
+	ProtobufCAsyncInvokeData data;
 	unsigned flags;
 
 	/* the program may have been built with a shorter struct, and members
@@ -2129,7 +2129,7 @@ protobuf_c_grpc2__invoke(const ProtobufCGrpc2__Target *t,
 }
 
 static void
-client_invoke(ProtobufCSvc *service, const ProtobufCInvokeData *data)
+client_invoke(ProtobufCAsyncSvc *service, const ProtobufCAsyncInvokeData *data)
 {
 	ProtobufCGrpc2__Target t;
 
@@ -2138,14 +2138,14 @@ client_invoke(ProtobufCSvc *service, const ProtobufCInvokeData *data)
 }
 
 static void
-caller_invoke(ProtobufCSvc *service, const ProtobufCInvokeData *data)
+caller_invoke(ProtobufCAsyncSvc *service, const ProtobufCAsyncInvokeData *data)
 {
 	client_invoke(service, data);
 }
 
 /* a caller owns nothing */
 static void
-caller_destroy(ProtobufCSvc *service)
+caller_destroy(ProtobufCAsyncSvc *service)
 {
 	(void) service;
 }
@@ -2153,7 +2153,7 @@ caller_destroy(ProtobufCSvc *service)
 int
 protobuf_c_grpc2_client_caller_init_sized(ProtobufCGrpc2ClientCaller *caller,
 					  size_t struct_size,
-					  ProtobufCSvc *handle)
+					  ProtobufCAsyncSvc *handle)
 {
 	if (caller == NULL || struct_size < sizeof(ProtobufCGrpc2ClientCaller))
 		return -1;
@@ -2170,12 +2170,12 @@ protobuf_c_grpc2_client_caller_init_sized(ProtobufCGrpc2ClientCaller *caller,
 }
 
 static void
-client_service_destroy(ProtobufCSvc *service)
+client_service_destroy(ProtobufCAsyncSvc *service)
 {
 	(void) service;		/* owned by the connection */
 }
 
-ProtobufCSvc *
+ProtobufCAsyncSvc *
 protobuf_c_grpc2_conn_client_service(ProtobufCGrpc2Conn *conn,
 			  const ProtobufCSvcDescriptor *descriptor)
 {
@@ -2196,7 +2196,7 @@ protobuf_c_grpc2_conn_client_service(ProtobufCGrpc2Conn *conn,
 	return &cs->base;
 }
 
-ProtobufCSvc *
+ProtobufCAsyncSvc *
 protobuf_c_grpc2__client_service_new(ProtobufCGrpc2Client *client,
 				     const ProtobufCSvcDescriptor *descriptor,
 				     uint64_t timeout_ms)
@@ -2214,13 +2214,13 @@ protobuf_c_grpc2__client_service_new(ProtobufCGrpc2Client *client,
 }
 
 void
-protobuf_c_grpc2__client_service_free(ProtobufCSvc *service)
+protobuf_c_grpc2__client_service_free(ProtobufCAsyncSvc *service)
 {
 	free(service);
 }
 
 int
-protobuf_c_grpc2_client_service_set_timeout_ms(ProtobufCSvc *service,
+protobuf_c_grpc2_client_service_set_timeout_ms(ProtobufCAsyncSvc *service,
 					       uint64_t timeout_ms)
 {
 	if (service == NULL || service->invoke != client_invoke)
@@ -2959,10 +2959,10 @@ protobuf_c_grpc2_server_free(ProtobufCGrpc2Server *server)
 }
 
 int
-protobuf_c_grpc2_server_add_service(ProtobufCGrpc2Server *server, ProtobufCSvc *service)
+protobuf_c_grpc2_server_add_service(ProtobufCGrpc2Server *server, ProtobufCAsyncSvc *service)
 {
 	const char *name = service->descriptor->service->name;
-	ProtobufCSvc **n;
+	ProtobufCAsyncSvc **n;
 	size_t i;
 
 	if (name == NULL)

@@ -19,7 +19,7 @@ typedef struct {
 	int sum;
 	int mode;			/* 0: sum; 1: echo; 2: echo one */
 	ProtobufCPushStream *responses;	/* of a bidirectional method */
-	Loopback__Rsp_SvcClosure closure;	/* else */
+	Loopback__Rsp_AsyncSvcClosure closure;	/* else */
 	void *closure_data;
 	int answered;
 } ServerStream;
@@ -29,8 +29,8 @@ static int server_ends, server_errors;	/* how the requests finished */
 static ProtobufCErrorCode server_error_code;
 
 static void
-impl_unary(Loopback__Counter_Svc *s, const Loopback__Req *in,
-	   Loopback__Rsp_SvcClosure cl, void *d)
+impl_unary(Loopback__Counter_AsyncSvc *s, const Loopback__Req *in,
+	   Loopback__Rsp_AsyncSvcClosure cl, void *d)
 {
 	Loopback__Rsp rsp = LOOPBACK__RSP__INIT;
 	(void) s;
@@ -40,7 +40,7 @@ impl_unary(Loopback__Counter_Svc *s, const Loopback__Req *in,
 }
 
 static void
-impl_down(Loopback__Counter_Svc *s, const Loopback__Req *in,
+impl_down(Loopback__Counter_AsyncSvc *s, const Loopback__Req *in,
 	  ProtobufCPushStream *responses)
 {
 	int i;
@@ -129,8 +129,8 @@ new_server_stream(ProtobufCPushStream *requests, int mode)
 }
 
 static void
-impl_up(Loopback__Counter_Svc *s, ProtobufCPushStream *requests,
-	Loopback__Rsp_SvcClosure cl, void *d)
+impl_up(Loopback__Counter_AsyncSvc *s, ProtobufCPushStream *requests,
+	Loopback__Rsp_AsyncSvcClosure cl, void *d)
 {
 	ServerStream *ss = new_server_stream(requests, 0);
 
@@ -140,7 +140,7 @@ impl_up(Loopback__Counter_Svc *s, ProtobufCPushStream *requests,
 }
 
 static void
-impl_both(Loopback__Counter_Svc *s, ProtobufCPushStream *requests,
+impl_both(Loopback__Counter_AsyncSvc *s, ProtobufCPushStream *requests,
 	  ProtobufCPushStream *responses)
 {
 	(void) s;
@@ -218,7 +218,7 @@ flood_start(Producer *p, ProtobufCPushStream *stream, int total)
 
 /* Wide: `n` responses with some bulk to them. */
 static void
-impl_wide(Loopback__Counter_Svc *s, const Loopback__Req *in,
+impl_wide(Loopback__Counter_AsyncSvc *s, const Loopback__Req *in,
 	  ProtobufCPushStream *responses)
 {
 	static char text[100];
@@ -242,8 +242,8 @@ impl_wide(Loopback__Counter_Svc *s, const Loopback__Req *in,
 }
 
 static void
-impl_fail(Loopback__Counter_Svc *s, const Loopback__Req *in,
-	  Loopback__Rsp_SvcClosure cl, void *d)
+impl_fail(Loopback__Counter_AsyncSvc *s, const Loopback__Req *in,
+	  Loopback__Rsp_AsyncSvcClosure cl, void *d)
 {
 	static const ProtobufCError error = {
 		PROTOBUF_C_ERROR_NOT_FOUND, "no such thing"
@@ -274,7 +274,7 @@ hold_nothing(ProtobufCPushStream *st, const ProtobufCMessage *m)
 }
 
 static void
-impl_hold(Loopback__Counter_Svc *s, ProtobufCPushStream *requests,
+impl_hold(Loopback__Counter_AsyncSvc *s, ProtobufCPushStream *requests,
 	  ProtobufCPushStream *responses)
 {
 	(void) s;
@@ -287,8 +287,8 @@ impl_hold(Loopback__Counter_Svc *s, ProtobufCPushStream *requests,
 
 /* Reject: fail immediately, before consuming any of the input stream. */
 static void
-impl_reject(Loopback__Counter_Svc *s, ProtobufCPushStream *requests,
-	    Loopback__Rsp_SvcClosure cl, void *d)
+impl_reject(Loopback__Counter_AsyncSvc *s, ProtobufCPushStream *requests,
+	    Loopback__Rsp_AsyncSvcClosure cl, void *d)
 {
 	ServerStream *ss = new_server_stream(requests, 0);
 
@@ -299,7 +299,7 @@ impl_reject(Loopback__Counter_Svc *s, ProtobufCPushStream *requests,
 
 /* Early: echoes the first message and finishes the call from inside it. */
 static void
-impl_early(Loopback__Counter_Svc *s, ProtobufCPushStream *requests,
+impl_early(Loopback__Counter_AsyncSvc *s, ProtobufCPushStream *requests,
 	   ProtobufCPushStream *responses)
 {
 	(void) s;
@@ -376,7 +376,7 @@ static ProtobufCPushStream *
 responses(void)
 {
 	return test_responses(&loopback__rsp__descriptor,
-			      (ProtobufCSvcClosure) on_rsp, NULL);
+			      (ProtobufCAsyncSvcClosure) on_rsp, NULL);
 }
 
 static TestUp *
@@ -414,7 +414,7 @@ on_done(const ProtobufCMethodDescriptor *m,
 static void
 new_pair(ProtobufCGrpc2Server *server, const ProtobufCGrpc2ConnOptions *copts,
 	 const ProtobufCGrpc2ConnOptions *sopts, ProtobufCGrpc2Conn **cc, ProtobufCGrpc2Conn **sc,
-	 ProtobufCSvc **client)
+	 ProtobufCAsyncSvc **client)
 {
 	*sc = protobuf_c_grpc2_conn_server_new(server, sopts);
 	*cc = protobuf_c_grpc2_conn_client_new(copts);
@@ -424,13 +424,13 @@ new_pair(ProtobufCGrpc2Server *server, const ProtobufCGrpc2ConnOptions *copts,
 }
 
 static void
-check_still_works(ProtobufCGrpc2Conn *cc, ProtobufCGrpc2Conn *sc, ProtobufCSvc *client)
+check_still_works(ProtobufCGrpc2Conn *cc, ProtobufCGrpc2Conn *sc, ProtobufCAsyncSvc *client)
 {
 	Loopback__Req req = LOOPBACK__REQ__INIT;
 
 	reset();
 	req.n = 1;
-	loopback__counter__svc__unary(client, &req, on_rsp, NULL);
+	loopback__counter__async_svc__unary(client, &req, on_rsp, NULL);
 	pump(cc, sc);
 	test_assert(rsp_count == 1 && rsp_n[0] == 2 && last_status == PROTOBUF_C_ERROR_OK);
 }
@@ -471,7 +471,7 @@ paused_error(ProtobufCPushStream *r, const ProtobufCError *error)
  */
 static void
 test_pause(ProtobufCGrpc2Conn *cc, ProtobufCGrpc2Conn *sc,
-	   ProtobufCSvc *client)
+	   ProtobufCAsyncSvc *client)
 {
 	ProtobufCPushStream *r;
 	Loopback__Req req = LOOPBACK__REQ__INIT;
@@ -483,7 +483,7 @@ test_pause(ProtobufCGrpc2Conn *cc, ProtobufCGrpc2Conn *sc,
 	r->error = paused_error;
 	req.n = 3000;
 	paused_got = paused_ended = 0;
-	loopback__counter__svc__wide(client, &req, r);
+	loopback__counter__async_svc__wide(client, &req, r);
 	pump(cc, sc);
 	got = paused_got;
 	test_assert(got > 0 && got < 1500 && !paused_ended);
@@ -537,7 +537,7 @@ many_responses(void)
 
 static void
 test_paused_producers(ProtobufCGrpc2Conn *cc, ProtobufCGrpc2Conn *sc,
-		      ProtobufCSvc *client)
+		      ProtobufCAsyncSvc *client)
 {
 	Loopback__Req req = LOOPBACK__REQ__INIT;
 	ProtobufCPushStream *r;
@@ -547,7 +547,7 @@ test_paused_producers(ProtobufCGrpc2Conn *cc, ProtobufCGrpc2Conn *sc,
 
 	/* a server's responses: stopped at about 64 KiB of 3000 */
 	req.n = -3000;
-	loopback__counter__svc__wide(client, &req, many_responses());
+	loopback__counter__async_svc__wide(client, &req, many_responses());
 	pump(cc, sc);
 	test_assert(flood.pauses == 1 && flood.next < 1000);
 	for (rounds = 0; flood.stream != NULL; rounds++) {
@@ -563,7 +563,7 @@ test_paused_producers(ProtobufCGrpc2Conn *cc, ProtobufCGrpc2Conn *sc,
 	/* the call dies while it is paused: cancelled, and resumed */
 	r = many_responses();
 	req.n = -3000;
-	loopback__counter__svc__wide(client, &req, r);
+	loopback__counter__async_svc__wide(client, &req, r);
 	pump(cc, sc);
 	flood.paused = 0;
 	flood_run(&flood, &loopback__rsp__descriptor);	/* to a pause */
@@ -581,7 +581,7 @@ test_paused_producers(ProtobufCGrpc2Conn *cc, ProtobufCGrpc2Conn *sc,
 	/* a client's requests */
 	reset();
 	in = test_up(&loopback__req__descriptor);
-	loopback__counter__svc__up(client, in->stream, on_rsp, NULL);
+	loopback__counter__async_svc__up(client, in->stream, on_rsp, NULL);
 	flood_start(&up, in->stream, 3000);
 	flood_run(&up, &loopback__req__descriptor);
 	test_assert(up.paused && up.pauses == 1 && up.next < 1000);
@@ -601,10 +601,10 @@ test_paused_producers(ProtobufCGrpc2Conn *cc, ProtobufCGrpc2Conn *sc,
 static void
 test_teardown_and_cancel(ProtobufCGrpc2Server *server, const ProtobufCGrpc2ConnOptions *copts,
 			 const ProtobufCGrpc2ConnOptions *sopts, ProtobufCGrpc2Conn *cc,
-			 ProtobufCGrpc2Conn *sc, ProtobufCSvc *client)
+			 ProtobufCGrpc2Conn *sc, ProtobufCAsyncSvc *client)
 {
 	ProtobufCGrpc2Conn *cc2, *sc2;
-	ProtobufCSvc *client2;
+	ProtobufCAsyncSvc *client2;
 	Loopback__Req req = LOOPBACK__REQ__INIT;
 	TestUp *in;
 	Loopback__Rsp late = LOOPBACK__RSP__INIT;
@@ -614,7 +614,7 @@ test_teardown_and_cancel(ProtobufCGrpc2Server *server, const ProtobufCGrpc2ConnO
 	new_pair(server, copts, sopts, &cc2, &sc2, &client2);
 	reset();
 	req.n = 1;
-	loopback__counter__svc__unary(client2, &req, on_rsp, NULL);
+	loopback__counter__async_svc__unary(client2, &req, on_rsp, NULL);
 	protobuf_c_grpc2_conn_free(cc2);
 	test_assert(rsp_count == 0 && rsp_end == 1 && last_status == PROTOBUF_C_ERROR_UNAVAILABLE);
 	protobuf_c_grpc2_conn_free(sc2);
@@ -624,7 +624,7 @@ test_teardown_and_cancel(ProtobufCGrpc2Server *server, const ProtobufCGrpc2ConnO
 	new_pair(server, copts, sopts, &cc2, &sc2, &client2);
 	reset();
 	in = new_up();
-	loopback__counter__svc__up(client2, in->stream, on_rsp, NULL);
+	loopback__counter__async_svc__up(client2, in->stream, on_rsp, NULL);
 	req.n = 5;
 	test_assert(test_send(in, &req.base));
 	pump(cc2, sc2);
@@ -645,7 +645,7 @@ test_teardown_and_cancel(ProtobufCGrpc2Server *server, const ProtobufCGrpc2ConnO
 	reset();
 	destroyed_before = server_streams_destroyed;
 	in = new_up();
-	loopback__counter__svc__both(client2, in->stream, responses());
+	loopback__counter__async_svc__both(client2, in->stream, responses());
 	req.n = 1;
 	test_send(in, &req.base);
 	pump(cc2, sc2);
@@ -665,7 +665,7 @@ test_teardown_and_cancel(ProtobufCGrpc2Server *server, const ProtobufCGrpc2ConnO
 	reset();
 	destroyed_before = server_streams_destroyed;
 	in = new_up();
-	loopback__counter__svc__both(client, in->stream, responses());
+	loopback__counter__async_svc__both(client, in->stream, responses());
 	req.n = 3;
 	test_send(in, &req.base);
 	pump(cc, sc);
@@ -685,7 +685,7 @@ test_teardown_and_cancel(ProtobufCGrpc2Server *server, const ProtobufCGrpc2ConnO
 	reset();
 	destroyed_before = server_streams_destroyed;
 	in = new_up();
-	loopback__counter__svc__early(client, in->stream, responses());
+	loopback__counter__async_svc__early(client, in->stream, responses());
 	req.n = 4;
 	test_send(in, &req.base);
 	pump(cc, sc);
@@ -700,7 +700,7 @@ test_teardown_and_cancel(ProtobufCGrpc2Server *server, const ProtobufCGrpc2ConnO
 	reset();
 	destroyed_before = server_streams_destroyed;
 	in = new_up();
-	loopback__counter__svc__reject(client, in->stream, on_rsp, NULL);
+	loopback__counter__async_svc__reject(client, in->stream, on_rsp, NULL);
 	pump(cc, sc);
 	test_assert(rsp_end == 1 && rsp_count == 0 && last_status == PROTOBUF_C_ERROR_UNKNOWN);
 	req.n = 1;
@@ -720,7 +720,7 @@ test_teardown_and_cancel(ProtobufCGrpc2Server *server, const ProtobufCGrpc2ConnO
 	held_responses = NULL;
 	held_cancels = 0;
 	in = new_up();
-	loopback__counter__svc__hold(client2, in->stream, responses());
+	loopback__counter__async_svc__hold(client2, in->stream, responses());
 	pump(cc2, sc2);
 	test_assert(held_responses != NULL && held_cancels == 0);
 	protobuf_c_grpc2_conn_free(sc2);
@@ -735,7 +735,7 @@ test_teardown_and_cancel(ProtobufCGrpc2Server *server, const ProtobufCGrpc2ConnO
 	/* 8. the application gives up on an upload: it fails on both ends */
 	reset();
 	in = new_up();
-	loopback__counter__svc__up(client, in->stream, on_rsp, NULL);
+	loopback__counter__async_svc__up(client, in->stream, on_rsp, NULL);
 	req.n = 2;
 	test_send(in, &req.base);
 	pump(cc, sc);
@@ -758,7 +758,7 @@ test_teardown_and_cancel(ProtobufCGrpc2Server *server, const ProtobufCGrpc2ConnO
 	{
 		ProtobufCPushStream *r = responses();
 
-		loopback__counter__svc__hold(client, in->stream, r);
+		loopback__counter__async_svc__hold(client, in->stream, r);
 		pump(cc, sc);
 		protobuf_c_push_stream_cancel(r);
 	}
@@ -775,7 +775,7 @@ test_teardown_and_cancel(ProtobufCGrpc2Server *server, const ProtobufCGrpc2ConnO
 	 * only; a call that completes normally frees everything */
 	reset();
 	req.n = 3;
-	loopback__counter__svc__down(client, &req, responses());
+	loopback__counter__async_svc__down(client, &req, responses());
 	pump(cc, sc);
 	test_assert(rsp_count == 3 && rsp_end == 1);
 	puts("teardown tests ok");
@@ -784,12 +784,12 @@ test_teardown_and_cancel(ProtobufCGrpc2Server *server, const ProtobufCGrpc2ConnO
 int
 main(void)
 {
-	Loopback__Counter_Svc impl = LOOPBACK__COUNTER__SVC_INIT(impl_);
+	Loopback__Counter_AsyncSvc impl = LOOPBACK__COUNTER__ASYNC_SVC_INIT(impl_);
 	ProtobufCGrpc2Server *server = protobuf_c_grpc2_server_new(NULL);
 	ProtobufCGrpc2ConnOptions copts;
 	ProtobufCGrpc2ConnOptions sopts;
 	ProtobufCGrpc2Conn *cc, *sc;
-	ProtobufCSvc *client;
+	ProtobufCAsyncSvc *client;
 	Loopback__Req req = LOOPBACK__REQ__INIT;
 	TestUp *in;
 	int i;
@@ -812,7 +812,7 @@ main(void)
 	reset();
 	req.n = 41;
 	req.text = "hello";
-	loopback__counter__svc__unary(client, &req, on_rsp, NULL);
+	loopback__counter__async_svc__unary(client, &req, on_rsp, NULL);
 	pump(cc, sc);
 	test_assert(rsp_count == 1 && rsp_n[0] == 42 && rsp_end == 0);
 	test_assert(last_status == PROTOBUF_C_ERROR_OK);
@@ -821,7 +821,7 @@ main(void)
 	/* server streaming */
 	reset();
 	req.n = 5;
-	loopback__counter__svc__down(client, &req, responses());
+	loopback__counter__async_svc__down(client, &req, responses());
 	pump(cc, sc);
 	test_assert(rsp_count == 5 && rsp_end == 1);
 	for (i = 0; i < 5; i++)
@@ -832,7 +832,7 @@ main(void)
 	/* client streaming; no first message */
 	reset();
 	in = new_up();
-	loopback__counter__svc__up(client, in->stream, on_rsp, NULL);
+	loopback__counter__async_svc__up(client, in->stream, on_rsp, NULL);
 	test_assert(in != NULL);
 	for (i = 1; i <= 3; i++) {
 		req.n = i;
@@ -850,7 +850,7 @@ main(void)
 	reset();
 	req.n = 100;
 	in = new_up();
-	loopback__counter__svc__up(client, in->stream, on_rsp, NULL);
+	loopback__counter__async_svc__up(client, in->stream, on_rsp, NULL);
 	test_send(in, &req.base);
 	req.n = 1;
 	test_send(in, &req.base);
@@ -862,7 +862,7 @@ main(void)
 	/* bidirectional: server answers while client is still sending */
 	reset();
 	in = new_up();
-	loopback__counter__svc__both(client, in->stream, responses());
+	loopback__counter__async_svc__both(client, in->stream, responses());
 	req.n = 1;
 	test_send(in, &req.base);
 	pump(cc, sc);
@@ -878,14 +878,14 @@ main(void)
 
 	/* failure: the closure gets an error */
 	reset();
-	loopback__counter__svc__fail(client, &req, on_rsp, NULL);
+	loopback__counter__async_svc__fail(client, &req, on_rsp, NULL);
 	pump(cc, sc);
 	test_assert(rsp_count == 0 && rsp_end == 1);
 	test_assert(last_status == PROTOBUF_C_ERROR_UNKNOWN);
 	test_assert(rsp_code == PROTOBUF_C_ERROR_UNKNOWN);
 	reset();
 	req.n = -1;
-	loopback__counter__svc__fail(client, &req, on_rsp, NULL);
+	loopback__counter__async_svc__fail(client, &req, on_rsp, NULL);
 	pump(cc, sc);
 	test_assert(rsp_end == 1 && rsp_code == PROTOBUF_C_ERROR_NOT_FOUND);
 	test_assert(last_status == PROTOBUF_C_ERROR_NOT_FOUND);
@@ -901,7 +901,7 @@ main(void)
 		reset();
 		req.n = 7;
 		req.text = text;
-		loopback__counter__svc__unary(client, &req, on_rsp, NULL);
+		loopback__counter__async_svc__unary(client, &req, on_rsp, NULL);
 		pump(cc, sc);
 		test_assert(rsp_count == 1 && rsp_n[0] == 8 && last_status == PROTOBUF_C_ERROR_OK);
 		free(text);

@@ -19,8 +19,8 @@
 /* ---- the service: says who is calling ---- */
 
 static void
-greeter_say_hello(Example__Greeter_Svc *s, const Example__HelloRequest *req,
-		  Example__HelloReply_SvcClosure cl, void *d)
+greeter_say_hello(Example__Greeter_AsyncSvc *s, const Example__HelloRequest *req,
+		  Example__HelloReply_AsyncSvcClosure cl, void *d)
 {
 	Example__HelloReply reply = EXAMPLE__HELLO_REPLY__INIT;
 	const char *p = protobuf_c_grpc2_current_call_principal();
@@ -33,7 +33,7 @@ greeter_say_hello(Example__Greeter_Svc *s, const Example__HelloRequest *req,
 }
 
 static void
-greeter_say_hello_many(Example__Greeter_Svc *s,
+greeter_say_hello_many(Example__Greeter_AsyncSvc *s,
 		       const Example__HelloRequest *req,
 		       ProtobufCPushStream *responses)
 {
@@ -42,8 +42,8 @@ greeter_say_hello_many(Example__Greeter_Svc *s,
 }
 
 static void
-greeter_collect(Example__Greeter_Svc *s, ProtobufCPushStream *requests,
-		Example__HelloReply_SvcClosure cl, void *d)
+greeter_collect(Example__Greeter_AsyncSvc *s, ProtobufCPushStream *requests,
+		Example__HelloReply_AsyncSvcClosure cl, void *d)
 {
 	(void) s;
 	protobuf_c_push_stream_discard(requests);
@@ -150,8 +150,8 @@ on_reply(const Example__HelloReply *r, const ProtobufCError *error, void *ud)
 int
 main(void)
 {
-	ProtobufCSvc *services[] = { NULL };
-	Example__Greeter_Svc greeter = EXAMPLE__GREETER__SVC_INIT(greeter_);
+	ProtobufCAsyncSvc *services[] = { NULL };
+	Example__Greeter_AsyncSvc greeter = EXAMPLE__GREETER__ASYNC_SVC_INIT(greeter_);
 	unsigned ports[2];
 	size_t i;
 
@@ -186,7 +186,7 @@ main(void)
 		Case *cs = &cases[i];
 		ProtobufCGrpc2ClientOptions co = PROTOBUF_C_GRPC2_CLIENT_OPTIONS_INIT;
 		Example__HelloRequest req = EXAMPLE__HELLO_REQUEST__INIT;
-		ProtobufCSvc *svc;
+		ProtobufCAsyncSvc *svc;
 		char name[16];
 
 		co.host = "127.0.0.1";
@@ -202,7 +202,7 @@ main(void)
 			cs->client, &example__greeter__svc_descriptor);
 		snprintf(name, sizeof name, "c%zu", i);
 		req.name = name;
-		example__greeter__svc__say_hello(svc, &req, on_reply, cs);
+		example__greeter__async_svc__say_hello(svc, &req, on_reply, cs);
 	}
 
 	test_loop_run(loop);

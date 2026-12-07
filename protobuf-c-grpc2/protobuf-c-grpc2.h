@@ -1,7 +1,7 @@
 /*
  * protobuf-c-grpc2: gRPC over HTTP/2 for protobuf-c, built on nghttp2-v2.
  *
- * Servers and clients are both described using the standard ProtobufCSvc
+ * Servers and clients are both described using the standard ProtobufCAsyncSvc
  * interface; streaming methods use ProtobufCPushStream (see
  * protobuf-c-streams.h). Most programs give a server or client an I/O system and
  * let it run its own connections (see README.md).
@@ -120,7 +120,7 @@ void protobuf_c_grpc2_server_free(ProtobufCGrpc2Server *server);
  * Returns 0, or -1 if the descriptor has no name (CODE_SIZE) or the name is
  * already registered.
  */
-int protobuf_c_grpc2_server_add_service(ProtobufCGrpc2Server *server, ProtobufCSvc *service);
+int protobuf_c_grpc2_server_add_service(ProtobufCGrpc2Server *server, ProtobufCAsyncSvc *service);
 
 /* ------------------------------------------------------------------ */
 /* Servers and clients that run their own connections */
@@ -131,7 +131,7 @@ int protobuf_c_grpc2_server_add_service(ProtobufCGrpc2Server *server, ProtobufCS
  * that listens needs `io`.
  *
  *   ProtobufCGrpc2ServerOptions o = PROTOBUF_C_GRPC2_SERVER_OPTIONS_INIT;
- *   ProtobufCSvc *services[] = { &my_service.base };
+ *   ProtobufCAsyncSvc *services[] = { &my_service.base };
  *   o.services = services;
  *   o.n_services = 1;
  *   o.io = protobuf_c_grpc2_io_system_new_uv(&uv_options);    // -uv library
@@ -144,7 +144,7 @@ struct ProtobufCGrpc2ServerOptions {
 	size_t struct_size;
 	/** The services to serve, looked up by full name; the array is copied
 	 *  but the services are not and must outlive the server. */
-	ProtobufCSvc *const *services;
+	ProtobufCAsyncSvc *const *services;
 	size_t n_services;
 	/**
 	 * The event loop (see protobuf-c-grpc2-io.h). Ownership passes to the
@@ -295,7 +295,7 @@ typedef struct ProtobufCGrpc2Client ProtobufCGrpc2Client;
  *   o.io = protobuf_c_grpc2_io_system_new_uv(&uv_options);
  *   o.secure_transport = protobuf_c_grpc2_secure_transport_system_new_openssl(&ssl_options);
  *   ProtobufCGrpc2Client *client = protobuf_c_grpc2_client_new(&o);
- *   ProtobufCSvc *svc = protobuf_c_grpc2_client_get_service(client, &desc);
+ *   ProtobufCAsyncSvc *svc = protobuf_c_grpc2_client_get_service(client, &desc);
  */
 typedef struct ProtobufCGrpc2ClientOptions {
 	/** sizeof(ProtobufCGrpc2ClientOptions). */
@@ -390,7 +390,7 @@ ProtobufCGrpc2Client *protobuf_c_grpc2_client_new(
 	const ProtobufCGrpc2ClientOptions *options);
 
 /**
- * A ProtobufCSvc for `descriptor` that talks to the server through this
+ * A ProtobufCAsyncSvc for `descriptor` that talks to the server through this
  * client. The handle stays valid across reconnects and is owned by the
  * client (do not free it). Use protobuf_c_grpc2_client_service_set_timeout_ms()
  * on it for deadlines.
@@ -415,7 +415,7 @@ ProtobufCGrpc2Client *protobuf_c_grpc2_client_new(
  * stop writing: see protobuf_c_grpc2_server_add_service(), whose rules for a
  * stream of responses apply to it too.
  */
-ProtobufCSvc *protobuf_c_grpc2_client_get_service(
+ProtobufCAsyncSvc *protobuf_c_grpc2_client_get_service(
 	ProtobufCGrpc2Client *client,
 	const ProtobufCSvcDescriptor *descriptor);
 
@@ -428,7 +428,7 @@ ProtobufCSvc *protobuf_c_grpc2_client_get_service(
  * protobuf_c_grpc2_client_get_service(). Returns -1 if `service` is not a
  * client service of this library.
  */
-int protobuf_c_grpc2_client_service_set_timeout_ms(ProtobufCSvc *service,
+int protobuf_c_grpc2_client_service_set_timeout_ms(ProtobufCAsyncSvc *service,
 						   uint64_t timeout_ms);
 
 /**
@@ -468,7 +468,7 @@ typedef void (*ProtobufCGrpc2BeginCallFn)(
  * program with one thread need not set `begin_call` to learn it:
  *
  *   int64_t id = protobuf_c_grpc2_client_next_call_id(client);
- *   example__greeter__svc__say_hello(svc, &req, on_reply, data);
+ *   example__greeter__async_svc__say_hello(svc, &req, on_reply, data);
  *   ... protobuf_c_grpc2_client_cancel(client, id);
  *
  * Every call takes an ID, those that fail at once included. Not for a
@@ -503,14 +503,14 @@ void protobuf_c_grpc2_client_cancel(ProtobufCGrpc2Client *client,
  *   protobuf_c_grpc2_client_caller_init(&caller, handle);
  *   caller.status = on_status;
  *   caller.data = state;
- *   example__greeter__svc__say_hello(&caller.service, &req, on_reply, state);
+ *   example__greeter__async_svc__say_hello(&caller.service, &req, on_reply, state);
  *
  * A call takes what it needs from the caller as it is made, so the caller may
  * go away (or be changed) while the call is in flight. Several threads may use
  * one caller (of a `thread_safe` client) as long as none changes it.
  */
 typedef struct ProtobufCGrpc2ClientCaller {
-	ProtobufCSvc service;	/* call through this */
+	ProtobufCAsyncSvc service;	/* call through this */
 	size_t struct_size;
 	/** Timeout (ms, 0 = none); starts as that of the handle. */
 	uint64_t timeout_ms;
@@ -530,7 +530,7 @@ typedef struct ProtobufCGrpc2ClientCaller {
 	 */
 	ProtobufCGrpc2StatusFn status;
 	void *data;			/* passed to the callbacks */
-	ProtobufCSvc *handle;	/* private */
+	ProtobufCAsyncSvc *handle;	/* private */
 } ProtobufCGrpc2ClientCaller;
 
 /**
@@ -542,7 +542,7 @@ typedef struct ProtobufCGrpc2ClientCaller {
 						  (handle))
 int protobuf_c_grpc2_client_caller_init_sized(
 	ProtobufCGrpc2ClientCaller *caller, size_t struct_size,
-	ProtobufCSvc *handle);
+	ProtobufCAsyncSvc *handle);
 
 /* ------------------------------------------------------------------ */
 /* Statistics (see protobuf-c-grpc2-stats.h) */

@@ -73,8 +73,8 @@ latch_wait(Latch *l)
 /* ---- the service the server offers (runs on the RPC thread) ---- */
 
 static void
-greeter_say_hello(Example__Greeter_Svc *s, const Example__HelloRequest *req,
-		  Example__HelloReply_SvcClosure closure, void *closure_data)
+greeter_say_hello(Example__Greeter_AsyncSvc *s, const Example__HelloRequest *req,
+		  Example__HelloReply_AsyncSvcClosure closure, void *closure_data)
 {
 	Example__HelloReply reply = EXAMPLE__HELLO_REPLY__INIT;
 	char text[256];
@@ -95,7 +95,7 @@ static const ProtobufCError unimplemented = {
 };
 
 static void
-greeter_say_hello_many(Example__Greeter_Svc *s,
+greeter_say_hello_many(Example__Greeter_AsyncSvc *s,
 		       const Example__HelloRequest *req,
 		       ProtobufCPushStream *responses)
 {
@@ -104,8 +104,8 @@ greeter_say_hello_many(Example__Greeter_Svc *s,
 }
 
 static void
-greeter_collect(Example__Greeter_Svc *s, ProtobufCPushStream *requests,
-		Example__HelloReply_SvcClosure closure, void *closure_data)
+greeter_collect(Example__Greeter_AsyncSvc *s, ProtobufCPushStream *requests,
+		Example__HelloReply_AsyncSvcClosure closure, void *closure_data)
 {
 	(void) s;
 	protobuf_c_push_stream_discard(requests);
@@ -121,7 +121,7 @@ typedef struct {
 	/* out, once `ready` is signalled */
 	Latch ready;
 	int failed;				/* it could not start */
-	ProtobufCSvc *greeter;		/* client handle: any thread */
+	ProtobufCAsyncSvc *greeter;		/* client handle: any thread */
 	ProtobufCGrpc2IoSystem *io;		/* for post() */
 	/* the RPC thread's own */
 	pthread_t thread;
@@ -180,8 +180,8 @@ static void *
 rpc_thread_main(void *arg)
 {
 	RpcThread *r = arg;
-	Example__Greeter_Svc greeter = EXAMPLE__GREETER__SVC_INIT(greeter_);
-	ProtobufCSvc *services[] = { &greeter.base };
+	Example__Greeter_AsyncSvc greeter = EXAMPLE__GREETER__ASYNC_SVC_INIT(greeter_);
+	ProtobufCAsyncSvc *services[] = { &greeter.base };
 	ProtobufCGrpc2ServerOptions so = PROTOBUF_C_GRPC2_SERVER_OPTIONS_INIT;
 	ProtobufCGrpc2ClientOptions co = PROTOBUF_C_GRPC2_CLIENT_OPTIONS_INIT;
 	ProtobufCGrpc2PollOptions po = PROTOBUF_C_GRPC2_POLL_OPTIONS_INIT;
@@ -345,7 +345,7 @@ user_thread(void *arg)
 
 		/* from this thread, as from any: the request is copied and
 		 * handed to the RPC thread */
-		example__greeter__svc__say_hello(u->rpc->greeter, &req, on_reply, &w);
+		example__greeter__async_svc__say_hello(u->rpc->greeter, &req, on_reply, &w);
 
 		pthread_mutex_lock(&w.mutex);
 		while (!w.done)

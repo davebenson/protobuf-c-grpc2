@@ -9,7 +9,7 @@
  *    protobuf_c_grpc2_conn_server_new() for each accepted connection;
  *  - client: protobuf_c_grpc2_conn_client_new() (its options are
  *    initialised with PROTOBUF_C_GRPC2_CONN_OPTIONS_INIT), then
- *    protobuf_c_grpc2_conn_client_service() for a ProtobufCSvc to use
+ *    protobuf_c_grpc2_conn_client_service() for a ProtobufCAsyncSvc to use
  *    with the generated callers;
  *  - both: feed the bytes received to protobuf_c_grpc2_conn_read(), send
  *    what protobuf_c_grpc2_conn_write() gives, and call
@@ -140,14 +140,14 @@ int64_t protobuf_c_grpc2_conn_get_timeout_ns(const ProtobufCGrpc2Conn *conn);
 int protobuf_c_grpc2_conn_handle_expiry(ProtobufCGrpc2Conn *conn);
 
 /**
- * A ProtobufCSvc for `descriptor` that makes its calls on this client
+ * A ProtobufCAsyncSvc for `descriptor` that makes its calls on this client
  * connection. Calls behave as those of any client: see
  * protobuf_c_grpc2_client_get_service().
  *
  * The service is owned by the connection and is freed with it; calling
- * protobuf_c_svc_destroy() on it is a no-op.
+ * protobuf_c_async_svc_destroy() on it is a no-op.
  */
-ProtobufCSvc *protobuf_c_grpc2_conn_client_service(
+ProtobufCAsyncSvc *protobuf_c_grpc2_conn_client_service(
 	ProtobufCGrpc2Conn *conn,
 	const ProtobufCSvcDescriptor *descriptor);
 

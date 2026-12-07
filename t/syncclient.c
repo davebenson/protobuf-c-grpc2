@@ -28,14 +28,14 @@ enum { M_SAY_HELLO, M_SAY_HELLO_MANY, M_COLLECT };
 /* calls of "park" are answered only as the server stops */
 #define MAX_PARKED 16
 static struct {
-	Example__HelloReply_SvcClosure cl;
+	Example__HelloReply_AsyncSvcClosure cl;
 	void *d;
 } parked[MAX_PARKED];
 static int n_parked;
 
 static void
-greeter_say_hello(Example__Greeter_Svc *s, const Example__HelloRequest *req,
-		  Example__HelloReply_SvcClosure cl, void *d)
+greeter_say_hello(Example__Greeter_AsyncSvc *s, const Example__HelloRequest *req,
+		  Example__HelloReply_AsyncSvcClosure cl, void *d)
 {
 	static const ProtobufCError not_found = {
 		PROTOBUF_C_ERROR_NOT_FOUND, "nobody of that name"
@@ -117,7 +117,7 @@ feed_start(int count, ProtobufCPushStream *responses)
 }
 
 static void
-greeter_say_hello_many(Example__Greeter_Svc *s,
+greeter_say_hello_many(Example__Greeter_AsyncSvc *s,
 		       const Example__HelloRequest *req,
 		       ProtobufCPushStream *responses)
 {
@@ -146,7 +146,7 @@ typedef struct {
 	int n;
 	long bytes;
 	int answered;
-	Example__HelloReply_SvcClosure cl;
+	Example__HelloReply_AsyncSvcClosure cl;
 	void *d;
 } Collect;
 
@@ -202,8 +202,8 @@ collect_destroy(ProtobufCPushStream *st)
 }
 
 static void
-greeter_collect(Example__Greeter_Svc *s, ProtobufCPushStream *requests,
-		Example__HelloReply_SvcClosure cl, void *d)
+greeter_collect(Example__Greeter_AsyncSvc *s, ProtobufCPushStream *requests,
+		Example__HelloReply_AsyncSvcClosure cl, void *d)
 {
 	Collect *c = calloc(1, sizeof(*c));
 	(void) s;
@@ -241,7 +241,7 @@ both_error(ProtobufCPushStream *st, const ProtobufCError *error)
 }
 
 static void
-counter_both(Loopback__Counter_Svc *s, ProtobufCPushStream *requests,
+counter_both(Loopback__Counter_AsyncSvc *s, ProtobufCPushStream *requests,
 	     ProtobufCPushStream *responses)
 {
 	(void) s;
@@ -261,16 +261,16 @@ static ProtobufCGrpc2Server *server;
 static void *
 serve(void *unused)
 {
-	static Example__Greeter_Svc greeter;
-	static Loopback__Counter_Svc counter;	/* only Both is called */
-	ProtobufCSvc *services[] = { &greeter.base, &counter.base };
+	static Example__Greeter_AsyncSvc greeter;
+	static Loopback__Counter_AsyncSvc counter;	/* only Both is called */
+	ProtobufCAsyncSvc *services[] = { &greeter.base, &counter.base };
 	ProtobufCGrpc2ServerOptions o = PROTOBUF_C_GRPC2_SERVER_OPTIONS_INIT;
 	TestLoop *loop = test_loop_new();
 	(void) unused;
 
 	test_assert(loop != NULL);
-	greeter = (Example__Greeter_Svc) EXAMPLE__GREETER__SVC_INIT(greeter_);
-	loopback__counter__svc_init(&counter, NULL);
+	greeter = (Example__Greeter_AsyncSvc) EXAMPLE__GREETER__ASYNC_SVC_INIT(greeter_);
+	loopback__counter__async_svc_init(&counter, NULL);
 	counter.both = counter_both;
 	o.services = services;
 	o.n_services = 2;

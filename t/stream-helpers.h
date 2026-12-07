@@ -2,7 +2,7 @@
  * The caller's side of streams, for tests.
  *
  * test_responses() makes a stream of responses that reports to a function of
- * the shape of ProtobufCSvcClosure: each message as (message, NULL), end() as
+ * the shape of ProtobufCAsyncSvcClosure: each message as (message, NULL), end() as
  * (NULL, NULL), and error() as (NULL, error).
  *
  * A TestUp holds a stream of requests, to be made before the call, and notes
@@ -16,7 +16,7 @@
 #include "t/test-assert.h"
 
 typedef struct {
-	ProtobufCSvcClosure fn;
+	ProtobufCAsyncSvcClosure fn;
 	void *data;
 } TestResponses;
 
@@ -51,7 +51,7 @@ test_responses_destroy(ProtobufCPushStream *s)
 }
 
 static inline ProtobufCPushStream *
-test_responses(const ProtobufCMessageDescriptor *desc, ProtobufCSvcClosure fn,
+test_responses(const ProtobufCMessageDescriptor *desc, ProtobufCAsyncSvcClosure fn,
 	       void *data)
 {
 	ProtobufCPushStream *s = protobuf_c_push_stream_alloc(desc, NULL);

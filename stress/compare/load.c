@@ -25,7 +25,7 @@
 
 typedef struct {
 	ProtobufCGrpc2Client *client;
-	ProtobufCSvc *service;
+	ProtobufCAsyncSvc *service;
 	int pending;
 } Conn;
 
@@ -84,7 +84,7 @@ call(Conn *c)
 	q.first_name = (char *) first;
 	q.last_name = (char *) last;
 	c->pending++;
-	stress__stress__svc__lookup(c->service, &q, address_stream(c));
+	stress__stress__async_svc__lookup(c->service, &q, address_stream(c));
 }
 
 static void

@@ -18,8 +18,8 @@ typedef struct ProtobufCGrpc2Reflection ProtobufCGrpc2Reflection;
 
 struct ProtobufCGrpc2Reflection {
 	ProtobufCGrpc2Server *server;
-	ProtobufCSvc v1;
-	ProtobufCSvc v1alpha;
+	ProtobufCAsyncSvc v1;
+	ProtobufCAsyncSvc v1alpha;
 	/* the same service under its old name */
 	ProtobufCServiceDescriptor v1alpha_service;
 	ProtobufCSvcDescriptor v1alpha_descriptor;
@@ -418,7 +418,7 @@ stream_destroy(ProtobufCPushStream *stream)
 }
 
 static void
-reflection_invoke(const ProtobufCInvokeData *data, ProtobufCGrpc2Reflection *r)
+reflection_invoke(const ProtobufCAsyncInvokeData *data, ProtobufCGrpc2Reflection *r)
 {
 	Stream *s = calloc(1, sizeof *s);
 
@@ -441,7 +441,7 @@ reflection_invoke(const ProtobufCInvokeData *data, ProtobufCGrpc2Reflection *r)
 }
 
 static void
-v1_invoke(ProtobufCSvc *service, const ProtobufCInvokeData *data)
+v1_invoke(ProtobufCAsyncSvc *service, const ProtobufCAsyncInvokeData *data)
 {
 	ProtobufCGrpc2Reflection *r = (ProtobufCGrpc2Reflection *)
 		((char *) service - offsetof(ProtobufCGrpc2Reflection, v1));
@@ -450,7 +450,7 @@ v1_invoke(ProtobufCSvc *service, const ProtobufCInvokeData *data)
 }
 
 static void
-v1alpha_invoke(ProtobufCSvc *service, const ProtobufCInvokeData *data)
+v1alpha_invoke(ProtobufCAsyncSvc *service, const ProtobufCAsyncInvokeData *data)
 {
 	ProtobufCGrpc2Reflection *r = (ProtobufCGrpc2Reflection *)
 		((char *) service - offsetof(ProtobufCGrpc2Reflection, v1alpha));
@@ -459,7 +459,7 @@ v1alpha_invoke(ProtobufCSvc *service, const ProtobufCInvokeData *data)
 }
 
 static void
-no_destroy(ProtobufCSvc *service)
+no_destroy(ProtobufCAsyncSvc *service)
 {
 	(void) service;
 }

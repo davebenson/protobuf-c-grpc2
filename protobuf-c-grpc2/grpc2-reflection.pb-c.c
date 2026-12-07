@@ -999,22 +999,22 @@ void pbc_grpc2__reflection__server_reflection__init (PbcGrpc2__Reflection__Serve
                                      &pbc_grpc2__reflection__server_reflection__descriptor,
                                      (ProtobufCServiceDestroy) destroy);
 }
-void pbc_grpc2__reflection__server_reflection__svc__server_reflection_info(ProtobufCSvc *service,
-                                                                           ProtobufCPushStream *requests,
-                                                                           ProtobufCPushStream *responses)
+void pbc_grpc2__reflection__server_reflection__async_svc__server_reflection_info(ProtobufCAsyncSvc *service,
+                                                                                 ProtobufCPushStream *requests,
+                                                                                 ProtobufCPushStream *responses)
 {
-  ProtobufCInvokeData data = { sizeof(ProtobufCInvokeData), 0,
+  ProtobufCAsyncInvokeData data = { sizeof(ProtobufCAsyncInvokeData), 0,
     NULL, requests, responses,
     NULL, NULL };
   assert(service->descriptor == &pbc_grpc2__reflection__server_reflection__svc_descriptor);
   service->invoke(service, &data);
 }
-void pbc_grpc2__reflection__server_reflection__svc_init (PbcGrpc2__Reflection__ServerReflection_Svc *service,
-                                                     PbcGrpc2__Reflection__ServerReflection_SvcDestroy destroy)
+void pbc_grpc2__reflection__server_reflection__async_svc_init (PbcGrpc2__Reflection__ServerReflection_AsyncSvc *service,
+                                                     PbcGrpc2__Reflection__ServerReflection_AsyncSvcDestroy destroy)
 {
-  protobuf_c_svc_generated_init (&service->base,
+  protobuf_c_async_svc_generated_init (&service->base,
                                      &pbc_grpc2__reflection__server_reflection__svc_descriptor,
-                                     (ProtobufCSvcDestroy) destroy);
+                                     (ProtobufCAsyncSvcDestroy) destroy);
 }
 void pbc_grpc2__reflection__server_reflection__sync_svc_init (PbcGrpc2__Reflection__ServerReflection_SyncSvc *service,
                                                           PbcGrpc2__Reflection__ServerReflection_SyncSvcDestroy destroy)
