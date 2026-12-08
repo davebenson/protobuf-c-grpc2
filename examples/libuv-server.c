@@ -62,7 +62,9 @@ many_tick(uv_timer_t *t)
 	ManyState *st = (ManyState *) t;
 
 	if (st->cancelled) {		/* the call is over: stop */
-		ProtobufCError error = { PROTOBUF_C_ERROR_CANCELLED, NULL };
+		ProtobufCError error =
+			PROTOBUF_C_ERROR_MAKE(PROTOBUF_C_ERROR_CANCELLED,
+					      NULL);
 
 		protobuf_c_push_stream_error(st->responses, &error);
 	} else if (st->sent < st->total) {

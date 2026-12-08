@@ -37,9 +37,9 @@ static void
 greeter_say_hello(Example__Greeter_AsyncSvc *s, const Example__HelloRequest *req,
 		  Example__HelloReply_AsyncSvcClosure cl, void *d)
 {
-	static const ProtobufCError not_found = {
-		PROTOBUF_C_ERROR_NOT_FOUND, "nobody of that name"
-	};
+	static const ProtobufCError not_found =
+		PROTOBUF_C_ERROR_MAKE(PROTOBUF_C_ERROR_NOT_FOUND,
+				      "nobody of that name");
 	Example__HelloReply reply = EXAMPLE__HELLO_REPLY__INIT;
 	char text[128];
 	(void) s;
@@ -127,9 +127,9 @@ greeter_say_hello_many(Example__Greeter_AsyncSvc *s,
 		return;
 	}
 	if (strcmp(req->name, "fail") == 0) {
-		static const ProtobufCError broke = {
-			PROTOBUF_C_ERROR_ABORTED, "broke off"
-		};
+		static const ProtobufCError broke =
+			PROTOBUF_C_ERROR_MAKE(PROTOBUF_C_ERROR_ABORTED,
+					      "broke off");
 		Example__HelloReply reply = EXAMPLE__HELLO_REPLY__INIT;
 
 		reply.message = "one";
@@ -161,9 +161,9 @@ collect_message(ProtobufCPushStream *st, const ProtobufCMessage *m)
 	c->n++;
 	c->bytes += (long) strlen(req->name);
 	if (strcmp(req->name, "reject") == 0 && !c->answered) {
-		static const ProtobufCError no = {
-			PROTOBUF_C_ERROR_PERMISSION_DENIED, "not you"
-		};
+		static const ProtobufCError no =
+			PROTOBUF_C_ERROR_MAKE(PROTOBUF_C_ERROR_PERMISSION_DENIED,
+					      "not you");
 
 		c->answered = 1;
 		c->cl(NULL, &no, c->d);
@@ -312,7 +312,7 @@ static ProtobufCSyncCallResult
 invoke_result(ProtobufCSyncSvc *service, unsigned method,
 	      const ProtobufCMessage *input, ProtobufCPullStream *requests)
 {
-	ProtobufCSyncCallResult r = { { PROTOBUF_C_ERROR_OK, NULL }, NULL };
+	ProtobufCSyncCallResult r = { PROTOBUF_C_ERROR_INIT, NULL };
 	ProtobufCSyncInvokeData d = { sizeof d, method, input, requests, &r,
 				      NULL };
 

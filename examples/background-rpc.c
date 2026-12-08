@@ -90,9 +90,9 @@ greeter_say_hello(Example__Greeter_AsyncSvc *s, const Example__HelloRequest *req
 }
 
 /* the other two are not implemented here */
-static const ProtobufCError unimplemented = {
-	PROTOBUF_C_ERROR_UNIMPLEMENTED, "not implemented"
-};
+static const ProtobufCError unimplemented =
+	PROTOBUF_C_ERROR_MAKE(PROTOBUF_C_ERROR_UNIMPLEMENTED,
+			      "not implemented");
 
 static void
 greeter_say_hello_many(Example__Greeter_AsyncSvc *s,

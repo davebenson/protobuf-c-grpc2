@@ -28,9 +28,9 @@ static int n_ops, next_op, failures;
 static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t cond = PTHREAD_COND_INITIALIZER;
 
-static const ProtobufCError no_memory = {
-	PROTOBUF_C_ERROR_RESOURCE_EXHAUSTED, "out of memory"
-};
+static const ProtobufCError no_memory =
+	PROTOBUF_C_ERROR_MAKE(PROTOBUF_C_ERROR_RESOURCE_EXHAUSTED,
+			      "out of memory");
 
 /* ---- the operations ---- */
 
@@ -58,7 +58,7 @@ do_list(const FilesOp *op)
 			printf("%s\n", l->names[i]);
 	report(op, &error);
 	protobuf_c_sync_svc_free_message(store, l);
-	protobuf_c_sync_error_clear(&error);
+	protobuf_c_error_clear(&error);
 }
 
 typedef struct {
@@ -112,7 +112,7 @@ do_put(const FilesOp *op)
 	summary = files__file_store__sync_svc__upload(store, source, &error);
 	report(op, &error);
 	protobuf_c_sync_svc_free_message(store, summary);
-	protobuf_c_sync_error_clear(&error);
+	protobuf_c_error_clear(&error);
 }
 
 static void *

@@ -159,7 +159,9 @@ response_run(void *arg)
 	Response *r = arg;
 	SafeClosure *sc = r->sc;
 	ProtobufCMessage *m = NULL;
-	ProtobufCError error = { r->parcel.code, r->parcel.text };
+	ProtobufCError error =
+		PROTOBUF_C_ERROR_MAKE(r->parcel.code,
+				      r->parcel.text);
 
 	/* a response that cannot be unpacked (it was packed from a valid
 	 * message, so only out of memory) ends the call as a failure */
@@ -233,7 +235,9 @@ stream_op_run(void *arg)
 {
 	StreamOp *op = arg;
 	ResponseStream *rs = op->rs;
-	ProtobufCError error = { op->parcel.code, op->parcel.text };
+	ProtobufCError error =
+		PROTOBUF_C_ERROR_MAKE(op->parcel.code,
+				      op->parcel.text);
 	ProtobufCMessage *m;
 
 	if (op->last) {
@@ -316,9 +320,9 @@ responses_end(ProtobufCPushStream *stream)
 static void
 responses_error(ProtobufCPushStream *stream, const ProtobufCError *error)
 {
-	static const ProtobufCError unknown = {
-		PROTOBUF_C_ERROR_UNKNOWN, "method failed"
-	};
+	static const ProtobufCError unknown =
+		PROTOBUF_C_ERROR_MAKE(PROTOBUF_C_ERROR_UNKNOWN,
+				      "method failed");
 
 	/* a failure must never look like success */
 	responses_finish(stream, error != NULL ? error : &unknown);

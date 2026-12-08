@@ -261,7 +261,9 @@ The response closure gets the error too, and a response stream gets it by its
 **Servers** choose a status by giving a `ProtobufCError` to their closure, or to
 `protobuf_c_push_stream_error()`:
 
-    ProtobufCError e = { PROTOBUF_C_ERROR_NOT_FOUND, "no such file" };
+    ProtobufCError e =
+    	PROTOBUF_C_ERROR_MAKE(PROTOBUF_C_ERROR_NOT_FOUND,
+    			      "no such file");
     closure(NULL, &e, closure_data);
 
 The richer error model (`grpc-status-details-bin`) is not supported.

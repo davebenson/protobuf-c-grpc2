@@ -365,7 +365,7 @@ worker(void *unused)
 						  &error);
 	test_assert(error.code == PROTOBUF_C_ERROR_CANCELLED);
 	test_assert(reply == NULL);
-	protobuf_c_sync_error_clear(&error);
+	protobuf_c_error_clear(&error);
 
 	/* cancel from this thread a call the loop may or may not have */
 	say_hello(svc, "park-w", &r_worker, 0);
@@ -379,7 +379,7 @@ worker(void *unused)
 						  &error);
 	test_assert(error.code == PROTOBUF_C_ERROR_CANCELLED);
 	test_assert(reply == NULL);
-	protobuf_c_sync_error_clear(&error);
+	protobuf_c_error_clear(&error);
 	atomic_store(&worker_done, 1);
 	return NULL;
 }

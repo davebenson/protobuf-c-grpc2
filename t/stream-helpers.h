@@ -116,7 +116,9 @@ test_end(TestUp *up)
 static inline void
 test_abort(TestUp *up)
 {
-	ProtobufCError error = { PROTOBUF_C_ERROR_CANCELLED, "given up" };
+	ProtobufCError error =
+		PROTOBUF_C_ERROR_MAKE(PROTOBUF_C_ERROR_CANCELLED,
+				      "given up");
 
 	protobuf_c_push_stream_error(up->stream, &error);
 	free(up);

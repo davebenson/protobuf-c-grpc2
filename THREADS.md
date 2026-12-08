@@ -61,7 +61,7 @@ the method and ending `__sync`:
         fprintf(stderr, "%s: %s\n", protobuf_c_grpc2_status_name(error.code),
                 error.message ? error.message : "");
     protobuf_c_sync_svc_free_message(svc, reply);
-    protobuf_c_sync_error_clear(&error);
+    protobuf_c_error_clear(&error);
 
 The response is a copy in one allocation: do not free parts of it, or give it
 to `protobuf_c_message_free_unpacked()`. A `ProtobufCGrpc2SyncCaller` sets a

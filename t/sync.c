@@ -262,7 +262,7 @@ expect(ProtobufCSyncSvc *service, const char *name, ProtobufCErrorCode status)
 	test_assert(error.code == status);
 	test_assert((r != NULL) == (status == PROTOBUF_C_ERROR_OK));
 	protobuf_c_sync_svc_free_message(service, r);
-	protobuf_c_sync_error_clear(&error);
+	protobuf_c_error_clear(&error);
 	test_assert(error.code == PROTOBUF_C_ERROR_OK && error.message == NULL);
 }
 
@@ -312,7 +312,7 @@ worker(void *unused)
 
 	r = say(ssvc, "none", &error);
 	test_assert(error.code != PROTOBUF_C_ERROR_OK && r == NULL);
-	protobuf_c_sync_error_clear(&error);
+	protobuf_c_error_clear(&error);
 
 	/* a caller's timeout applies, and its status has run on return */
 	test_assert(protobuf_c_grpc2_sync_caller_init(&caller, ssvc) == 0);
@@ -367,7 +367,7 @@ call_done(const ProtobufCMethodDescriptor *method,
 	if (r == NULL && error.code == PROTOBUF_C_ERROR_FAILED_PRECONDITION)
 		atomic_store(&refused_in_callback, 1);
 	protobuf_c_sync_svc_free_message(ssvc, r);
-	protobuf_c_sync_error_clear(&error);
+	protobuf_c_error_clear(&error);
 }
 
 /* ---- running it ---- */

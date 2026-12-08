@@ -232,7 +232,10 @@ result_error(ProtobufCErrorCode code, const char *message)
 		size_t n = strlen(message) + 1;
 		char *copy = malloc(n);
 
-		r.error.message = copy != NULL ? memcpy(copy, message, n) : NULL;
+		if (copy != NULL) {
+			r.error.message = memcpy(copy, message, n);
+			r.error.flags = PROTOBUF_C_ERROR_MESSAGE_OWNED;
+		}
 	}
 	return r;
 }
@@ -734,9 +737,9 @@ requests_drained(void *data)
 static void
 requests_close(Stream *s, bool complete)
 {
-	static const ProtobufCError cancelled = {
-		PROTOBUF_C_ERROR_CANCELLED, "cancelled"
-	};
+	static const ProtobufCError cancelled =
+		PROTOBUF_C_ERROR_MAKE(PROTOBUF_C_ERROR_CANCELLED,
+				      "cancelled");
 
 	if (s->up != NULL) {
 		if (complete)

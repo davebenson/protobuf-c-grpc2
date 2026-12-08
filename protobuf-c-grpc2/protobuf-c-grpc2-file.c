@@ -546,7 +546,9 @@ writer_finish(Writer *w, const ProtobufCError *error)
 	if (error != NULL) {
 		w->done(error, w->data);
 	} else if (w->failure.code != PROTOBUF_C_ERROR_OK) {
-		ProtobufCError e = { w->failure.code, w->failure.text };
+		ProtobufCError e =
+			PROTOBUF_C_ERROR_MAKE(w->failure.code,
+					      w->failure.text);
 
 		w->done(&e, w->data);
 	} else {

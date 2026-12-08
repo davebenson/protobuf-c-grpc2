@@ -63,9 +63,9 @@ on_summary(const Files__Summary *summary, const ProtobufCError *error,
 	op_done(data, error);
 }
 
-static const ProtobufCError no_memory = {
-	PROTOBUF_C_ERROR_RESOURCE_EXHAUSTED, "out of memory"
-};
+static const ProtobufCError no_memory =
+	PROTOBUF_C_ERROR_MAKE(PROTOBUF_C_ERROR_RESOURCE_EXHAUSTED,
+			      "out of memory");
 
 static void
 start(const FilesOp *op)

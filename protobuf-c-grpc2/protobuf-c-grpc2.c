@@ -862,7 +862,9 @@ server_finish_requests(Call *c, int code, const char *message)
 	if (code == PROTOBUF_C_ERROR_OK) {
 		protobuf_c_push_stream_end(s);
 	} else {
-		ProtobufCError error = { (ProtobufCErrorCode) code, message };
+		ProtobufCError error =
+			PROTOBUF_C_ERROR_MAKE((ProtobufCErrorCode) code,
+					      message);
 
 		protobuf_c_push_stream_error(s, &error);
 	}
@@ -1461,7 +1463,9 @@ client_complete(Call *c, int status, const char *message)
 	}
 	/* ...and then the outcome is delivered */
 	{
-		ProtobufCError error = { (ProtobufCErrorCode) status, message };
+		ProtobufCError error =
+			PROTOBUF_C_ERROR_MAKE((ProtobufCErrorCode) status,
+					      message);
 
 		if (c->responses != NULL) {
 			ProtobufCPushStream *s = c->responses;
@@ -1829,7 +1833,9 @@ protobuf_c_grpc2__fail_unstarted(const ProtobufCGrpc2__Target *t,
 		protobuf_c_grpc2__call_done(on_call_done, method, code, message,
 					    user_data);
 	{
-		ProtobufCError error = { (ProtobufCErrorCode) code, message };
+		ProtobufCError error =
+			PROTOBUF_C_ERROR_MAKE((ProtobufCErrorCode) code,
+					      message);
 
 		if (data->responses != NULL)
 			protobuf_c_push_stream_error(data->responses, &error);

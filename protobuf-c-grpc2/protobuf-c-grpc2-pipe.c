@@ -79,12 +79,12 @@ pipe_finish(Pipe *p, const ProtobufCError *error)
 static void
 pipe_run(void *arg)
 {
-	static const ProtobufCError cancelled = {
-		PROTOBUF_C_ERROR_CANCELLED, "cancelled"
-	};
-	static const ProtobufCError wrong_type = {
-		PROTOBUF_C_ERROR_INTERNAL, "wrong message type"
-	};
+	static const ProtobufCError cancelled =
+		PROTOBUF_C_ERROR_MAKE(PROTOBUF_C_ERROR_CANCELLED,
+				      "cancelled");
+	static const ProtobufCError wrong_type =
+		PROTOBUF_C_ERROR_MAKE(PROTOBUF_C_ERROR_INTERNAL,
+				      "wrong message type");
 	Pipe *p = arg;
 	int n;
 
@@ -179,9 +179,9 @@ copy_cancel(ProtobufCPushStream *sink)
 void
 protobuf_c_grpc2_copy(ProtobufCPullStream *source, ProtobufCPushStream *sink)
 {
-	ProtobufCError error = {
-		PROTOBUF_C_ERROR_CANCELLED, "cancelled"
-	};
+	ProtobufCError error =
+		PROTOBUF_C_ERROR_MAKE(PROTOBUF_C_ERROR_CANCELLED,
+				      "cancelled");
 	ProtobufCError failure;
 	bool cancelled = false;
 	bool ended = false;

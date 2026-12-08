@@ -794,10 +794,9 @@ op_run(void *arg)
 		if (m != NULL)
 			protobuf_c_push_stream_message(fs->real, m);
 		else {			/* out of memory: not a whole upload */
-			ProtobufCError error = {
-				PROTOBUF_C_ERROR_RESOURCE_EXHAUSTED,
-				"out of memory"
-			};
+			ProtobufCError error =
+				PROTOBUF_C_ERROR_MAKE(PROTOBUF_C_ERROR_RESOURCE_EXHAUSTED,
+						      "out of memory");
 
 			protobuf_c_push_stream_error(fs->real, &error);
 			fs->real = protobuf_c_push_stream_alloc(op->desc, NULL);
@@ -811,7 +810,9 @@ op_run(void *arg)
 		foreign_sink_free(fs);
 		break;
 	case OP_ABORT: {
-		ProtobufCError error = { op->abort_code, op->abort_text };
+		ProtobufCError error =
+			PROTOBUF_C_ERROR_MAKE(op->abort_code,
+					      op->abort_text);
 
 		protobuf_c_push_stream_error(fs->real, &error);
 		foreign_sink_free(fs);

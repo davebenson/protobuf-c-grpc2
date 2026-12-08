@@ -423,9 +423,9 @@ reflection_invoke(const ProtobufCAsyncInvokeData *data, ProtobufCGrpc2Reflection
 	Stream *s = calloc(1, sizeof *s);
 
 	if (s == NULL) {
-		ProtobufCError error = {
-			PROTOBUF_C_ERROR_RESOURCE_EXHAUSTED, "out of memory"
-		};
+		ProtobufCError error =
+			PROTOBUF_C_ERROR_MAKE(PROTOBUF_C_ERROR_RESOURCE_EXHAUSTED,
+					      "out of memory");
 
 		protobuf_c_push_stream_discard(data->requests);
 		protobuf_c_push_stream_error(data->responses, &error);

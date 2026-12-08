@@ -196,7 +196,9 @@ test_format(ProtobufCGrpc2FileFormat f, const char *name)
 	s = writer(path, &o, &out);
 	put(s, 0);
 	{
-		ProtobufCError e = { PROTOBUF_C_ERROR_ABORTED, "no" };
+		ProtobufCError e =
+			PROTOBUF_C_ERROR_MAKE(PROTOBUF_C_ERROR_ABORTED,
+					      "no");
 
 		protobuf_c_push_stream_error(s, &e);
 	}

@@ -245,9 +245,9 @@ static void
 impl_fail(Loopback__Counter_AsyncSvc *s, const Loopback__Req *in,
 	  Loopback__Rsp_AsyncSvcClosure cl, void *d)
 {
-	static const ProtobufCError error = {
-		PROTOBUF_C_ERROR_NOT_FOUND, "no such thing"
-	};
+	static const ProtobufCError error =
+		PROTOBUF_C_ERROR_MAKE(PROTOBUF_C_ERROR_NOT_FOUND,
+				      "no such thing");
 
 	(void) s;
 	if (in->n < 0)

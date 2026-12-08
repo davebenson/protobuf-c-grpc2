@@ -23,12 +23,12 @@ static const char *directory;
 static ProtobufCGrpc2IoSystem *io;
 static int threaded;
 
-static const ProtobufCError bad_name = {
-	PROTOBUF_C_ERROR_INVALID_ARGUMENT, "not a name the store accepts"
-};
-static const ProtobufCError no_memory = {
-	PROTOBUF_C_ERROR_RESOURCE_EXHAUSTED, "out of memory"
-};
+static const ProtobufCError bad_name =
+	PROTOBUF_C_ERROR_MAKE(PROTOBUF_C_ERROR_INVALID_ARGUMENT,
+			      "not a name the store accepts");
+static const ProtobufCError no_memory =
+	PROTOBUF_C_ERROR_MAKE(PROTOBUF_C_ERROR_RESOURCE_EXHAUSTED,
+			      "out of memory");
 
 /* to be freed */
 static char *
@@ -54,9 +54,9 @@ static void
 store_list(Files__FileStore_AsyncSvc *s, const Files__Empty *in,
 	   Files__Listing_AsyncSvcClosure closure, void *closure_data)
 {
-	static const ProtobufCError unreadable = {
-		PROTOBUF_C_ERROR_UNAVAILABLE, "the store cannot be read"
-	};
+	static const ProtobufCError unreadable =
+		PROTOBUF_C_ERROR_MAKE(PROTOBUF_C_ERROR_UNAVAILABLE,
+				      "the store cannot be read");
 	Files__Listing listing = FILES__LISTING__INIT;
 	DIR *d = opendir(directory);
 	struct dirent *e;
@@ -136,9 +136,9 @@ download_cancel(ProtobufCPushStream *responses)
 static void *
 download_run(void *arg)
 {
-	static const ProtobufCError cancelled = {
-		PROTOBUF_C_ERROR_CANCELLED, "cancelled"
-	};
+	static const ProtobufCError cancelled =
+		PROTOBUF_C_ERROR_MAKE(PROTOBUF_C_ERROR_CANCELLED,
+				      "cancelled");
 	Download *d = arg;
 
 	for (;;) {
