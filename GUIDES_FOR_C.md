@@ -511,7 +511,7 @@ Not supported. Timeouts are set in code, per handle or caller.
 
 Only worth doing once retry and load balancing exist. A first step would be
 per-method timeouts and retry policy given in a C struct; reading the JSON form
-(protobuf-c-text-formats can) could follow.
+(protobuf-c's JSON parser can) could follow.
 
 ## Status Codes
 

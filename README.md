@@ -12,10 +12,9 @@ supported.
 
 * **protobuf-c v2's service API**: `protobuf-c-streams.h`, errors in closures,
   and `protoc-gen-c` to match. It is in no protobuf-c release yet; it is on the
-  `protobuf2` branch of <https://github.com/davebenson/protobuf-c>.
+  `protobuf2` branch of <https://github.com/davebenson/protobuf-c>, which also
+  has the base64 and JSON functions used here.
 * **nghttp2 version 2** (`libnghttp2v2`, pkg-config `libnghttp2v2`).
-* **protobuf-c-text-formats** (`libprotobuf-c-text-formats`), for base64
-  (basic authentication) and, in the OAuth library, JSON.
 * Optionally libuv, OpenSSL or GnuTLS, for the adapters below.
 
 The libraries build against *installed* copies of these, so this package can
@@ -26,11 +25,11 @@ distributions can split it into separate packages:
 
 | library                     | needs            | provides |
 |-----------------------------|------------------|----------|
-| `protobuf-c-grpc2`          | protobuf-c, nghttp2-v2, protobuf-c-text-formats | the HTTP/2+gRPC engine, servers and clients, and the plugin interfaces (no event loop or TLS) |
+| `protobuf-c-grpc2`          | protobuf-c, nghttp2-v2 | the HTTP/2+gRPC engine, servers and clients, and the plugin interfaces (no event loop or TLS) |
 | `protobuf-c-grpc2-uv`       | libuv            | a libuv I/O system |
 | `protobuf-c-grpc2-poll.h`   | POSIX            | a small poll(2) event loop and I/O system, for programs without an event loop of their own: built into the core library, which runs the loop of sync clients with it |
 | `protobuf-c-grpc2-password` | crypt_r(3) and/or libsodium | password checkers for basic authentication (bcrypt via crypt, argon2/scrypt via libsodium) |
-| `protobuf-c-grpc2-oauth`    | protobuf-c-text-formats; libcurl (for its transport) | OAuth 2.0 client credentials: the client-credentials and refresh-token grants, with token caching and renewal |
+| `protobuf-c-grpc2-oauth`    | libcurl (for its transport) | OAuth 2.0 client credentials: the client-credentials and refresh-token grants, with token caching and renewal |
 | `protobuf-c-grpc2-epoll`    | Linux            | an epoll event loop and I/O system; the one to use on Linux without an event loop of your own |
 | `protobuf-c-grpc2-uring`    | Linux 5.6+, liburing | an io_uring event loop and I/O system, for programs without an event loop of their own |
 | `protobuf-c-grpc2-dispatch` | protobuf-c-rpc (with prepare functions) | an I/O system on protobuf-c-rpc's `ProtobufCRPCDispatch`, to share a main-loop with protobuf-c-rpc services |

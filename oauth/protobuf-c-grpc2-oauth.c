@@ -18,8 +18,8 @@
 #include "protobuf-c-grpc2-oauth.h"
 #include "token-response.pb-c.h"
 
-#include <protobuf-c-text-formats/protobuf-c-json.h>
-#include <protobuf-c-text-formats/protobuf-c-text-write-helpers.h>
+#include <protobuf-c/protobuf-c-json.h>
+#include <protobuf-c/protobuf-c-text-print-helpers.h>
 
 #ifdef HAVE_CURL
 #include <curl/curl.h>
@@ -136,7 +136,7 @@ buf_base64(Buf *b, const unsigned char *in, size_t n)
 	while (n > 0) {
 		size_t take = n < 192 ? n : 192;
 
-		buf_add(b, t, protobuf_c_text_write_base64(t, in, take));
+		buf_add(b, t, protobuf_c_text_print_base64(t, in, take));
 		in += take;
 		n -= take;
 	}
@@ -145,7 +145,7 @@ buf_base64(Buf *b, const unsigned char *in, size_t n)
 
 /* ------------------------------------------------------------------ */
 /* A token endpoint's answer: a JSON object (token-response.proto), read with
- * protobuf-c's JSON reader. The reader owns the message and wipes it (it is
+ * protobuf-c's JSON parser. The reader owns the message and wipes it (it is
  * secure), so what is kept is copied out. */
 
 typedef struct {
@@ -197,8 +197,8 @@ token_message(const ProtobufCMessage *m, void *data)
 static bool
 parse_token_json(const char *body, size_t len, TokenFields *f)
 {
-	ProtobufCJsonReaderOptions ro;
-	ProtobufCJsonReader *r;
+	ProtobufCJsonParserOptions ro;
+	ProtobufCJsonParser *r;
 	bool ok;
 
 	memset(f, 0, sizeof *f);
@@ -207,22 +207,22 @@ parse_token_json(const char *body, size_t len, TokenFields *f)
 	ro.descriptor = &grpc2__oauth__token_response__descriptor;
 	ro.on_message = token_message;
 	ro.user_data = f;
-	ro.flags = PROTOBUF_C_JSON_READER_SECURE |
-		   PROTOBUF_C_JSON_READER_IGNORE_UNKNOWN_FIELDS |
-		   PROTOBUF_C_JSON_READER_SINGLE_VALUE;
-	r = protobuf_c_json_reader_new(&ro);
+	ro.flags = PROTOBUF_C_JSON_PARSER_SECURE |
+		   PROTOBUF_C_JSON_PARSER_IGNORE_UNKNOWN_FIELDS |
+		   PROTOBUF_C_JSON_PARSER_SINGLE_VALUE;
+	r = protobuf_c_json_parser_new(&ro);
 	if (r == NULL) {
 		snprintf(f->why, sizeof f->why, "out of memory");
 		return false;
 	}
-	ok = protobuf_c_json_reader_feed(r, body, len) &&
-	     protobuf_c_json_reader_finish(r);
+	ok = protobuf_c_json_parser_feed(r, body, len) &&
+	     protobuf_c_json_parser_finish(r);
 	if (!ok) {
 		snprintf(f->why, sizeof f->why, "%s",
-			 protobuf_c_json_reader_error(r)->message);
+			 protobuf_c_json_parser_error(r)->message);
 		fields_clear(f);
 	}
-	protobuf_c_json_reader_free(r);
+	protobuf_c_json_parser_free(r);
 	return ok;
 }
 

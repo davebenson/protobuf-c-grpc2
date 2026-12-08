@@ -26,11 +26,11 @@ CPPFLAGS="$CPPFLAGS $PROTOBUF_C_CFLAGS"
 AC_CHECK_DECL([protobuf_c_push_stream_alloc], [],
   [AC_MSG_ERROR([protobuf-c is too old: protobuf-c-streams.h is needed (the protobuf2 branch)])],
   [[#include <protobuf-c/protobuf-c-streams.h>]])
+AC_CHECK_DECL([protobuf_c_json_parser_new], [],
+  [AC_MSG_ERROR([protobuf-c is too old: protobuf-c-json.h is needed (the protobuf2 branch)])],
+  [[#include <protobuf-c/protobuf-c-json.h>]])
 CPPFLAGS="$save_CPPFLAGS"
 PKG_CHECK_MODULES([NGHTTP2V2], [libnghttp2v2])
-# the text and base64 helpers (basic authentication); the OAuth credentials
-# also read JSON with it
-PKG_CHECK_MODULES([TEXT_FORMATS], [libprotobuf-c-text-formats])
 
 # Optional adapter libraries; each can be packaged on its own.
 AC_ARG_WITH([uv], AS_HELP_STRING([--without-uv], [do not build the libuv adapter]))
@@ -91,15 +91,11 @@ OAUTH_CPPFLAGS=
 OAUTH_LIBS=
 have_oauth=no
 AS_IF([test "x$with_oauth" != xno],
-      [# the token answers are read with the JSON reader of protobuf-c-text-formats
-       have_oauth=yes
-       AS_IF([test "$have_oauth" = yes],
-             [OAUTH_CPPFLAGS="$TEXT_FORMATS_CFLAGS"
-              OAUTH_LIBS="$TEXT_FORMATS_LIBS"
-              PKG_CHECK_MODULES([LIBCURL], [libcurl], [have_curl=yes], [have_curl=no])
-              AS_IF([test "$have_curl" = yes],
-                    [OAUTH_CPPFLAGS="-DHAVE_CURL=1 $LIBCURL_CFLAGS $OAUTH_CPPFLAGS"
-                     OAUTH_LIBS="$LIBCURL_LIBS $OAUTH_LIBS"])])])
+      [have_oauth=yes
+       PKG_CHECK_MODULES([LIBCURL], [libcurl], [have_curl=yes], [have_curl=no])
+       AS_IF([test "$have_curl" = yes],
+             [OAUTH_CPPFLAGS="-DHAVE_CURL=1 $LIBCURL_CFLAGS"
+              OAUTH_LIBS="$LIBCURL_LIBS"])])
 AC_SUBST([OAUTH_CPPFLAGS])
 AC_SUBST([OAUTH_LIBS])
 AM_CONDITIONAL([WITH_OAUTH], [test "$have_oauth" = yes])

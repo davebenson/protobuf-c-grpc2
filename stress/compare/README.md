@@ -8,8 +8,8 @@
     stress/compare/run-docker.sh --quick          # one short run, to try it
 
 That needs only Docker where it runs; the `Dockerfile` pins what is built and
-measured with. The sources of protobuf-c, nghttp2-v2 and
-protobuf-c-text-formats are taken from checkouts beside this one. A full run
+measured with. The sources of protobuf-c and nghttp2-v2 are
+taken from checkouts beside this one. A full run
 takes an hour or more; leave the machine otherwise idle.
 
 ## The pieces

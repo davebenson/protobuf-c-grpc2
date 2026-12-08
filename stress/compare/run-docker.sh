@@ -5,7 +5,7 @@
 #
 # The report is written to COMPARISONS.md. The sources of the
 # dependencies are taken from checkouts beside this one, or from
-# PROTOBUF_C_DIR, NGHTTP2V2_DIR and TEXT_FORMATS_DIR.
+# PROTOBUF_C_DIR and NGHTTP2V2_DIR.
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
@@ -24,7 +24,6 @@ copy() {
 }
 copy "${NGHTTP2V2_DIR:-$root/../nghttp2-v2}" nghttp2-v2
 copy "${PROTOBUF_C_DIR:-$root/../protobuf-c}" protobuf-c
-copy "${TEXT_FORMATS_DIR:-$root/../protobuf-c-text-formats}" protobuf-c-text-formats
 copy "$root" protobuf-c-grpc2
 cp "$here/Dockerfile" "$ctx/"
 

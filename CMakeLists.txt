@@ -25,15 +25,16 @@ include(CheckSymbolExists)
 set(CMAKE_REQUIRED_INCLUDES ${PROTOBUF_C_INCLUDE_DIRS})
 set(CMAKE_REQUIRED_LIBRARIES PkgConfig::PROTOBUF_C)
 check_symbol_exists(protobuf_c_push_stream_alloc protobuf-c/protobuf-c-streams.h HAVE_PUSH_STREAM)
+check_symbol_exists(protobuf_c_json_parser_new protobuf-c/protobuf-c-json.h HAVE_JSON_PARSER)
 unset(CMAKE_REQUIRED_INCLUDES)
 unset(CMAKE_REQUIRED_LIBRARIES)
 if(NOT HAVE_PUSH_STREAM)
   message(FATAL_ERROR "protobuf-c is too old: protobuf-c-streams.h is needed (the protobuf2 branch)")
 endif()
+if(NOT HAVE_JSON_PARSER)
+  message(FATAL_ERROR "protobuf-c is too old: protobuf-c-json.h is needed (the protobuf2 branch)")
+endif()
 pkg_check_modules(NGHTTP2V2 REQUIRED IMPORTED_TARGET libnghttp2v2)
-# the text and base64 helpers (basic authentication); the OAuth credentials
-# also read JSON with it
-pkg_check_modules(TEXT_FORMATS REQUIRED IMPORTED_TARGET libprotobuf-c-text-formats)
 
 option(BUILD_TESTS "Build the tests (need protoc and protoc-gen-c)" ON)
 option(BUILD_EXAMPLES "Build the libuv example server and client" ON)
@@ -80,7 +81,7 @@ if(WITH_PASSWORD AND UNIX)
   endif()
 endif()
 if(WITH_OAUTH AND UNIX)
-  # The token answers are read with the JSON reader of protobuf-c-text-formats.
+  # The token answers are parsed with protobuf-c's JSON parser.
   set(OAUTH_FOUND TRUE)
   pkg_check_modules(LIBCURL IMPORTED_TARGET libcurl)
   if(NOT LIBCURL_FOUND)
@@ -164,7 +165,7 @@ target_include_directories(protobuf-c-grpc2 PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/protobuf-c-grpc2>
   $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 target_link_libraries(protobuf-c-grpc2 PUBLIC
-  PkgConfig::PROTOBUF_C PkgConfig::NGHTTP2V2 PkgConfig::TEXT_FORMATS Threads::Threads)
+  PkgConfig::PROTOBUF_C PkgConfig::NGHTTP2V2 Threads::Threads)
 target_compile_options(protobuf-c-grpc2 PRIVATE -Wall -Wextra)
 set_target_properties(protobuf-c-grpc2 PROPERTIES
   VERSION ${PROJECT_VERSION} SOVERSION 0)
@@ -236,7 +237,7 @@ endif()
 if(OAUTH_FOUND)
   add_library(protobuf-c-grpc2-oauth oauth/protobuf-c-grpc2-oauth.c
                                      oauth/token-response.pb-c.c)
-  target_link_libraries(protobuf-c-grpc2-oauth PUBLIC protobuf-c-grpc2 PkgConfig::TEXT_FORMATS Threads::Threads)
+  target_link_libraries(protobuf-c-grpc2-oauth PUBLIC protobuf-c-grpc2 Threads::Threads)
   if(LIBCURL_FOUND)
     target_compile_definitions(protobuf-c-grpc2-oauth PUBLIC HAVE_CURL=1)
     target_link_libraries(protobuf-c-grpc2-oauth PUBLIC PkgConfig::LIBCURL)

@@ -6,6 +6,6 @@ includedir=@includedir@
 Name: libprotobuf-c-grpc2-oauth
 Description: OAuth 2.0 call credentials for protobuf-c-grpc2
 Version: @VERSION@
-Requires: libprotobuf-c-grpc2 libprotobuf-c-text-formats
+Requires: libprotobuf-c-grpc2
 Libs: -L${libdir} -lprotobuf-c-grpc2-oauth
 Cflags: -I${includedir}

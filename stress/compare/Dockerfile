@@ -35,15 +35,12 @@ ENV JAVA_HOME=/opt/jdk JAVA_RUNTIME=/opt/jre \
 # the libraries protobuf-c-grpc2 needs, as release builds
 COPY src/nghttp2-v2 /src/nghttp2-v2
 COPY src/protobuf-c /src/protobuf-c
-COPY src/protobuf-c-text-formats /src/protobuf-c-text-formats
 RUN cmake -S /src/nghttp2-v2 -B /tmp/ng -DCMAKE_BUILD_TYPE=Release -DENABLE_LIB_ONLY=ON \
     && cmake --build /tmp/ng -j"$(nproc)" && cmake --install /tmp/ng
 RUN cmake -S /src/protobuf-c/build-cmake -B /tmp/pc -DCMAKE_BUILD_TYPE=Release \
     -DBUILD_SHARED_LIBS=ON -DBUILD_TESTS=OFF \
-    && cmake --build /tmp/pc -j"$(nproc)" && cmake --install /tmp/pc && ldconfig
-RUN cmake -S /src/protobuf-c-text-formats -B /tmp/tf -DCMAKE_BUILD_TYPE=Release \
-    -DBUILD_TESTS=OFF && cmake --build /tmp/tf -j"$(nproc)" && cmake --install /tmp/tf \
-    && ldconfig && rm -rf /tmp/ng /tmp/pc /tmp/tf
+    && cmake --build /tmp/pc -j"$(nproc)" && cmake --install /tmp/pc && ldconfig \
+    && rm -rf /tmp/ng /tmp/pc
 
 COPY src/protobuf-c-grpc2 /src/protobuf-c-grpc2
 ENV PROTOC=/usr/bin/protoc PROTOC_GEN_C=/usr/local/bin/protoc-gen-c GRPCPP_PREFIX=/usr \

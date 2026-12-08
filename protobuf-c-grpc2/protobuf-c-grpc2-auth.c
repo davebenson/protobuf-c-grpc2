@@ -9,7 +9,7 @@
 
 #include "protobuf-c-grpc2-internal.h"
 
-#include <protobuf-c-text-formats/protobuf-c-text-write-helpers.h>
+#include <protobuf-c/protobuf-c-text-print-helpers.h>
 
 /* ---- client: a fixed bearer token ---- */
 
@@ -137,7 +137,7 @@ protobuf_c_grpc2_call_credentials_new_basic(
 	pair[nu] = ':';
 	memcpy(pair + nu + 1, o.password, np);
 	strcpy(value, "Basic ");
-	protobuf_c_text_write_base64(value + 6, pair, n);
+	protobuf_c_text_print_base64(value + 6, pair, n);
 	c = fixed_credentials_new(value);
 	memset(pair, 0, n);			/* secrets */
 	memset(value, 0, strlen(value));

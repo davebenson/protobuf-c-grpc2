@@ -184,11 +184,10 @@ are `UNAVAILABLE`; a refusal (`invalid_client`, `invalid_grant`...) is
 `UNAUTHENTICATED`, `invalid_scope` `PERMISSION_DENIED`. The token endpoint must
 be `https://`, and redirects are not followed.
 
-The token endpoint's answer is read with protobuf-c's JSON reader
-(`protobuf-c-text-formats/protobuf-c-json.h`, in a secure mode that wipes what it used, so
+The token endpoint's answer is read with protobuf-c's JSON parser
+(`protobuf-c/protobuf-c-json.h`, in a secure mode that wipes what it used, so
 the tokens do not linger in freed memory), into the message of
-`oauth/token-response.proto`; its generated code is checked in. The library is
-built only if protobuf-c-text-formats is found, and is skipped with a
-message otherwise. The password grant, the
+`oauth/token-response.proto`; its generated code is checked in. The password
+grant, the
 interactive (device and authorization code) grants and JWT client
 authentication are not implemented.

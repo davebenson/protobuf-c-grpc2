@@ -10,7 +10,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#include <protobuf-c-text-formats/protobuf-c-json.h>
+#include <protobuf-c/protobuf-c-json.h>
 
 #include "protobuf-c-grpc2-file.h"
 
@@ -138,7 +138,7 @@ typedef struct {
 	unsigned long record;		/* the number of the next, from 1 */
 	Failure failure;
 	/* JSON: its reader, and what it has found but we have not given */
-	ProtobufCJsonReader *json;
+	ProtobufCJsonParser *json;
 	Parsed *first, *last;
 	bool at_end;
 } Reader;
@@ -262,7 +262,7 @@ on_json_message(const ProtobufCMessage *message, void *data)
 static void
 json_failed(Reader *r)
 {
-	const ProtobufCJsonError *e = protobuf_c_json_reader_error(r->json);
+	const ProtobufCJsonError *e = protobuf_c_json_parser_error(r->json);
 	char text[128];
 
 	snprintf(text, sizeof text, "line %llu: %.100s",
@@ -284,13 +284,13 @@ read_json(Reader *r)
 		size_t n = fread(chunk, 1, sizeof chunk, r->file);
 
 		if (n > 0) {
-			if (!protobuf_c_json_reader_feed(r->json, chunk, n))
+			if (!protobuf_c_json_parser_feed(r->json, chunk, n))
 				json_failed(r);
 		} else if (ferror(r->file)) {
 			fail_errno(&r->failure, "cannot read", errno);
 		} else {
 			r->at_end = true;
-			if (!protobuf_c_json_reader_finish(r->json))
+			if (!protobuf_c_json_parser_finish(r->json))
 				json_failed(r);
 		}
 	}
@@ -361,7 +361,7 @@ reader_free(Reader *r)
 		free(p->message);
 		free(p);
 	}
-	protobuf_c_json_reader_free(r->json);
+	protobuf_c_json_parser_free(r->json);
 	if (r->file != NULL)
 		fclose(r->file);
 	free(r);
@@ -392,7 +392,7 @@ protobuf_c_grpc2_file_reader(const char *path,
 	r->max_record = o.max_record_size;
 	r->record = 1;
 	if (o.format == PROTOBUF_C_GRPC2_FILE_JSON_LINES) {
-		ProtobufCJsonReaderOptions jo;
+		ProtobufCJsonParserOptions jo;
 
 		memset(&jo, 0, sizeof jo);
 		jo.struct_size = sizeof jo;
@@ -400,7 +400,7 @@ protobuf_c_grpc2_file_reader(const char *path,
 		jo.on_message = on_json_message;
 		jo.user_data = r;
 		jo.max_value_size = o.max_record_size;
-		r->json = protobuf_c_json_reader_new(&jo);
+		r->json = protobuf_c_json_parser_new(&jo);
 		if (r->json == NULL) {
 			free(r);
 			return NULL;
@@ -449,7 +449,7 @@ write_json(Writer *w, const ProtobufCMessage *message)
 	uint8_t pad[256];
 	ProtobufCBufferSimple out = PROTOBUF_C_BUFFER_SIMPLE_INIT(pad);
 
-	if (!protobuf_c_json_write(message, &out.base, NULL))
+	if (!protobuf_c_json_print(message, &out.base, NULL))
 		fail(&w->failure, PROTOBUF_C_ERROR_INVALID_ARGUMENT,
 		     "a message that JSON cannot hold");
 	else if (out.len > w->max_record)
