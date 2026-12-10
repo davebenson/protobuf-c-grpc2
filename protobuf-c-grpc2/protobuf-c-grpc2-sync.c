@@ -234,7 +234,7 @@ result_error(ProtobufCErrorCode code, const char *message)
 
 		if (copy != NULL) {
 			r.error.message = memcpy(copy, message, n);
-			r.error.flags = PROTOBUF_C_ERROR_MESSAGE_OWNED;
+			r.error.flags = PROTOBUF_C_ERROR_FLAG_MESSAGE_OWNED;
 		}
 	}
 	return r;
