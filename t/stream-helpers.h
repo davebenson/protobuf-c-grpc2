@@ -11,7 +11,7 @@
 #ifndef STREAM_HELPERS_H
 #define STREAM_HELPERS_H
 
-#include <protobuf-c/protobuf-c-svc.h>
+#include <protobuf-c-grpc2/protobuf-c-grpc2-svc.h>
 
 #include "t/test-assert.h"
 

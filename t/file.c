@@ -14,7 +14,7 @@
 #include "protobuf-c-grpc2/protobuf-c-grpc2-conn.h"
 #include "protobuf-c-grpc2/protobuf-c-grpc2-file.h"
 #include "protobuf-c-grpc2/protobuf-c-grpc2-pipe.h"
-#include "t/loopback.pb-c.h"
+#include "t/loopback.svc.pb-c.h"
 
 static char dir[] = "/tmp/grpc2-file-XXXXXX";
 

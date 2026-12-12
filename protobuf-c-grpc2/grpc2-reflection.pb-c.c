@@ -391,7 +391,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__reflection__server_reflection_r
     NULL,
     &protobuf_c_empty_string,
     0,             /* flags */
-    0,&grpc2_2dreflection_2eproto__features_2_1_1_2_1_1,"host"    /* reserved_flags,features,json_name */
+    0,NULL,NULL    /* reserved_flags,ext,reserved3 */
   },
   {
     "file_by_filename",
@@ -403,7 +403,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__reflection__server_reflection_r
     NULL,
     &protobuf_c_empty_string,
     PROTOBUF_C_FIELD_FLAG_ONEOF,             /* flags */
-    0,&grpc2_2dreflection_2eproto__features_2_1_1_2_1_1,"fileByFilename"    /* reserved_flags,features,json_name */
+    0,NULL,NULL    /* reserved_flags,ext,reserved3 */
   },
   {
     "file_containing_symbol",
@@ -415,7 +415,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__reflection__server_reflection_r
     NULL,
     &protobuf_c_empty_string,
     PROTOBUF_C_FIELD_FLAG_ONEOF,             /* flags */
-    0,&grpc2_2dreflection_2eproto__features_2_1_1_2_1_1,"fileContainingSymbol"    /* reserved_flags,features,json_name */
+    0,NULL,NULL    /* reserved_flags,ext,reserved3 */
   },
   {
     "file_containing_extension",
@@ -427,7 +427,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__reflection__server_reflection_r
     &pbc_grpc2__reflection__extension_request__descriptor,
     NULL,
     PROTOBUF_C_FIELD_FLAG_ONEOF,             /* flags */
-    0,&grpc2_2dreflection_2eproto__features_2_1_1_2_1_1,"fileContainingExtension"    /* reserved_flags,features,json_name */
+    0,NULL,NULL    /* reserved_flags,ext,reserved3 */
   },
   {
     "all_extension_numbers_of_type",
@@ -439,7 +439,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__reflection__server_reflection_r
     NULL,
     &protobuf_c_empty_string,
     PROTOBUF_C_FIELD_FLAG_ONEOF,             /* flags */
-    0,&grpc2_2dreflection_2eproto__features_2_1_1_2_1_1,"allExtensionNumbersOfType"    /* reserved_flags,features,json_name */
+    0,NULL,NULL    /* reserved_flags,ext,reserved3 */
   },
   {
     "list_services",
@@ -451,7 +451,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__reflection__server_reflection_r
     NULL,
     &protobuf_c_empty_string,
     PROTOBUF_C_FIELD_FLAG_ONEOF,             /* flags */
-    0,&grpc2_2dreflection_2eproto__features_2_1_1_2_1_1,"listServices"    /* reserved_flags,features,json_name */
+    0,NULL,NULL    /* reserved_flags,ext,reserved3 */
   },
 };
 static const unsigned pbc_grpc2__reflection__server_reflection_request__field_indices_by_name[] = {
@@ -462,25 +462,11 @@ static const unsigned pbc_grpc2__reflection__server_reflection_request__field_in
   0,   /* field[0] = host */
   5,   /* field[5] = list_services */
 };
-static const unsigned pbc_grpc2__reflection__server_reflection_request__field_indices_by_json_name[] = {
-  4,   /* field[4] = allExtensionNumbersOfType */
-  1,   /* field[1] = fileByFilename */
-  3,   /* field[3] = fileContainingExtension */
-  2,   /* field[2] = fileContainingSymbol */
-  0,   /* field[0] = host */
-  5,   /* field[5] = listServices */
-};
 static const ProtobufCIntRange pbc_grpc2__reflection__server_reflection_request__number_ranges[2 + 1] =
 {
   { 1, 0 },
   { 3, 1 },
   { 0, 6 }
-};
-static const PbcGrpc2__Reflection__ServerReflectionRequest pbc_grpc2__reflection__server_reflection_request__default_instance = PBC_GRPC2__REFLECTION__SERVER_REFLECTION_REQUEST__INIT;
-static const ProtobufCMessageDescriptorAux pbc_grpc2__reflection__server_reflection_request__descriptor_aux =
-{
-  sizeof(ProtobufCMessageDescriptorAux),
-  pbc_grpc2__reflection__server_reflection_request__field_indices_by_json_name
 };
 const ProtobufCMessageDescriptor pbc_grpc2__reflection__server_reflection_request__descriptor =
 {
@@ -496,8 +482,7 @@ const ProtobufCMessageDescriptor pbc_grpc2__reflection__server_reflection_reques
   2,  pbc_grpc2__reflection__server_reflection_request__number_ranges,
   (ProtobufCMessageInit) pbc_grpc2__reflection__server_reflection_request__init,
   &grpc2_2dreflection_2eproto__features_2_1_1_2_1_1,
-  &pbc_grpc2__reflection__server_reflection_request__default_instance,
-  &pbc_grpc2__reflection__server_reflection_request__descriptor_aux
+  NULL,NULL    /* reserved[23] */
 };
 static const ProtobufCFieldDescriptor pbc_grpc2__reflection__extension_request__field_descriptors[2] =
 {
@@ -511,7 +496,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__reflection__extension_request__
     NULL,
     &protobuf_c_empty_string,
     0,             /* flags */
-    0,&grpc2_2dreflection_2eproto__features_2_1_1_2_1_1,"containingType"    /* reserved_flags,features,json_name */
+    0,NULL,NULL    /* reserved_flags,ext,reserved3 */
   },
   {
     "extension_number",
@@ -523,27 +508,17 @@ static const ProtobufCFieldDescriptor pbc_grpc2__reflection__extension_request__
     NULL,
     NULL,
     0,             /* flags */
-    0,&grpc2_2dreflection_2eproto__features_2_1_1_2_1_1,"extensionNumber"    /* reserved_flags,features,json_name */
+    0,NULL,NULL    /* reserved_flags,ext,reserved3 */
   },
 };
 static const unsigned pbc_grpc2__reflection__extension_request__field_indices_by_name[] = {
   0,   /* field[0] = containing_type */
   1,   /* field[1] = extension_number */
 };
-static const unsigned pbc_grpc2__reflection__extension_request__field_indices_by_json_name[] = {
-  0,   /* field[0] = containingType */
-  1,   /* field[1] = extensionNumber */
-};
 static const ProtobufCIntRange pbc_grpc2__reflection__extension_request__number_ranges[1 + 1] =
 {
   { 1, 0 },
   { 0, 2 }
-};
-static const PbcGrpc2__Reflection__ExtensionRequest pbc_grpc2__reflection__extension_request__default_instance = PBC_GRPC2__REFLECTION__EXTENSION_REQUEST__INIT;
-static const ProtobufCMessageDescriptorAux pbc_grpc2__reflection__extension_request__descriptor_aux =
-{
-  sizeof(ProtobufCMessageDescriptorAux),
-  pbc_grpc2__reflection__extension_request__field_indices_by_json_name
 };
 const ProtobufCMessageDescriptor pbc_grpc2__reflection__extension_request__descriptor =
 {
@@ -559,8 +534,7 @@ const ProtobufCMessageDescriptor pbc_grpc2__reflection__extension_request__descr
   1,  pbc_grpc2__reflection__extension_request__number_ranges,
   (ProtobufCMessageInit) pbc_grpc2__reflection__extension_request__init,
   &grpc2_2dreflection_2eproto__features_2_1_1_2_1_1,
-  &pbc_grpc2__reflection__extension_request__default_instance,
-  &pbc_grpc2__reflection__extension_request__descriptor_aux
+  NULL,NULL    /* reserved[23] */
 };
 static const ProtobufCFieldDescriptor pbc_grpc2__reflection__server_reflection_response__field_descriptors[6] =
 {
@@ -574,7 +548,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__reflection__server_reflection_r
     NULL,
     &protobuf_c_empty_string,
     0,             /* flags */
-    0,&grpc2_2dreflection_2eproto__features_2_1_1_2_1_1,"validHost"    /* reserved_flags,features,json_name */
+    0,NULL,NULL    /* reserved_flags,ext,reserved3 */
   },
   {
     "original_request",
@@ -586,7 +560,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__reflection__server_reflection_r
     &pbc_grpc2__reflection__server_reflection_request__descriptor,
     NULL,
     0,             /* flags */
-    0,&grpc2_2dreflection_2eproto__features_2_1_1_2_1_1,"originalRequest"    /* reserved_flags,features,json_name */
+    0,NULL,NULL    /* reserved_flags,ext,reserved3 */
   },
   {
     "file_descriptor_response",
@@ -598,7 +572,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__reflection__server_reflection_r
     &pbc_grpc2__reflection__file_descriptor_response__descriptor,
     NULL,
     PROTOBUF_C_FIELD_FLAG_ONEOF,             /* flags */
-    0,&grpc2_2dreflection_2eproto__features_2_1_1_2_1_1,"fileDescriptorResponse"    /* reserved_flags,features,json_name */
+    0,NULL,NULL    /* reserved_flags,ext,reserved3 */
   },
   {
     "all_extension_numbers_response",
@@ -610,7 +584,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__reflection__server_reflection_r
     &pbc_grpc2__reflection__extension_number_response__descriptor,
     NULL,
     PROTOBUF_C_FIELD_FLAG_ONEOF,             /* flags */
-    0,&grpc2_2dreflection_2eproto__features_2_1_1_2_1_1,"allExtensionNumbersResponse"    /* reserved_flags,features,json_name */
+    0,NULL,NULL    /* reserved_flags,ext,reserved3 */
   },
   {
     "list_services_response",
@@ -622,7 +596,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__reflection__server_reflection_r
     &pbc_grpc2__reflection__list_service_response__descriptor,
     NULL,
     PROTOBUF_C_FIELD_FLAG_ONEOF,             /* flags */
-    0,&grpc2_2dreflection_2eproto__features_2_1_1_2_1_1,"listServicesResponse"    /* reserved_flags,features,json_name */
+    0,NULL,NULL    /* reserved_flags,ext,reserved3 */
   },
   {
     "error_response",
@@ -634,7 +608,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__reflection__server_reflection_r
     &pbc_grpc2__reflection__error_response__descriptor,
     NULL,
     PROTOBUF_C_FIELD_FLAG_ONEOF,             /* flags */
-    0,&grpc2_2dreflection_2eproto__features_2_1_1_2_1_1,"errorResponse"    /* reserved_flags,features,json_name */
+    0,NULL,NULL    /* reserved_flags,ext,reserved3 */
   },
 };
 static const unsigned pbc_grpc2__reflection__server_reflection_response__field_indices_by_name[] = {
@@ -645,25 +619,11 @@ static const unsigned pbc_grpc2__reflection__server_reflection_response__field_i
   1,   /* field[1] = original_request */
   0,   /* field[0] = valid_host */
 };
-static const unsigned pbc_grpc2__reflection__server_reflection_response__field_indices_by_json_name[] = {
-  3,   /* field[3] = allExtensionNumbersResponse */
-  5,   /* field[5] = errorResponse */
-  2,   /* field[2] = fileDescriptorResponse */
-  4,   /* field[4] = listServicesResponse */
-  1,   /* field[1] = originalRequest */
-  0,   /* field[0] = validHost */
-};
 static const ProtobufCIntRange pbc_grpc2__reflection__server_reflection_response__number_ranges[2 + 1] =
 {
   { 1, 0 },
   { 4, 2 },
   { 0, 6 }
-};
-static const PbcGrpc2__Reflection__ServerReflectionResponse pbc_grpc2__reflection__server_reflection_response__default_instance = PBC_GRPC2__REFLECTION__SERVER_REFLECTION_RESPONSE__INIT;
-static const ProtobufCMessageDescriptorAux pbc_grpc2__reflection__server_reflection_response__descriptor_aux =
-{
-  sizeof(ProtobufCMessageDescriptorAux),
-  pbc_grpc2__reflection__server_reflection_response__field_indices_by_json_name
 };
 const ProtobufCMessageDescriptor pbc_grpc2__reflection__server_reflection_response__descriptor =
 {
@@ -679,8 +639,7 @@ const ProtobufCMessageDescriptor pbc_grpc2__reflection__server_reflection_respon
   2,  pbc_grpc2__reflection__server_reflection_response__number_ranges,
   (ProtobufCMessageInit) pbc_grpc2__reflection__server_reflection_response__init,
   &grpc2_2dreflection_2eproto__features_2_1_1_2_1_1,
-  &pbc_grpc2__reflection__server_reflection_response__default_instance,
-  &pbc_grpc2__reflection__server_reflection_response__descriptor_aux
+  NULL,NULL    /* reserved[23] */
 };
 static const ProtobufCFieldDescriptor pbc_grpc2__reflection__file_descriptor_response__field_descriptors[1] =
 {
@@ -694,25 +653,16 @@ static const ProtobufCFieldDescriptor pbc_grpc2__reflection__file_descriptor_res
     NULL,
     NULL,
     0,             /* flags */
-    0,&grpc2_2dreflection_2eproto__features_2_1_1_2_1_1,"fileDescriptorProto"    /* reserved_flags,features,json_name */
+    0,NULL,NULL    /* reserved_flags,ext,reserved3 */
   },
 };
 static const unsigned pbc_grpc2__reflection__file_descriptor_response__field_indices_by_name[] = {
   0,   /* field[0] = file_descriptor_proto */
 };
-static const unsigned pbc_grpc2__reflection__file_descriptor_response__field_indices_by_json_name[] = {
-  0,   /* field[0] = fileDescriptorProto */
-};
 static const ProtobufCIntRange pbc_grpc2__reflection__file_descriptor_response__number_ranges[1 + 1] =
 {
   { 1, 0 },
   { 0, 1 }
-};
-static const PbcGrpc2__Reflection__FileDescriptorResponse pbc_grpc2__reflection__file_descriptor_response__default_instance = PBC_GRPC2__REFLECTION__FILE_DESCRIPTOR_RESPONSE__INIT;
-static const ProtobufCMessageDescriptorAux pbc_grpc2__reflection__file_descriptor_response__descriptor_aux =
-{
-  sizeof(ProtobufCMessageDescriptorAux),
-  pbc_grpc2__reflection__file_descriptor_response__field_indices_by_json_name
 };
 const ProtobufCMessageDescriptor pbc_grpc2__reflection__file_descriptor_response__descriptor =
 {
@@ -728,8 +678,7 @@ const ProtobufCMessageDescriptor pbc_grpc2__reflection__file_descriptor_response
   1,  pbc_grpc2__reflection__file_descriptor_response__number_ranges,
   (ProtobufCMessageInit) pbc_grpc2__reflection__file_descriptor_response__init,
   &grpc2_2dreflection_2eproto__features_2_1_1_2_1_1,
-  &pbc_grpc2__reflection__file_descriptor_response__default_instance,
-  &pbc_grpc2__reflection__file_descriptor_response__descriptor_aux
+  NULL,NULL    /* reserved[23] */
 };
 static const ProtobufCFieldDescriptor pbc_grpc2__reflection__extension_number_response__field_descriptors[2] =
 {
@@ -743,7 +692,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__reflection__extension_number_re
     NULL,
     &protobuf_c_empty_string,
     0,             /* flags */
-    0,&grpc2_2dreflection_2eproto__features_2_1_1_2_1_1,"baseTypeName"    /* reserved_flags,features,json_name */
+    0,NULL,NULL    /* reserved_flags,ext,reserved3 */
   },
   {
     "extension_number",
@@ -755,27 +704,17 @@ static const ProtobufCFieldDescriptor pbc_grpc2__reflection__extension_number_re
     NULL,
     NULL,
     PROTOBUF_C_FIELD_FLAG_PACKED,             /* flags */
-    0,&grpc2_2dreflection_2eproto__features_2_1_1_2_1_1,"extensionNumber"    /* reserved_flags,features,json_name */
+    0,NULL,NULL    /* reserved_flags,ext,reserved3 */
   },
 };
 static const unsigned pbc_grpc2__reflection__extension_number_response__field_indices_by_name[] = {
   0,   /* field[0] = base_type_name */
   1,   /* field[1] = extension_number */
 };
-static const unsigned pbc_grpc2__reflection__extension_number_response__field_indices_by_json_name[] = {
-  0,   /* field[0] = baseTypeName */
-  1,   /* field[1] = extensionNumber */
-};
 static const ProtobufCIntRange pbc_grpc2__reflection__extension_number_response__number_ranges[1 + 1] =
 {
   { 1, 0 },
   { 0, 2 }
-};
-static const PbcGrpc2__Reflection__ExtensionNumberResponse pbc_grpc2__reflection__extension_number_response__default_instance = PBC_GRPC2__REFLECTION__EXTENSION_NUMBER_RESPONSE__INIT;
-static const ProtobufCMessageDescriptorAux pbc_grpc2__reflection__extension_number_response__descriptor_aux =
-{
-  sizeof(ProtobufCMessageDescriptorAux),
-  pbc_grpc2__reflection__extension_number_response__field_indices_by_json_name
 };
 const ProtobufCMessageDescriptor pbc_grpc2__reflection__extension_number_response__descriptor =
 {
@@ -791,8 +730,7 @@ const ProtobufCMessageDescriptor pbc_grpc2__reflection__extension_number_respons
   1,  pbc_grpc2__reflection__extension_number_response__number_ranges,
   (ProtobufCMessageInit) pbc_grpc2__reflection__extension_number_response__init,
   &grpc2_2dreflection_2eproto__features_2_1_1_2_1_1,
-  &pbc_grpc2__reflection__extension_number_response__default_instance,
-  &pbc_grpc2__reflection__extension_number_response__descriptor_aux
+  NULL,NULL    /* reserved[23] */
 };
 static const ProtobufCFieldDescriptor pbc_grpc2__reflection__list_service_response__field_descriptors[1] =
 {
@@ -806,25 +744,16 @@ static const ProtobufCFieldDescriptor pbc_grpc2__reflection__list_service_respon
     &pbc_grpc2__reflection__service_response__descriptor,
     NULL,
     0,             /* flags */
-    0,&grpc2_2dreflection_2eproto__features_2_1_1_2_1_1,"service"    /* reserved_flags,features,json_name */
+    0,NULL,NULL    /* reserved_flags,ext,reserved3 */
   },
 };
 static const unsigned pbc_grpc2__reflection__list_service_response__field_indices_by_name[] = {
-  0,   /* field[0] = service */
-};
-static const unsigned pbc_grpc2__reflection__list_service_response__field_indices_by_json_name[] = {
   0,   /* field[0] = service */
 };
 static const ProtobufCIntRange pbc_grpc2__reflection__list_service_response__number_ranges[1 + 1] =
 {
   { 1, 0 },
   { 0, 1 }
-};
-static const PbcGrpc2__Reflection__ListServiceResponse pbc_grpc2__reflection__list_service_response__default_instance = PBC_GRPC2__REFLECTION__LIST_SERVICE_RESPONSE__INIT;
-static const ProtobufCMessageDescriptorAux pbc_grpc2__reflection__list_service_response__descriptor_aux =
-{
-  sizeof(ProtobufCMessageDescriptorAux),
-  pbc_grpc2__reflection__list_service_response__field_indices_by_json_name
 };
 const ProtobufCMessageDescriptor pbc_grpc2__reflection__list_service_response__descriptor =
 {
@@ -840,8 +769,7 @@ const ProtobufCMessageDescriptor pbc_grpc2__reflection__list_service_response__d
   1,  pbc_grpc2__reflection__list_service_response__number_ranges,
   (ProtobufCMessageInit) pbc_grpc2__reflection__list_service_response__init,
   &grpc2_2dreflection_2eproto__features_2_1_1_2_1_1,
-  &pbc_grpc2__reflection__list_service_response__default_instance,
-  &pbc_grpc2__reflection__list_service_response__descriptor_aux
+  NULL,NULL    /* reserved[23] */
 };
 static const ProtobufCFieldDescriptor pbc_grpc2__reflection__service_response__field_descriptors[1] =
 {
@@ -855,25 +783,16 @@ static const ProtobufCFieldDescriptor pbc_grpc2__reflection__service_response__f
     NULL,
     &protobuf_c_empty_string,
     0,             /* flags */
-    0,&grpc2_2dreflection_2eproto__features_2_1_1_2_1_1,"name"    /* reserved_flags,features,json_name */
+    0,NULL,NULL    /* reserved_flags,ext,reserved3 */
   },
 };
 static const unsigned pbc_grpc2__reflection__service_response__field_indices_by_name[] = {
-  0,   /* field[0] = name */
-};
-static const unsigned pbc_grpc2__reflection__service_response__field_indices_by_json_name[] = {
   0,   /* field[0] = name */
 };
 static const ProtobufCIntRange pbc_grpc2__reflection__service_response__number_ranges[1 + 1] =
 {
   { 1, 0 },
   { 0, 1 }
-};
-static const PbcGrpc2__Reflection__ServiceResponse pbc_grpc2__reflection__service_response__default_instance = PBC_GRPC2__REFLECTION__SERVICE_RESPONSE__INIT;
-static const ProtobufCMessageDescriptorAux pbc_grpc2__reflection__service_response__descriptor_aux =
-{
-  sizeof(ProtobufCMessageDescriptorAux),
-  pbc_grpc2__reflection__service_response__field_indices_by_json_name
 };
 const ProtobufCMessageDescriptor pbc_grpc2__reflection__service_response__descriptor =
 {
@@ -889,8 +808,7 @@ const ProtobufCMessageDescriptor pbc_grpc2__reflection__service_response__descri
   1,  pbc_grpc2__reflection__service_response__number_ranges,
   (ProtobufCMessageInit) pbc_grpc2__reflection__service_response__init,
   &grpc2_2dreflection_2eproto__features_2_1_1_2_1_1,
-  &pbc_grpc2__reflection__service_response__default_instance,
-  &pbc_grpc2__reflection__service_response__descriptor_aux
+  NULL,NULL    /* reserved[23] */
 };
 static const ProtobufCFieldDescriptor pbc_grpc2__reflection__error_response__field_descriptors[2] =
 {
@@ -904,7 +822,7 @@ static const ProtobufCFieldDescriptor pbc_grpc2__reflection__error_response__fie
     NULL,
     NULL,
     0,             /* flags */
-    0,&grpc2_2dreflection_2eproto__features_2_1_1_2_1_1,"errorCode"    /* reserved_flags,features,json_name */
+    0,NULL,NULL    /* reserved_flags,ext,reserved3 */
   },
   {
     "error_message",
@@ -916,27 +834,17 @@ static const ProtobufCFieldDescriptor pbc_grpc2__reflection__error_response__fie
     NULL,
     &protobuf_c_empty_string,
     0,             /* flags */
-    0,&grpc2_2dreflection_2eproto__features_2_1_1_2_1_1,"errorMessage"    /* reserved_flags,features,json_name */
+    0,NULL,NULL    /* reserved_flags,ext,reserved3 */
   },
 };
 static const unsigned pbc_grpc2__reflection__error_response__field_indices_by_name[] = {
   0,   /* field[0] = error_code */
   1,   /* field[1] = error_message */
 };
-static const unsigned pbc_grpc2__reflection__error_response__field_indices_by_json_name[] = {
-  0,   /* field[0] = errorCode */
-  1,   /* field[1] = errorMessage */
-};
 static const ProtobufCIntRange pbc_grpc2__reflection__error_response__number_ranges[1 + 1] =
 {
   { 1, 0 },
   { 0, 2 }
-};
-static const PbcGrpc2__Reflection__ErrorResponse pbc_grpc2__reflection__error_response__default_instance = PBC_GRPC2__REFLECTION__ERROR_RESPONSE__INIT;
-static const ProtobufCMessageDescriptorAux pbc_grpc2__reflection__error_response__descriptor_aux =
-{
-  sizeof(ProtobufCMessageDescriptorAux),
-  pbc_grpc2__reflection__error_response__field_indices_by_json_name
 };
 const ProtobufCMessageDescriptor pbc_grpc2__reflection__error_response__descriptor =
 {
@@ -952,8 +860,7 @@ const ProtobufCMessageDescriptor pbc_grpc2__reflection__error_response__descript
   1,  pbc_grpc2__reflection__error_response__number_ranges,
   (ProtobufCMessageInit) pbc_grpc2__reflection__error_response__init,
   &grpc2_2dreflection_2eproto__features_2_1_1_2_1_1,
-  &pbc_grpc2__reflection__error_response__default_instance,
-  &pbc_grpc2__reflection__error_response__descriptor_aux
+  NULL,NULL    /* reserved[23] */
 };
 static const ProtobufCMethodDescriptor pbc_grpc2__reflection__server_reflection__method_descriptors[1] =
 {
@@ -973,17 +880,6 @@ const ProtobufCServiceDescriptor pbc_grpc2__reflection__server_reflection__descr
   pbc_grpc2__reflection__server_reflection__method_descriptors,
   pbc_grpc2__reflection__server_reflection__method_indices_by_name
 };
-static const unsigned pbc_grpc2__reflection__server_reflection__svc_method_flags[1] =
-{
-  PROTOBUF_C_METHOD_INPUT_STREAMING | PROTOBUF_C_METHOD_OUTPUT_STREAMING,
-};
-const ProtobufCSvcDescriptor pbc_grpc2__reflection__server_reflection__svc_descriptor =
-{
-  PROTOBUF_C__SVC_DESCRIPTOR_MAGIC,
-  sizeof(ProtobufCSvcDescriptor),
-  &pbc_grpc2__reflection__server_reflection__descriptor,
-  pbc_grpc2__reflection__server_reflection__svc_method_flags
-};
 void pbc_grpc2__reflection__server_reflection__server_reflection_info(ProtobufCService *service,
                                                                       const PbcGrpc2__Reflection__ServerReflectionRequest *input,
                                                                       PbcGrpc2__Reflection__ServerReflectionResponse_Closure closure,
@@ -998,38 +894,4 @@ void pbc_grpc2__reflection__server_reflection__init (PbcGrpc2__Reflection__Serve
   protobuf_c_service_generated_init (&service->base,
                                      &pbc_grpc2__reflection__server_reflection__descriptor,
                                      (ProtobufCServiceDestroy) destroy);
-}
-void pbc_grpc2__reflection__server_reflection__async_svc__server_reflection_info(ProtobufCAsyncSvc *service,
-                                                                                 ProtobufCPushStream *requests,
-                                                                                 ProtobufCPushStream *responses)
-{
-  ProtobufCAsyncInvokeData data = { sizeof(ProtobufCAsyncInvokeData), 0,
-    NULL, requests, responses,
-    NULL, NULL };
-  assert(service->descriptor == &pbc_grpc2__reflection__server_reflection__svc_descriptor);
-  service->invoke(service, &data);
-}
-void pbc_grpc2__reflection__server_reflection__async_svc_init (PbcGrpc2__Reflection__ServerReflection_AsyncSvc *service,
-                                                     PbcGrpc2__Reflection__ServerReflection_AsyncSvcDestroy destroy)
-{
-  protobuf_c_async_svc_generated_init (&service->base,
-                                     &pbc_grpc2__reflection__server_reflection__svc_descriptor,
-                                     (ProtobufCAsyncSvcDestroy) destroy);
-}
-void pbc_grpc2__reflection__server_reflection__sync_svc_init (PbcGrpc2__Reflection__ServerReflection_SyncSvc *service,
-                                                          PbcGrpc2__Reflection__ServerReflection_SyncSvcDestroy destroy)
-{
-  protobuf_c_sync_svc_generated_init (&service->base,
-                                          &pbc_grpc2__reflection__server_reflection__svc_descriptor,
-                                          (void (*)(ProtobufCSyncSvc *)) destroy);
-}
-ProtobufCPullStream *pbc_grpc2__reflection__server_reflection__sync_svc__server_reflection_info(ProtobufCSyncSvc *service,
-                                                                                                ProtobufCPullStream *requests)
-{
-  ProtobufCPullStream *responses = NULL;
-  ProtobufCSyncInvokeData data = { sizeof(ProtobufCSyncInvokeData), 0,
-    NULL, requests,
-    NULL, &responses };
-  protobuf_c_sync_svc_invoke(service, &pbc_grpc2__reflection__server_reflection__svc_descriptor, &data);
-  return responses;
 }

@@ -5,7 +5,7 @@
 #include <protobuf-c-grpc2/protobuf-c-grpc2.h>
 #include <protobuf-c-grpc2/protobuf-c-grpc2-epoll.h>
 
-#include "stress.pb-c.h"
+#include "stress.svc.pb-c.h"
 
 static ProtobufCGrpc2EpollLoop *loop;
 static int status = 1;

@@ -14,7 +14,7 @@
 
 #include "common.h"
 #include "loop-backend.h"
-#include "stress.pb-c.h"
+#include "stress.svc.pb-c.h"
 
 /* ------------------------------------------------------------------ */
 /* the server */

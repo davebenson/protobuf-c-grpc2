@@ -27,8 +27,8 @@
 #include <sys/types.h>
 
 #include <protobuf-c/protobuf-c.h>
-#include <protobuf-c/protobuf-c-svc.h>
-#include <protobuf-c/protobuf-c-streams.h>
+#include <protobuf-c-grpc2/protobuf-c-grpc2-svc.h>
+#include <protobuf-c-grpc2/protobuf-c-grpc2-streams.h>
 
 #include "protobuf-c-grpc2-io.h"
 #include "protobuf-c-grpc2-stats.h"
@@ -229,7 +229,7 @@ struct ProtobufCGrpc2ServerOptions {
 	 *
 	 * The descriptors are rebuilt from the generated code, so they are
 	 * not those of the .proto files in every detail: see
-	 * protobuf_c_file_descriptor_set_new() in protobuf-c-registry.h.
+	 * protobuf_c_file_descriptor_set_new() in protobuf-c-grpc2-describe.h.
 	 * grpc2-reflection.pb-c.h has the
 	 * messages, for clients of the service.
 	 */

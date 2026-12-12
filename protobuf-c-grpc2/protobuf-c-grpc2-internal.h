@@ -285,4 +285,10 @@ ProtobufCAsyncSvc *protobuf_c_grpc2__client_service_new(
 	uint64_t timeout_ms);
 void protobuf_c_grpc2__client_service_free(ProtobufCAsyncSvc *service);
 
+/* A copy of a message and everything it owns, in one allocation (so a single
+ * free() releases it, and the default allocator is what made it). NULL if
+ * there is no memory. */
+ProtobufCMessage *protobuf_c_grpc2_message_copy(const ProtobufCMessage *message,
+						ProtobufCAllocator *allocator);
+
 #endif

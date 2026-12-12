@@ -18,8 +18,8 @@
 #include "protobuf-c-grpc2-oauth.h"
 #include "token-response.pb-c.h"
 
-#include <protobuf-c/protobuf-c-json.h>
-#include <protobuf-c/protobuf-c-text-print-helpers.h>
+#include <protobuf-c-grpc2/protobuf-c-json.h>
+#include <protobuf-c-grpc2/protobuf-c-text-print-helpers.h>
 
 #ifdef HAVE_CURL
 #include <curl/curl.h>

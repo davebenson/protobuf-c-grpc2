@@ -7,7 +7,7 @@
 #include <protobuf-c-grpc2/protobuf-c-grpc2.h>
 #include <protobuf-c-grpc2/protobuf-c-grpc2-file.h>
 
-#include "files.pb-c.h"
+#include "files.svc.pb-c.h"
 
 /* the method indices of FileStore */
 enum { M_LIST, M_DOWNLOAD, M_UPLOAD };

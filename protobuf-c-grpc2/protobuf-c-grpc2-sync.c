@@ -460,7 +460,7 @@ unary_response(const ProtobufCMessage *msg, const ProtobufCError *error,
 	(void) error;		/* the status says the same */
 	if (msg != NULL)
 		u->result.response =
-			protobuf_c_message_copy_contiguous(msg, NULL);
+			protobuf_c_grpc2_message_copy(msg, NULL);
 }
 
 static void
@@ -631,7 +631,7 @@ queue_message(ProtobufCPushStream *push, const ProtobufCMessage *message)
 
 	if (p != NULL) {
 		p->next = NULL;
-		p->message = protobuf_c_message_copy_contiguous(message, NULL);
+		p->message = protobuf_c_grpc2_message_copy(message, NULL);
 	}
 	pthread_mutex_lock(&s->waiter->mu);
 	id = s->call_id;
@@ -1099,7 +1099,7 @@ upload_response(const ProtobufCMessage *msg, const ProtobufCError *error,
 
 	(void) error;		/* the status says the same */
 	if (msg != NULL)
-		s->response = protobuf_c_message_copy_contiguous(msg, NULL);
+		s->response = protobuf_c_grpc2_message_copy(msg, NULL);
 }
 
 static void

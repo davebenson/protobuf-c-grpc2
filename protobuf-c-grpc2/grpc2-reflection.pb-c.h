@@ -5,7 +5,6 @@
 #define PROTOBUF_C_grpc2_2dreflection_2eproto__INCLUDED
 
 #include <protobuf-c/protobuf-c.h>
-#include <protobuf-c/protobuf-c-svc.h>
 
 PROTOBUF_C__BEGIN_DECLS
 
@@ -309,58 +308,26 @@ void   pbc_grpc2__reflection__error_response__free_unpacked
 typedef void (*PbcGrpc2__Reflection__ServerReflectionRequest_Closure)
                  (const PbcGrpc2__Reflection__ServerReflectionRequest *message,
                   void *closure_data);
-typedef void (*PbcGrpc2__Reflection__ServerReflectionRequest_AsyncSvcClosure)
-                 (const PbcGrpc2__Reflection__ServerReflectionRequest *message,
-                  const ProtobufCError *error,
-                  void *closure_data);
 typedef void (*PbcGrpc2__Reflection__ExtensionRequest_Closure)
                  (const PbcGrpc2__Reflection__ExtensionRequest *message,
-                  void *closure_data);
-typedef void (*PbcGrpc2__Reflection__ExtensionRequest_AsyncSvcClosure)
-                 (const PbcGrpc2__Reflection__ExtensionRequest *message,
-                  const ProtobufCError *error,
                   void *closure_data);
 typedef void (*PbcGrpc2__Reflection__ServerReflectionResponse_Closure)
                  (const PbcGrpc2__Reflection__ServerReflectionResponse *message,
                   void *closure_data);
-typedef void (*PbcGrpc2__Reflection__ServerReflectionResponse_AsyncSvcClosure)
-                 (const PbcGrpc2__Reflection__ServerReflectionResponse *message,
-                  const ProtobufCError *error,
-                  void *closure_data);
 typedef void (*PbcGrpc2__Reflection__FileDescriptorResponse_Closure)
                  (const PbcGrpc2__Reflection__FileDescriptorResponse *message,
-                  void *closure_data);
-typedef void (*PbcGrpc2__Reflection__FileDescriptorResponse_AsyncSvcClosure)
-                 (const PbcGrpc2__Reflection__FileDescriptorResponse *message,
-                  const ProtobufCError *error,
                   void *closure_data);
 typedef void (*PbcGrpc2__Reflection__ExtensionNumberResponse_Closure)
                  (const PbcGrpc2__Reflection__ExtensionNumberResponse *message,
                   void *closure_data);
-typedef void (*PbcGrpc2__Reflection__ExtensionNumberResponse_AsyncSvcClosure)
-                 (const PbcGrpc2__Reflection__ExtensionNumberResponse *message,
-                  const ProtobufCError *error,
-                  void *closure_data);
 typedef void (*PbcGrpc2__Reflection__ListServiceResponse_Closure)
                  (const PbcGrpc2__Reflection__ListServiceResponse *message,
-                  void *closure_data);
-typedef void (*PbcGrpc2__Reflection__ListServiceResponse_AsyncSvcClosure)
-                 (const PbcGrpc2__Reflection__ListServiceResponse *message,
-                  const ProtobufCError *error,
                   void *closure_data);
 typedef void (*PbcGrpc2__Reflection__ServiceResponse_Closure)
                  (const PbcGrpc2__Reflection__ServiceResponse *message,
                   void *closure_data);
-typedef void (*PbcGrpc2__Reflection__ServiceResponse_AsyncSvcClosure)
-                 (const PbcGrpc2__Reflection__ServiceResponse *message,
-                  const ProtobufCError *error,
-                  void *closure_data);
 typedef void (*PbcGrpc2__Reflection__ErrorResponse_Closure)
                  (const PbcGrpc2__Reflection__ErrorResponse *message,
-                  void *closure_data);
-typedef void (*PbcGrpc2__Reflection__ErrorResponse_AsyncSvcClosure)
-                 (const PbcGrpc2__Reflection__ErrorResponse *message,
-                  const ProtobufCError *error,
                   void *closure_data);
 
 /* --- services --- */
@@ -386,43 +353,6 @@ void pbc_grpc2__reflection__server_reflection__server_reflection_info(ProtobufCS
                                                                       const PbcGrpc2__Reflection__ServerReflectionRequest *input,
                                                                       PbcGrpc2__Reflection__ServerReflectionResponse_Closure closure,
                                                                       void *closure_data);
-typedef struct PbcGrpc2__Reflection__ServerReflection_AsyncSvc PbcGrpc2__Reflection__ServerReflection_AsyncSvc;
-struct PbcGrpc2__Reflection__ServerReflection_AsyncSvc
-{
-  ProtobufCAsyncSvc base;
-  void (*server_reflection_info)(PbcGrpc2__Reflection__ServerReflection_AsyncSvc *service,
-                                 ProtobufCPushStream *requests,
-                                 ProtobufCPushStream *responses);
-};
-typedef void (*PbcGrpc2__Reflection__ServerReflection_AsyncSvcDestroy)(PbcGrpc2__Reflection__ServerReflection_AsyncSvc *);
-void pbc_grpc2__reflection__server_reflection__async_svc_init (PbcGrpc2__Reflection__ServerReflection_AsyncSvc *service,
-                                                     PbcGrpc2__Reflection__ServerReflection_AsyncSvcDestroy destroy);
-#define PBC_GRPC2__REFLECTION__SERVER_REFLECTION__ASYNC_SVC_BASE_INIT \
-    { &pbc_grpc2__reflection__server_reflection__svc_descriptor, protobuf_c_async_svc_invoke_internal, NULL }
-#define PBC_GRPC2__REFLECTION__SERVER_REFLECTION__ASYNC_SVC_INIT(function_prefix__) \
-    { PBC_GRPC2__REFLECTION__SERVER_REFLECTION__ASYNC_SVC_BASE_INIT,\
-      function_prefix__ ## server_reflection_info  }
-void pbc_grpc2__reflection__server_reflection__async_svc__server_reflection_info(ProtobufCAsyncSvc *service,
-                                                                                 ProtobufCPushStream *requests,
-                                                                                 ProtobufCPushStream *responses);
-typedef struct PbcGrpc2__Reflection__ServerReflection_SyncSvc PbcGrpc2__Reflection__ServerReflection_SyncSvc;
-struct PbcGrpc2__Reflection__ServerReflection_SyncSvc
-{
-  ProtobufCSyncSvc base;
-  ProtobufCPullStream *(*server_reflection_info)(PbcGrpc2__Reflection__ServerReflection_SyncSvc *service,
-                                                 ProtobufCPullStream *requests);
-};
-typedef void (*PbcGrpc2__Reflection__ServerReflection_SyncSvcDestroy)(PbcGrpc2__Reflection__ServerReflection_SyncSvc *);
-void pbc_grpc2__reflection__server_reflection__sync_svc_init (PbcGrpc2__Reflection__ServerReflection_SyncSvc *service,
-                                                          PbcGrpc2__Reflection__ServerReflection_SyncSvcDestroy destroy);
-#define PBC_GRPC2__REFLECTION__SERVER_REFLECTION__SYNC_SVC_BASE_INIT \
-    { &pbc_grpc2__reflection__server_reflection__svc_descriptor, protobuf_c_sync_svc_invoke_internal, \
-      protobuf_c_sync_svc_default_free_message, NULL }
-#define PBC_GRPC2__REFLECTION__SERVER_REFLECTION__SYNC_SVC_INIT(function_prefix__) \
-    { PBC_GRPC2__REFLECTION__SERVER_REFLECTION__SYNC_SVC_BASE_INIT,\
-      function_prefix__ ## server_reflection_info  }
-ProtobufCPullStream *pbc_grpc2__reflection__server_reflection__sync_svc__server_reflection_info(ProtobufCSyncSvc *service,
-                                                                                                ProtobufCPullStream *requests);
 
 /* --- descriptors --- */
 
@@ -435,7 +365,6 @@ extern const ProtobufCMessageDescriptor pbc_grpc2__reflection__list_service_resp
 extern const ProtobufCMessageDescriptor pbc_grpc2__reflection__service_response__descriptor;
 extern const ProtobufCMessageDescriptor pbc_grpc2__reflection__error_response__descriptor;
 extern const ProtobufCServiceDescriptor pbc_grpc2__reflection__server_reflection__descriptor;
-extern const ProtobufCSvcDescriptor pbc_grpc2__reflection__server_reflection__svc_descriptor;
 
 PROTOBUF_C__END_DECLS
 

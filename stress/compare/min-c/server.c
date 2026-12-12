@@ -7,7 +7,7 @@
 #include <protobuf-c-grpc2/protobuf-c-grpc2.h>
 #include <protobuf-c-grpc2/protobuf-c-grpc2-epoll.h>
 
-#include "stress.pb-c.h"
+#include "stress.svc.pb-c.h"
 
 static char *rows[1000][7];
 static size_t n_rows;

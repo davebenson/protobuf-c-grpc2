@@ -38,6 +38,11 @@ Makefile.in
 !oauth/token-response.pb-c.h
 !protobuf-c-grpc2/grpc2-reflection.pb-c.c
 !protobuf-c-grpc2/grpc2-reflection.pb-c.h
+!protobuf-c-grpc2/grpc2-reflection.svc.pb-c.c
+!protobuf-c-grpc2/grpc2-reflection.svc.pb-c.h
+# descriptor.proto, made with protoc-gen-c and checked in
+!protobuf-c-grpc2/google/protobuf/descriptor.pb-c.c
+!protobuf-c-grpc2/google/protobuf/descriptor.pb-c.h
 # test logs
 *.log
 *.trs

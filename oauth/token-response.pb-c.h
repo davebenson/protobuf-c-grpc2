@@ -65,7 +65,6 @@ void   grpc2__oauth__token_response__free_unpacked
 
 typedef void (*Grpc2__Oauth__TokenResponse_Closure)
                  (const Grpc2__Oauth__TokenResponse *message,
-                  const ProtobufCError *error,
                   void *closure_data);
 
 /* --- services --- */

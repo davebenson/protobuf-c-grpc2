@@ -8,11 +8,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "grpc2-reflection.pb-c.h"
+#include "grpc2-reflection.svc.pb-c.h"
 #include "protobuf-c-grpc2.h"
 #include "protobuf-c-grpc2-conn.h"
-#include <google/protobuf/descriptor.pb-c.h>
-#include "main.pb-c.h"
+#include <protobuf-c-grpc2/google/protobuf/descriptor.pb-c.h>
+#include "main.svc.pb-c.h"
 #include "test-assert.h"
 #include "t/stream-helpers.h"
 

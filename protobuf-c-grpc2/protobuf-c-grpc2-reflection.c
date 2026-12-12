@@ -7,9 +7,9 @@
 #include <string.h>
 
 #include "protobuf-c-grpc2-internal.h"
-#include <google/protobuf/descriptor.pb-c.h>
-#include <protobuf-c/protobuf-c-registry.h>
-#include "grpc2-reflection.pb-c.h"
+#include <protobuf-c-grpc2/google/protobuf/descriptor.pb-c.h>
+#include <protobuf-c-grpc2/protobuf-c-grpc2-describe.h>
+#include "grpc2-reflection.svc.pb-c.h"
 
 typedef PbcGrpc2__Reflection__ServerReflectionRequest Request;
 typedef PbcGrpc2__Reflection__ServerReflectionResponse Response;

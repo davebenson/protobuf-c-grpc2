@@ -33,7 +33,7 @@
 #ifdef HAVE_OPENSSL
 #include <protobuf-c-grpc2/protobuf-c-grpc2-openssl.h>
 #endif
-#include "greeter.pb-c.h"
+#include "greeter.svc.pb-c.h"
 
 /* ---- a latch: main() waits for the RPC thread to be ready ---- */
 /* (A POSIX semaphore would do; unnamed ones are missing on macOS.) */

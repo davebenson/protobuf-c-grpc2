@@ -23,12 +23,11 @@ PKG_INSTALLDIR
 PKG_CHECK_MODULES([PROTOBUF_C], [libprotobuf-c])
 save_CPPFLAGS="$CPPFLAGS"
 CPPFLAGS="$CPPFLAGS $PROTOBUF_C_CFLAGS"
-AC_CHECK_DECL([protobuf_c_push_stream_alloc], [],
-  [AC_MSG_ERROR([protobuf-c is too old: protobuf-c-streams.h is needed (the protobuf2 branch)])],
-  [[#include <protobuf-c/protobuf-c-streams.h>]])
-AC_CHECK_DECL([protobuf_c_json_parser_new], [],
-  [AC_MSG_ERROR([protobuf-c is too old: protobuf-c-json.h is needed (the protobuf2 branch)])],
-  [[#include <protobuf-c/protobuf-c-json.h>]])
+# The streams, errors and services are this package's own; what it needs of
+# protobuf-c is the Svc descriptor and the map flag.
+AC_CHECK_DECL([PROTOBUF_C_FIELD_FLAG_MAP], [],
+  [AC_MSG_ERROR([protobuf-c is too old: protobuf-c-svc.h and PROTOBUF_C_FIELD_FLAG_MAP are needed (the protobuf-c minimal branch)])],
+  [[#include <protobuf-c/protobuf-c-svc.h>]])
 CPPFLAGS="$save_CPPFLAGS"
 PKG_CHECK_MODULES([NGHTTP2V2], [libnghttp2v2])
 

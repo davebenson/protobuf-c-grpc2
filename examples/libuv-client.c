@@ -24,7 +24,7 @@
 #include <protobuf-c-grpc2/protobuf-c-grpc2-openssl.h>
 #endif
 
-#include "greeter.pb-c.h"
+#include "greeter.svc.pb-c.h"
 
 static ProtobufCGrpc2Client *client;
 static uv_timer_t finish_timer;

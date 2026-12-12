@@ -21,18 +21,16 @@ project(protobuf-c-grpc2 VERSION 0.1.0 LANGUAGES C)
 include(GNUInstallDirs)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(PROTOBUF_C REQUIRED IMPORTED_TARGET libprotobuf-c)
-include(CheckSymbolExists)
+include(CheckCSourceCompiles)
 set(CMAKE_REQUIRED_INCLUDES ${PROTOBUF_C_INCLUDE_DIRS})
-set(CMAKE_REQUIRED_LIBRARIES PkgConfig::PROTOBUF_C)
-check_symbol_exists(protobuf_c_push_stream_alloc protobuf-c/protobuf-c-streams.h HAVE_PUSH_STREAM)
-check_symbol_exists(protobuf_c_json_parser_new protobuf-c/protobuf-c-json.h HAVE_JSON_PARSER)
+# The streams, errors and services are this package's own; what it needs of
+# protobuf-c is the Svc descriptor and the map flag.
+check_c_source_compiles("
+#include <protobuf-c/protobuf-c-svc.h>
+int main(void) { return PROTOBUF_C_FIELD_FLAG_MAP; }" HAVE_PROTOBUF_C_SVC)
 unset(CMAKE_REQUIRED_INCLUDES)
-unset(CMAKE_REQUIRED_LIBRARIES)
-if(NOT HAVE_PUSH_STREAM)
-  message(FATAL_ERROR "protobuf-c is too old: protobuf-c-streams.h is needed (the protobuf2 branch)")
-endif()
-if(NOT HAVE_JSON_PARSER)
-  message(FATAL_ERROR "protobuf-c is too old: protobuf-c-json.h is needed (the protobuf2 branch)")
+if(NOT HAVE_PROTOBUF_C_SVC)
+  message(FATAL_ERROR "protobuf-c is too old: protobuf-c-svc.h and PROTOBUF_C_FIELD_FLAG_MAP are needed (the protobuf-c minimal branch)")
 endif()
 pkg_check_modules(NGHTTP2V2 REQUIRED IMPORTED_TARGET libnghttp2v2)
 
@@ -147,6 +145,20 @@ set(THREADS_PREFER_PTHREAD_FLAG ON)
 find_package(Threads REQUIRED)
 add_library(protobuf-c-grpc2
   protobuf-c-grpc2/protobuf-c-grpc2.c
+  protobuf-c-grpc2/protobuf-c-grpc2-error.c
+  protobuf-c-grpc2/protobuf-c-grpc2-streams.c
+  protobuf-c-grpc2/protobuf-c-grpc2-svc.c
+  protobuf-c-grpc2/protobuf-c-grpc2-copy.c
+  protobuf-c-grpc2/protobuf-c-grpc2-describe.c
+  protobuf-c-grpc2/google/protobuf/descriptor.pb-c.c
+  json/protobuf-c-json-parser.c
+  json/protobuf-c-json-printer.c
+  json/protobuf-c-json-printer-stream.c
+  json/protobuf-c-json-printer-fractured.c
+  json/protobuf-c-json-utf8.c
+  json/protobuf-c-text-parse-helpers.c
+  json/protobuf-c-text-print-helpers.c
+  json/protobuf-c-secure-buffer.c
   protobuf-c-grpc2/protobuf-c-grpc2-pump.c
   protobuf-c-grpc2/protobuf-c-grpc2-server.c
   protobuf-c-grpc2/protobuf-c-grpc2-client.c
@@ -159,14 +171,18 @@ add_library(protobuf-c-grpc2
   protobuf-c-grpc2/protobuf-c-grpc2-stats.c
   protobuf-c-grpc2/protobuf-c-grpc2-idmap.c
   protobuf-c-grpc2/protobuf-c-grpc2-reflection.c
-  protobuf-c-grpc2/grpc2-reflection.pb-c.c)
+  protobuf-c-grpc2/grpc2-reflection.pb-c.c
+  protobuf-c-grpc2/grpc2-reflection.svc.pb-c.c)
 target_include_directories(protobuf-c-grpc2 PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/protobuf-c-grpc2>
   $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 target_link_libraries(protobuf-c-grpc2 PUBLIC
-  PkgConfig::PROTOBUF_C PkgConfig::NGHTTP2V2 Threads::Threads)
+  PkgConfig::PROTOBUF_C PkgConfig::NGHTTP2V2 Threads::Threads m)
 target_compile_options(protobuf-c-grpc2 PRIVATE -Wall -Wextra)
+# the printer writes floating point numbers with the shortest digits (Schubfach)
+target_compile_definitions(protobuf-c-grpc2 PRIVATE PROTOBUF_C_TEXT_OPTIMIZED_FLOAT_PRINTING=1)
+target_include_directories(protobuf-c-grpc2 PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/json)
 set_target_properties(protobuf-c-grpc2 PROPERTIES
   VERSION ${PROJECT_VERSION} SOVERSION 0)
 install(TARGETS protobuf-c-grpc2
@@ -175,6 +191,13 @@ install(TARGETS protobuf-c-grpc2
   RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES
   protobuf-c-grpc2/protobuf-c-grpc2.h
+  protobuf-c-grpc2/protobuf-c-grpc2-error.h
+  protobuf-c-grpc2/protobuf-c-grpc2-streams.h
+  protobuf-c-grpc2/protobuf-c-grpc2-svc.h
+  protobuf-c-grpc2/protobuf-c-grpc2-describe.h
+  protobuf-c-grpc2/protobuf-c-json.h
+  protobuf-c-grpc2/protobuf-c-text-print-helpers.h
+  protobuf-c-grpc2/protobuf-c-secure-buffer.h
   protobuf-c-grpc2/protobuf-c-grpc2-conn.h
   protobuf-c-grpc2/protobuf-c-grpc2-synchronous.h
   protobuf-c-grpc2/protobuf-c-grpc2-io.h
@@ -184,11 +207,59 @@ install(FILES
   protobuf-c-grpc2/protobuf-c-grpc2-auth.h
   protobuf-c-grpc2/protobuf-c-grpc2-stats.h
   protobuf-c-grpc2/grpc2-reflection.pb-c.h
+  protobuf-c-grpc2/grpc2-reflection.svc.pb-c.h
   DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/protobuf-c-grpc2)
+install(FILES protobuf-c-grpc2/google/protobuf/descriptor.pb-c.h
+  DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/protobuf-c-grpc2/google/protobuf)
 grpc2_pc(protobuf-c-grpc2)
 
-set_source_files_properties(protobuf-c-grpc2/grpc2-reflection.pb-c.c PROPERTIES
+set_source_files_properties(protobuf-c-grpc2/grpc2-reflection.pb-c.c protobuf-c-grpc2/grpc2-reflection.svc.pb-c.c PROPERTIES
   COMPILE_OPTIONS "-Wno-unused-parameter;-Wno-missing-field-initializers")
+
+
+# ---- protoc-gen-c-svc: generates the code of services (the messages are made by
+# protoc-gen-c) ----
+option(BUILD_GENERATOR "Build protoc-gen-c-svc, the generator of the service code" ON)
+if(BUILD_GENERATOR)
+  enable_language(CXX)
+  set(CMAKE_CXX_STANDARD 17)
+  set(CMAKE_CXX_STANDARD_REQUIRED ON)
+  find_package(Protobuf CONFIG)
+  if(NOT Protobuf_FOUND)
+    find_package(Protobuf REQUIRED)
+  endif()
+  find_package(absl CONFIG)
+  if(TARGET protobuf::protoc)
+    set(GRPC2_PROTOC_FOR_PLUGIN $<TARGET_FILE:protobuf::protoc>)
+  else()
+    set(GRPC2_PROTOC_FOR_PLUGIN ${Protobuf_PROTOC_EXECUTABLE})
+  endif()
+  # where descriptor.proto is, for the options file below
+  get_target_property(GRPC2_PROTOBUF_INC protobuf::libprotobuf INTERFACE_INCLUDE_DIRECTORIES)
+  if(NOT GRPC2_PROTOBUF_INC)
+    set(GRPC2_PROTOBUF_INC ${Protobuf_INCLUDE_DIRS})
+  endif()
+  # the options of protoc-gen-c, as C++ (they say, for one, the c_package of a file)
+  set(PBC_OPTIONS_DIR ${CMAKE_CURRENT_BINARY_DIR}/gen)
+  file(MAKE_DIRECTORY ${PBC_OPTIONS_DIR}/protobuf-c)
+  find_path(PBC_PROTO_DIR protobuf-c/protobuf-c.proto HINTS ${PROTOBUF_C_INCLUDE_DIRS} REQUIRED)
+  add_custom_command(
+    OUTPUT ${PBC_OPTIONS_DIR}/protobuf-c/protobuf-c.pb.cc ${PBC_OPTIONS_DIR}/protobuf-c/protobuf-c.pb.h
+    COMMAND ${GRPC2_PROTOC_FOR_PLUGIN} -I${PBC_PROTO_DIR} -I${GRPC2_PROTOBUF_INC}
+            --cpp_out=${PBC_OPTIONS_DIR} ${PBC_PROTO_DIR}/protobuf-c/protobuf-c.proto
+    DEPENDS ${PBC_PROTO_DIR}/protobuf-c/protobuf-c.proto)
+  add_executable(protoc-gen-c-svc
+    protoc-gen-c-svc/main.cc
+    protoc-gen-c-svc/svc_generator.cc
+    protoc-gen-c-svc/svc_service.cc
+    protoc-gen-c-svc/svc_helpers.cc
+    ${PBC_OPTIONS_DIR}/protobuf-c/protobuf-c.pb.cc)
+  target_include_directories(protoc-gen-c-svc PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/protoc-gen-c-svc ${PBC_OPTIONS_DIR})
+  target_link_libraries(protoc-gen-c-svc protobuf::libprotoc protobuf::libprotobuf)
+  install(TARGETS protoc-gen-c-svc RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+  set(PROTOC_GEN_C_SVC $<TARGET_FILE:protoc-gen-c-svc>)
+endif()
 
 # ---- adapters ----
 if(LIBUV_FOUND)
@@ -343,12 +414,16 @@ endif()
 if(BUILD_TESTS OR BUILD_EXAMPLES)
   find_program(PROTOC protoc REQUIRED)
   find_program(PROTOC_GEN_C protoc-gen-c REQUIRED)
+  if(NOT BUILD_GENERATOR)
+    find_program(PROTOC_GEN_C_SVC protoc-gen-c-svc REQUIRED)
+  endif()
   enable_testing()
   file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/t
                       ${CMAKE_CURRENT_BINARY_DIR}/examples)
 endif()
 
-function(grpc2_protoc dir proto)   # generates ${dir}/${proto}.pb-c.{c,h}
+function(grpc2_protoc dir proto)   # generates ${dir}/${proto}.pb-c.{c,h}, and for a
+                                  # file with services ${dir}/${proto}.svc.pb-c.{c,h}
   add_custom_command(
     OUTPUT ${dir}/${proto}.pb-c.c ${dir}/${proto}.pb-c.h
     COMMAND ${PROTOC} --plugin=protoc-gen-c=${PROTOC_GEN_C}
@@ -356,6 +431,16 @@ function(grpc2_protoc dir proto)   # generates ${dir}/${proto}.pb-c.{c,h}
             --c_out=${CMAKE_CURRENT_BINARY_DIR}/${dir}
             ${CMAKE_CURRENT_SOURCE_DIR}/${dir}/${proto}.proto
     DEPENDS ${dir}/${proto}.proto)
+  file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/${dir}/${proto}.proto services REGEX "^service ")
+  if(services)
+    add_custom_command(
+      OUTPUT ${dir}/${proto}.svc.pb-c.c ${dir}/${proto}.svc.pb-c.h
+      COMMAND ${PROTOC} --plugin=protoc-gen-c-svc=${PROTOC_GEN_C_SVC}
+              -I${CMAKE_CURRENT_SOURCE_DIR}/${dir}
+              --c-svc_out=${CMAKE_CURRENT_BINARY_DIR}/${dir}
+              ${CMAKE_CURRENT_SOURCE_DIR}/${dir}/${proto}.proto
+      DEPENDS ${dir}/${proto}.proto protoc-gen-c-svc)
+  endif()
 endfunction()
 
 # The I/O backends the loop tests run on: the test sources are linked with
@@ -384,7 +469,7 @@ endif()
 if(BUILD_TESTS)
   grpc2_protoc(t loopback)
   add_executable(test-loopback t/loopback.c
-    ${CMAKE_CURRENT_BINARY_DIR}/t/loopback.pb-c.c)
+    ${CMAKE_CURRENT_BINARY_DIR}/t/loopback.pb-c.c ${CMAKE_CURRENT_BINARY_DIR}/t/loopback.svc.pb-c.c)
   target_include_directories(test-loopback PRIVATE
     ${CMAKE_CURRENT_BINARY_DIR}/t ${CMAKE_CURRENT_BINARY_DIR})
   target_link_libraries(test-loopback protobuf-c-grpc2)
@@ -405,7 +490,12 @@ if(BUILD_TESTS)
             --c_out=${RB} ${RPROTOS}
     DEPENDS ${RD}/a1.proto ${RD}/a2.proto ${RD}/b1.proto ${RD}/b2.proto
             ${RD}/main.proto)
-  add_executable(test-reflection t/reflection.c ${RGEN})
+  add_custom_command(
+    OUTPUT ${RB}/main.svc.pb-c.c ${RB}/main.svc.pb-c.h
+    COMMAND ${PROTOC} --plugin=protoc-gen-c-svc=${PROTOC_GEN_C_SVC} -I${RD}
+            --c-svc_out=${RB} ${RD}/main.proto
+    DEPENDS ${RD}/main.proto protoc-gen-c-svc)
+  add_executable(test-reflection t/reflection.c ${RGEN} ${RB}/main.svc.pb-c.c)
   target_include_directories(test-reflection PRIVATE ${RB}
     ${CMAKE_CURRENT_SOURCE_DIR}/t)
   target_link_libraries(test-reflection protobuf-c-grpc2)
@@ -413,7 +503,7 @@ if(BUILD_TESTS)
   set_tests_properties(reflection PROPERTIES TIMEOUT 60)
 
   add_executable(test-protocol t/protocol.c
-    ${CMAKE_CURRENT_BINARY_DIR}/t/loopback.pb-c.c)
+    ${CMAKE_CURRENT_BINARY_DIR}/t/loopback.pb-c.c ${CMAKE_CURRENT_BINARY_DIR}/t/loopback.svc.pb-c.c)
   target_include_directories(test-protocol PRIVATE
     ${CMAKE_CURRENT_BINARY_DIR}/t ${CMAKE_CURRENT_BINARY_DIR})
   target_link_libraries(test-protocol protobuf-c-grpc2)
@@ -421,14 +511,14 @@ if(BUILD_TESTS)
   set_tests_properties(protocol PROPERTIES TIMEOUT 60)
 
   add_executable(test-pipe t/pipe.c
-    ${CMAKE_CURRENT_BINARY_DIR}/t/loopback.pb-c.c)
+    ${CMAKE_CURRENT_BINARY_DIR}/t/loopback.pb-c.c ${CMAKE_CURRENT_BINARY_DIR}/t/loopback.svc.pb-c.c)
   target_include_directories(test-pipe PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
   target_link_libraries(test-pipe protobuf-c-grpc2)
   add_test(NAME pipe COMMAND test-pipe)
   set_tests_properties(pipe PROPERTIES TIMEOUT 60)
 
   add_executable(test-file t/file.c
-    ${CMAKE_CURRENT_BINARY_DIR}/t/loopback.pb-c.c)
+    ${CMAKE_CURRENT_BINARY_DIR}/t/loopback.pb-c.c ${CMAKE_CURRENT_BINARY_DIR}/t/loopback.svc.pb-c.c)
   target_include_directories(test-file PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
   target_link_libraries(test-file protobuf-c-grpc2)
   add_test(NAME file COMMAND test-file)
@@ -529,7 +619,7 @@ if(BUILD_TESTS)
         endif()
         add_executable(${ep} t/endpoints.c
           t/loop-backend-${backend}.c t/tls-backend-${tls}.c
-          ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.pb-c.c)
+          ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.pb-c.c ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.svc.pb-c.c)
         target_include_directories(${ep} PRIVATE
           ${CMAKE_CURRENT_SOURCE_DIR}/t
           ${CMAKE_CURRENT_BINARY_DIR}/examples)
@@ -547,7 +637,7 @@ if(BUILD_TESTS)
         endif()
         add_executable(${mt} t/mtls.c
           t/loop-backend-${backend}.c t/tls-backend-${tls}.c
-          ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.pb-c.c)
+          ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.pb-c.c ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.svc.pb-c.c)
         target_include_directories(${mt} PRIVATE
           ${CMAKE_CURRENT_SOURCE_DIR}/t
           ${CMAKE_CURRENT_BINARY_DIR}/examples)
@@ -561,7 +651,7 @@ if(BUILD_TESTS)
 
     add_executable(test-bulk-${backend} t/bulk.c
       t/loop-backend-${backend}.c
-      ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.pb-c.c)
+      ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.pb-c.c ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.svc.pb-c.c)
     target_include_directories(test-bulk-${backend} PRIVATE
       ${CMAKE_CURRENT_SOURCE_DIR}/t
       ${CMAKE_CURRENT_BINARY_DIR}/examples)
@@ -573,7 +663,7 @@ if(BUILD_TESTS)
     if(NOT backend MATCHES "^dispatch")	# the dispatch cannot be woken from another thread
       add_executable(test-threads-${backend} t/threads.c
         t/loop-backend-${backend}.c
-        ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.pb-c.c)
+        ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.pb-c.c ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.svc.pb-c.c)
       target_include_directories(test-threads-${backend} PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/t
         ${CMAKE_CURRENT_BINARY_DIR}/examples)
@@ -584,7 +674,7 @@ if(BUILD_TESTS)
 
       add_executable(test-threads-server-${backend} t/threads-server.c
         t/loop-backend-${backend}.c
-        ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.pb-c.c)
+        ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.pb-c.c ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.svc.pb-c.c)
       target_include_directories(test-threads-server-${backend} PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/t
         ${CMAKE_CURRENT_BINARY_DIR}/examples)
@@ -605,7 +695,7 @@ if(BUILD_TESTS)
 
       add_executable(test-sync-${backend} t/sync.c
         t/loop-backend-${backend}.c
-        ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.pb-c.c)
+        ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.pb-c.c ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.svc.pb-c.c)
       target_include_directories(test-sync-${backend} PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/t
         ${CMAKE_CURRENT_BINARY_DIR}/examples)
@@ -619,8 +709,8 @@ if(BUILD_TESTS)
       if(backend STREQUAL "poll" OR backend STREQUAL "epoll")
         add_executable(test-syncclient-${backend} t/syncclient.c
           t/loop-backend-${backend}.c
-          ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.pb-c.c
-          ${CMAKE_CURRENT_BINARY_DIR}/t/loopback.pb-c.c)
+          ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.pb-c.c ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.svc.pb-c.c
+          ${CMAKE_CURRENT_BINARY_DIR}/t/loopback.pb-c.c ${CMAKE_CURRENT_BINARY_DIR}/t/loopback.svc.pb-c.c)
         target_include_directories(test-syncclient-${backend} PRIVATE
           ${CMAKE_CURRENT_SOURCE_DIR}/t
           ${CMAKE_CURRENT_BINARY_DIR}
@@ -634,7 +724,7 @@ if(BUILD_TESTS)
 
       add_executable(test-flow-threads-${backend} t/flow-threads.c
         t/loop-backend-${backend}.c
-        ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.pb-c.c)
+        ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.pb-c.c ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.svc.pb-c.c)
       target_include_directories(test-flow-threads-${backend} PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/t
         ${CMAKE_CURRENT_BINARY_DIR}/examples)
@@ -646,7 +736,7 @@ if(BUILD_TESTS)
 
       add_executable(test-cancel-${backend} t/cancel.c
         t/loop-backend-${backend}.c
-        ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.pb-c.c)
+        ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.pb-c.c ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.svc.pb-c.c)
       target_include_directories(test-cancel-${backend} PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/t
         ${CMAKE_CURRENT_BINARY_DIR}/examples)
@@ -658,7 +748,7 @@ if(BUILD_TESTS)
 
       add_executable(test-keepalive-${backend} t/keepalive.c
         t/loop-backend-${backend}.c
-        ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.pb-c.c)
+        ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.pb-c.c ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.svc.pb-c.c)
       target_include_directories(test-keepalive-${backend} PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/t
         ${CMAKE_CURRENT_BINARY_DIR}/examples)
@@ -671,7 +761,7 @@ if(BUILD_TESTS)
 
     add_executable(test-auth-${backend} t/auth.c
       t/loop-backend-${backend}.c
-      ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.pb-c.c)
+      ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.pb-c.c ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.svc.pb-c.c)
     target_include_directories(test-auth-${backend} PRIVATE
       ${CMAKE_CURRENT_SOURCE_DIR}/t
       ${CMAKE_CURRENT_BINARY_DIR}/examples)
@@ -681,7 +771,7 @@ if(BUILD_TESTS)
 
     add_executable(test-stats-${backend} t/stats.c
       t/loop-backend-${backend}.c
-      ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.pb-c.c)
+      ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.pb-c.c ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.svc.pb-c.c)
     target_include_directories(test-stats-${backend} PRIVATE
       ${CMAKE_CURRENT_SOURCE_DIR}/t
       ${CMAKE_CURRENT_BINARY_DIR}/examples)
@@ -691,7 +781,7 @@ if(BUILD_TESTS)
 
     add_executable(test-client-${backend} t/client.c
       t/loop-backend-${backend}.c
-      ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.pb-c.c)
+      ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.pb-c.c ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.svc.pb-c.c)
     target_include_directories(test-client-${backend} PRIVATE
       ${CMAKE_CURRENT_SOURCE_DIR}/t
       ${CMAKE_CURRENT_BINARY_DIR}/examples)
@@ -804,7 +894,7 @@ if(BUILD_TESTS AND BACKENDS AND CMAKE_CXX_COMPILER)
     string(REGEX REPLACE "-embed$" "" lib ${backend})
     add_executable(stress-${backend} stress/driver.cc stress/common.c
       stress/impl-c.c t/loop-backend-${backend}.c
-      ${CMAKE_CURRENT_BINARY_DIR}/stress/stress.pb-c.c)
+      ${CMAKE_CURRENT_BINARY_DIR}/stress/stress.pb-c.c ${CMAKE_CURRENT_BINARY_DIR}/stress/stress.svc.pb-c.c)
     target_include_directories(stress-${backend} PRIVATE
       ${CMAKE_CURRENT_SOURCE_DIR}/t
       ${CMAKE_CURRENT_BINARY_DIR}/stress)
@@ -834,7 +924,7 @@ if(BUILD_EXAMPLES AND LIBUV_FOUND)
   grpc2_protoc(examples greeter)
   foreach(prog libuv-server libuv-client)
     add_executable(${prog} examples/${prog}.c
-      ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.pb-c.c)
+      ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.pb-c.c ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.svc.pb-c.c)
     target_include_directories(${prog} PRIVATE
       ${CMAKE_CURRENT_SOURCE_DIR}/examples
       ${CMAKE_CURRENT_BINARY_DIR}/examples)
@@ -859,7 +949,7 @@ if(BUILD_EXAMPLES AND POLL_FOUND AND PROTOC AND PROTOC_GEN_C)
   foreach(prog server client-async client-sync)
     add_executable(files-${prog} examples/files/${prog}.c
       examples/files/common.c
-      ${CMAKE_CURRENT_BINARY_DIR}/examples/files/files.pb-c.c)
+      ${CMAKE_CURRENT_BINARY_DIR}/examples/files/files.pb-c.c ${CMAKE_CURRENT_BINARY_DIR}/examples/files/files.svc.pb-c.c)
     target_include_directories(files-${prog} PRIVATE
       ${CMAKE_CURRENT_SOURCE_DIR}/examples/files
       ${CMAKE_CURRENT_BINARY_DIR}/examples/files)
@@ -876,7 +966,7 @@ endif()
 if(BUILD_EXAMPLES AND POLL_FOUND AND PROTOC AND PROTOC_GEN_C)
   grpc2_protoc(examples greeter)
   add_executable(background-rpc examples/background-rpc.c
-    ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.pb-c.c)
+    ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.pb-c.c ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.svc.pb-c.c)
   target_include_directories(background-rpc PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/examples
     ${CMAKE_CURRENT_BINARY_DIR}/examples)

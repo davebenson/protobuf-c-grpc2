@@ -10,9 +10,10 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#include <protobuf-c/protobuf-c-json.h>
+#include <protobuf-c-grpc2/protobuf-c-json.h>
 
 #include "protobuf-c-grpc2-file.h"
+#include "protobuf-c-grpc2-internal.h"
 
 #define DEFAULT_MAX_RECORD ((size_t) 4 * 1024 * 1024)
 #define CHUNK 4096
@@ -246,7 +247,7 @@ on_json_message(const ProtobufCMessage *message, void *data)
 	if (p == NULL)
 		return 0;
 	p->next = NULL;
-	p->message = protobuf_c_message_copy_contiguous(message, NULL);
+	p->message = protobuf_c_grpc2_message_copy(message, NULL);
 	if (p->message == NULL) {
 		free(p);
 		return 0;

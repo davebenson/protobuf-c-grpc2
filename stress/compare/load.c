@@ -21,7 +21,7 @@
 #include <protobuf-c-grpc2/protobuf-c-grpc2-epoll.h>
 
 #include "common.h"
-#include "stress.pb-c.h"
+#include "stress.svc.pb-c.h"
 
 typedef struct {
 	ProtobufCGrpc2Client *client;

@@ -13,8 +13,8 @@
 
 #include "protobuf-c-grpc2/protobuf-c-grpc2.h"
 #include "protobuf-c-grpc2/protobuf-c-grpc2-synchronous.h"
-#include "greeter.pb-c.h"
-#include "t/loopback.pb-c.h"
+#include "greeter.svc.pb-c.h"
+#include "t/loopback.svc.pb-c.h"
 #include "loop-backend.h"
 #include "free-port.h"
 

@@ -10,7 +10,7 @@
 #include "protobuf-c-grpc2/protobuf-c-grpc2.h"
 #include "protobuf-c-grpc2/protobuf-c-grpc2-conn.h"
 #include "protobuf-c-grpc2/protobuf-c-grpc2-pipe.h"
-#include "t/loopback.pb-c.h"
+#include "t/loopback.svc.pb-c.h"
 
 /* ---- a loop of our own ---- */
 

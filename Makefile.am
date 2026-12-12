@@ -8,13 +8,22 @@ CLEANFILES =
 lib_LTLIBRARIES =
 pkgconfig_DATA =
 grpc2include_HEADERS =
+noinst_HEADERS = \
+	json/protobuf-c-json-builder.h \
+	json/protobuf-c-json-internal.h \
+	json/protobuf-c-json-printer-internal.h \
+	json/protobuf-c-text-parse-helpers.h \
+	json/protobuf-c-text-pow10-table.h \
+	json/protobuf-c-text-pow5-table.h
+EXTRA_DIST_TOOLS = tools/gen-pow10-table.py tools/gen-pow5-table.py
 
-AM_CPPFLAGS = -I$(top_srcdir) -I$(top_srcdir)/protobuf-c-grpc2 -I$(top_builddir) \
+AM_CPPFLAGS = -I$(top_srcdir) -I$(top_srcdir)/protobuf-c-grpc2 -I$(top_srcdir)/json -I$(top_builddir) \
+	-DPROTOBUF_C_TEXT_OPTIMIZED_FLOAT_PRINTING=1 \
 	$(PROTOBUF_C_CFLAGS) $(NGHTTP2V2_CFLAGS)
 AM_CFLAGS = -Wall -Wextra
 grpc2includedir = $(includedir)/protobuf-c-grpc2
 
-EXTRA_DIST = CMakeLists.txt \
+EXTRA_DIST = CMakeLists.txt $(EXTRA_DIST_TOOLS) \
 	AUTH.md BENCHMARKS.md COMPARISONS.md GUIDES_FOR_C.md \
 	stress/compare/README.md stress/compare/compare.py stress/compare/load.c stress/compare/stress-main.c \
 	stress/compare/min-c/server.c stress/compare/min-c/client.c stress/compare/min-cpp/server.cc stress/compare/min-cpp/client.cc \
@@ -65,6 +74,20 @@ libprotobuf_c_grpc2_la_SOURCES = \
 	protobuf-c-grpc2/protobuf-c-grpc2-file.c \
 	protobuf-c-grpc2/protobuf-c-grpc2-auth.c \
 	protobuf-c-grpc2/protobuf-c-grpc2-stats.c \
+	protobuf-c-grpc2/protobuf-c-grpc2-error.c \
+	protobuf-c-grpc2/protobuf-c-grpc2-streams.c \
+	protobuf-c-grpc2/protobuf-c-grpc2-svc.c \
+	protobuf-c-grpc2/protobuf-c-grpc2-copy.c \
+	protobuf-c-grpc2/protobuf-c-grpc2-describe.c \
+	protobuf-c-grpc2/google/protobuf/descriptor.pb-c.c \
+	json/protobuf-c-json-parser.c \
+	json/protobuf-c-json-printer.c \
+	json/protobuf-c-json-printer-stream.c \
+	json/protobuf-c-json-printer-fractured.c \
+	json/protobuf-c-json-utf8.c \
+	json/protobuf-c-text-parse-helpers.c \
+	json/protobuf-c-text-print-helpers.c \
+	json/protobuf-c-secure-buffer.c \
 	protobuf-c-grpc2/protobuf-c-grpc2-idmap.c \
 	protobuf-c-grpc2/protobuf-c-grpc2-reflection.c \
 	protobuf-c-grpc2/grpc2-reflection.pb-c.c
@@ -80,6 +103,13 @@ grpc2include_HEADERS += \
 	protobuf-c-grpc2/protobuf-c-grpc2-file.h \
 	protobuf-c-grpc2/protobuf-c-grpc2-auth.h \
 	protobuf-c-grpc2/protobuf-c-grpc2-stats.h \
+	protobuf-c-grpc2/protobuf-c-grpc2-error.h \
+	protobuf-c-grpc2/protobuf-c-grpc2-streams.h \
+	protobuf-c-grpc2/protobuf-c-grpc2-svc.h \
+	protobuf-c-grpc2/protobuf-c-grpc2-describe.h \
+	protobuf-c-grpc2/protobuf-c-json.h \
+	protobuf-c-grpc2/protobuf-c-text-print-helpers.h \
+	protobuf-c-grpc2/protobuf-c-secure-buffer.h \
 	protobuf-c-grpc2/grpc2-reflection.pb-c.h
 pkgconfig_DATA += libprotobuf-c-grpc2.pc
 

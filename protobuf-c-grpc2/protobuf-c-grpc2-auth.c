@@ -9,7 +9,7 @@
 
 #include "protobuf-c-grpc2-internal.h"
 
-#include <protobuf-c/protobuf-c-text-print-helpers.h>
+#include <protobuf-c-grpc2/protobuf-c-text-print-helpers.h>
 
 /* ---- client: a fixed bearer token ---- */
 

@@ -17,7 +17,7 @@
 
 #include "protobuf-c-grpc2/protobuf-c-grpc2.h"
 #include "protobuf-c-grpc2/protobuf-c-grpc2-conn.h"
-#include "t/loopback.pb-c.h"
+#include "t/loopback.svc.pb-c.h"
 
 static void
 set_nv(nghttp2_nv *nv, const char *name, const char *value)

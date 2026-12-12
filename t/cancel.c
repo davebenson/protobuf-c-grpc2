@@ -13,7 +13,7 @@
 
 #include "protobuf-c-grpc2/protobuf-c-grpc2.h"
 #include "protobuf-c-grpc2/protobuf-c-grpc2-synchronous.h"
-#include "greeter.pb-c.h"
+#include "greeter.svc.pb-c.h"
 #include "free-port.h"
 #include "loop-backend.h"
 #include "stream-helpers.h"
