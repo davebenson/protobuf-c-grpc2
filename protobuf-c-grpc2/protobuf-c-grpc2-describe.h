@@ -37,6 +37,7 @@
  */
 
 #include <protobuf-c/protobuf-c.h>
+#include <protobuf-c-grpc2/protobuf-c-grpc2-svc.h>
 #include <protobuf-c-grpc2/google/protobuf/descriptor.pb-c.h>
 
 PROTOBUF_C__BEGIN_DECLS

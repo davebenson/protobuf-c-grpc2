@@ -11,13 +11,13 @@ supported.
 ## Requirements
 
 * **protobuf-c** with the descriptor additions that this package reads (edition
-  features and `FieldDescriptorExt`, `PROTOBUF_C_FIELD_FLAG_MAP`, and
-  `ProtobufCSvcDescriptor` with `ProtobufCSvcMethodDescriptor`), and its
+  features and `FieldDescriptorExt`, and `PROTOBUF_C_FIELD_FLAG_MAP`), and its
   `protoc-gen-c`. They
   are in no release yet; see <https://github.com/protobuf-c/protobuf-c/pull/832>.
-  Everything else this package uses (the streams, errors, `ProtobufCAsyncSvc` and
-  `ProtobufCSyncSvc`, the JSON parser and printer, and the descriptors-to-messages
-  code of the reflection service) is part of it.
+  Everything else this package uses (the streams, errors, `ProtobufCAsyncSvc`,
+  `ProtobufCSyncSvc` and the descriptors of services that stream, the JSON
+  parser and printer, and the descriptors-to-messages code of the reflection
+  service) is part of it.
 * **protoc-gen-c-svc**, built here (it needs a C++ compiler and libprotoc; or pass
   `--with-protoc-gen-c-svc=PATH` to use another), which generates the code of services, `foo.svc.pb-c.[ch]`, next to
   protoc-gen-c's `foo.pb-c.[ch]`.

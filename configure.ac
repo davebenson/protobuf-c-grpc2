@@ -23,10 +23,10 @@ PKG_INSTALLDIR
 PKG_CHECK_MODULES([PROTOBUF_C], [libprotobuf-c])
 save_CPPFLAGS="$CPPFLAGS"
 CPPFLAGS="$CPPFLAGS $PROTOBUF_C_CFLAGS"
-# The streams, errors and services are this package's own; what it needs of
-# protobuf-c is the Svc descriptor and the map flag.
+# The streams, errors, services and their descriptors are this package's own;
+# what it needs of protobuf-c is the map flag (and the descriptors of editions).
 AC_CHECK_DECL([PROTOBUF_C_FIELD_FLAG_MAP], [],
-  [AC_MSG_ERROR([protobuf-c is too old: ProtobufCSvcDescriptor and PROTOBUF_C_FIELD_FLAG_MAP are needed (the protobuf-c minimal branch)])],
+  [AC_MSG_ERROR([protobuf-c is too old: PROTOBUF_C_FIELD_FLAG_MAP is needed (the protobuf-c minimal branch)])],
   [[#include <protobuf-c/protobuf-c.h>]])
 CPPFLAGS="$save_CPPFLAGS"
 PKG_CHECK_MODULES([NGHTTP2V2], [libnghttp2v2])
