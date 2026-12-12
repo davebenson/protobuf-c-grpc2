@@ -185,7 +185,7 @@ are `UNAVAILABLE`; a refusal (`invalid_client`, `invalid_grant`...) is
 be `https://`, and redirects are not followed.
 
 The token endpoint's answer is read with protobuf-c's JSON parser
-(`protobuf-c/protobuf-c-json.h`, in a secure mode that wipes what it used, so
+(`protobuf-c-grpc2/protobuf-c-json.h`, in a secure mode that wipes what it used, so
 the tokens do not linger in freed memory), into the message of
 `oauth/token-response.proto`; its generated code is checked in. The password
 grant, the

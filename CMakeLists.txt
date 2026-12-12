@@ -249,13 +249,13 @@ if(BUILD_GENERATOR)
             --cpp_out=${PBC_OPTIONS_DIR} ${PBC_PROTO_DIR}/protobuf-c/protobuf-c.proto
     DEPENDS ${PBC_PROTO_DIR}/protobuf-c/protobuf-c.proto)
   add_executable(protoc-gen-c-svc
-    protoc-gen-c-svc/main.cc
-    protoc-gen-c-svc/svc_generator.cc
-    protoc-gen-c-svc/svc_service.cc
-    protoc-gen-c-svc/svc_helpers.cc
+    svc-generator/main.cc
+    svc-generator/svc_generator.cc
+    svc-generator/svc_service.cc
+    svc-generator/svc_helpers.cc
     ${PBC_OPTIONS_DIR}/protobuf-c/protobuf-c.pb.cc)
   target_include_directories(protoc-gen-c-svc PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/protoc-gen-c-svc ${PBC_OPTIONS_DIR})
+    ${CMAKE_CURRENT_SOURCE_DIR}/svc-generator ${PBC_OPTIONS_DIR})
   target_link_libraries(protoc-gen-c-svc protobuf::libprotoc protobuf::libprotobuf)
   install(TARGETS protoc-gen-c-svc RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
   set(PROTOC_GEN_C_SVC $<TARGET_FILE:protoc-gen-c-svc>)

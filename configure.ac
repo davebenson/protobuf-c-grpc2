@@ -141,7 +141,37 @@ AS_IF([test "x$with_protoc" != x], [PROTOC="$with_protoc"], [AC_PATH_PROG([PROTO
 AS_IF([test "x$with_protoc_gen_c" != x], [PROTOC_GEN_C="$with_protoc_gen_c"], [AC_PATH_PROG([PROTOC_GEN_C], [protoc-gen-c])])
 AC_SUBST([PROTOC])
 AC_SUBST([PROTOC_GEN_C])
-# gRPC C++ is optional: with it, the stress test can run its server or its
+
+# The code of services is made by protoc-gen-c-svc: the one given, or the one
+# built here (it needs a C++ compiler and libprotoc).
+AC_ARG_WITH([protoc-gen-c-svc], AS_HELP_STRING([--with-protoc-gen-c-svc=PATH], [protoc-gen-c-svc used to build tests (default: build it)]))
+have_svc_generator=no
+PROTOC_GEN_C_SVC_DEP=
+AS_IF([test "x$with_protoc_gen_c_svc" != x],
+      [PROTOC_GEN_C_SVC="$with_protoc_gen_c_svc"],
+      [PKG_CHECK_MODULES([PROTOBUF], [protobuf >= 3.12.0], [have_protobuf=yes], [have_protobuf=no])
+       AS_IF([test "$have_protobuf" = yes -a -n "$PROTOC"],
+             [AC_PROG_CXX
+              save_CPPFLAGS="$CPPFLAGS"
+              save_CXXFLAGS="$CXXFLAGS"
+              CPPFLAGS="$CPPFLAGS $PROTOBUF_CFLAGS -std=c++17"
+              CXXFLAGS="$CXXFLAGS -std=c++17"
+              AC_LANG_PUSH([C++])
+              AC_CHECK_HEADER([google/protobuf/compiler/plugin.h], [have_svc_generator=yes], [], [])
+              AC_LANG_POP([C++])
+              CPPFLAGS="$save_CPPFLAGS"
+              CXXFLAGS="$save_CXXFLAGS"])
+       AS_IF([test "$have_svc_generator" = yes],
+             [PKG_CHECK_VAR([PROTOBUF_C_INCLUDEDIR], [libprotobuf-c], [includedir])
+              PKG_CHECK_VAR([PROTOBUF_INCLUDEDIR], [protobuf], [includedir])
+              PROTOC_GEN_C_SVC='$(abs_top_builddir)/protoc-gen-c-svc$(EXEEXT)'
+              PROTOC_GEN_C_SVC_DEP='protoc-gen-c-svc$(EXEEXT)'],
+             [AC_PATH_PROG([PROTOC_GEN_C_SVC], [protoc-gen-c-svc])])])
+AC_SUBST([PROTOC_GEN_C_SVC])
+AC_SUBST([PROTOC_GEN_C_SVC_DEP])
+AC_SUBST([PROTOBUF_C_INCLUDEDIR])
+AC_SUBST([PROTOBUF_INCLUDEDIR])
+AM_CONDITIONAL([BUILD_SVC_GENERATOR], [test "$have_svc_generator" = yes])# gRPC C++ is optional: with it, the stress test can run its server or its
 # clients on gRPC C++ (needs the protoc and grpc_cpp_plugin of the same
 # installation as libgrpc++ and libprotobuf).
 AC_ARG_WITH([grpcpp], AS_HELP_STRING([--without-grpcpp], [do not build the gRPC C++ side of the stress test]))
@@ -154,52 +184,52 @@ AS_IF([test "x$with_grpcpp" != xno],
               AC_PATH_PROG([GRPCPP_PLUGIN], [grpc_cpp_plugin], [], [$grpcpp_prefix/bin])
               AS_IF([test -z "$GRPCPP_PROTOC" -o -z "$GRPCPP_PLUGIN"], [have_grpcpp=no])])])
 AM_CONDITIONAL([BUILD_STRESS_CPP],
-               [test "$have_grpcpp" = yes -a -n "$PROTOC" -a -n "$PROTOC_GEN_C"])
+               [test "$have_grpcpp" = yes -a -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a -n "$PROTOC_GEN_C_SVC"])
 AC_ARG_ENABLE([examples], AS_HELP_STRING([--disable-examples], [do not build the libuv examples]))
-AM_CONDITIONAL([BUILD_TESTS], [test -n "$PROTOC" -a -n "$PROTOC_GEN_C"])
+AM_CONDITIONAL([BUILD_TESTS], [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a -n "$PROTOC_GEN_C_SVC"])
 AM_CONDITIONAL([BUILD_ENDPOINTS_TEST],
-               [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a "$have_uv" = yes -a "$have_openssl" = yes])
+               [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a -n "$PROTOC_GEN_C_SVC" -a "$have_uv" = yes -a "$have_openssl" = yes])
 AM_CONDITIONAL([BUILD_POLL_TESTS],
-               [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a "x$with_poll" != xno])
+               [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a -n "$PROTOC_GEN_C_SVC" -a "x$with_poll" != xno])
 AM_CONDITIONAL([BUILD_POLL_ENDPOINTS_TEST],
-               [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a "x$with_poll" != xno -a "$have_openssl" = yes])
+               [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a -n "$PROTOC_GEN_C_SVC" -a "x$with_poll" != xno -a "$have_openssl" = yes])
 AM_CONDITIONAL([BUILD_PASSWORD_TESTS],
                [test \( "$have_crypt" = yes -o "$have_sodium" = yes \) -a "x$with_poll" != xno])
 AM_CONDITIONAL([BUILD_OAUTH_CURL_TEST],
                [test "$have_oauth" = yes -a "$have_curl" = yes -a "x$with_poll" != xno])
 AM_CONDITIONAL([BUILD_EPOLL_TESTS],
-               [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a "$have_epoll" = yes])
+               [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a -n "$PROTOC_GEN_C_SVC" -a "$have_epoll" = yes])
 AM_CONDITIONAL([BUILD_EPOLL_ENDPOINTS_TEST],
-               [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a "$have_epoll" = yes -a "$have_openssl" = yes])
+               [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a -n "$PROTOC_GEN_C_SVC" -a "$have_epoll" = yes -a "$have_openssl" = yes])
 AM_CONDITIONAL([BUILD_EPOLL_GNUTLS_ENDPOINTS_TEST],
-               [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a "$have_epoll" = yes -a "$have_gnutls" = yes])
+               [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a -n "$PROTOC_GEN_C_SVC" -a "$have_epoll" = yes -a "$have_gnutls" = yes])
 AM_CONDITIONAL([BUILD_URING_TESTS],
-               [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a "$have_uring" = yes])
+               [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a -n "$PROTOC_GEN_C_SVC" -a "$have_uring" = yes])
 AM_CONDITIONAL([BUILD_URING_ENDPOINTS_TEST],
-               [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a "$have_uring" = yes -a "$have_openssl" = yes])
+               [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a -n "$PROTOC_GEN_C_SVC" -a "$have_uring" = yes -a "$have_openssl" = yes])
 AM_CONDITIONAL([BUILD_URING_GNUTLS_ENDPOINTS_TEST],
-               [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a "$have_uring" = yes -a "$have_gnutls" = yes])
+               [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a -n "$PROTOC_GEN_C_SVC" -a "$have_uring" = yes -a "$have_gnutls" = yes])
 AM_CONDITIONAL([BUILD_DISPATCH_TESTS],
-               [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a "$have_dispatch" = yes])
+               [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a -n "$PROTOC_GEN_C_SVC" -a "$have_dispatch" = yes])
 AM_CONDITIONAL([BUILD_DISPATCH_ENDPOINTS_TEST],
-               [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a "$have_dispatch" = yes -a "$have_openssl" = yes])
+               [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a -n "$PROTOC_GEN_C_SVC" -a "$have_dispatch" = yes -a "$have_openssl" = yes])
 AM_CONDITIONAL([BUILD_GLIB_TESTS],
-               [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a "$have_glib" = yes])
+               [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a -n "$PROTOC_GEN_C_SVC" -a "$have_glib" = yes])
 AM_CONDITIONAL([BUILD_GLIB_ENDPOINTS_TEST],
-               [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a "$have_glib" = yes -a "$have_openssl" = yes])
+               [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a -n "$PROTOC_GEN_C_SVC" -a "$have_glib" = yes -a "$have_openssl" = yes])
 AM_CONDITIONAL([BUILD_GLIB_GNUTLS_ENDPOINTS_TEST],
-               [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a "$have_glib" = yes -a "$have_gnutls" = yes])
+               [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a -n "$PROTOC_GEN_C_SVC" -a "$have_glib" = yes -a "$have_gnutls" = yes])
 AM_CONDITIONAL([BUILD_GNUTLS_ENDPOINTS_TEST],
-               [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a "$have_gnutls" = yes -a "$have_uv" = yes])
+               [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a -n "$PROTOC_GEN_C_SVC" -a "$have_gnutls" = yes -a "$have_uv" = yes])
 AM_CONDITIONAL([BUILD_POLL_GNUTLS_ENDPOINTS_TEST],
-               [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a "$have_gnutls" = yes -a "x$with_poll" != xno])
+               [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a -n "$PROTOC_GEN_C_SVC" -a "$have_gnutls" = yes -a "x$with_poll" != xno])
 AM_CONDITIONAL([BUILD_DISPATCH_GNUTLS_ENDPOINTS_TEST],
-               [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a "$have_gnutls" = yes -a "$have_dispatch" = yes])
+               [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a -n "$PROTOC_GEN_C_SVC" -a "$have_gnutls" = yes -a "$have_dispatch" = yes])
 AM_CONDITIONAL([BUILD_TLS_INTEROP_TEST], [test "$have_openssl" = yes -a "$have_gnutls" = yes])
 AM_CONDITIONAL([BUILD_UV_TESTS],
-               [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a "$have_uv" = yes])
+               [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a -n "$PROTOC_GEN_C_SVC" -a "$have_uv" = yes])
 AM_CONDITIONAL([BUILD_EXAMPLES],
-               [test "x$enable_examples" != xno -a "$have_uv" = yes -a -n "$PROTOC" -a -n "$PROTOC_GEN_C"])
+               [test "x$enable_examples" != xno -a "$have_uv" = yes -a -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a -n "$PROTOC_GEN_C_SVC"])
 AM_CONDITIONAL([EXAMPLES_OPENSSL], [test "$have_openssl" = yes])
 
 AC_CONFIG_FILES([Makefile libprotobuf-c-grpc2.pc libprotobuf-c-grpc2-uv.pc libprotobuf-c-grpc2-epoll.pc libprotobuf-c-grpc2-uring.pc libprotobuf-c-grpc2-password.pc libprotobuf-c-grpc2-oauth.pc libprotobuf-c-grpc2-dispatch.pc libprotobuf-c-grpc2-glib.pc libprotobuf-c-grpc2-openssl.pc libprotobuf-c-grpc2-gnutls.pc])

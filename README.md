@@ -10,10 +10,16 @@ supported.
 
 ## Requirements
 
-* **protobuf-c v2's service API**: `protobuf-c-streams.h`, errors in closures,
-  and `protoc-gen-c` to match. It is in no protobuf-c release yet; it is on the
-  `protobuf2` branch of <https://github.com/davebenson/protobuf-c>, which also
-  has the base64 and JSON functions used here.
+* **protobuf-c** with the descriptor additions that this package reads (edition
+  features and `FieldDescriptorExt`, `PROTOBUF_C_FIELD_FLAG_MAP`, and
+  `protobuf-c-svc.h`'s `ProtobufCSvcDescriptor`), and its `protoc-gen-c`. They
+  are in no release yet; see <https://github.com/protobuf-c/protobuf-c/pull/832>.
+  Everything else this package uses (the streams, errors, `ProtobufCAsyncSvc` and
+  `ProtobufCSyncSvc`, the JSON parser and printer, and the descriptors-to-messages
+  code of the reflection service) is part of it.
+* **protoc-gen-c-svc**, built here (it needs a C++ compiler and libprotoc; or pass
+  `--with-protoc-gen-c-svc=PATH` to use another), which generates the code of services, `foo.svc.pb-c.[ch]`, next to
+  protoc-gen-c's `foo.pb-c.[ch]`.
 * **nghttp2 version 2** (`libnghttp2v2`, pkg-config `libnghttp2v2`).
 * Optionally libuv, OpenSSL or GnuTLS, for the adapters below.
 
@@ -245,7 +251,7 @@ See [METRICS.md](METRICS.md).
 
 ## Calls, errors and streaming
 
-The interfaces are protobuf-c's (`protobuf-c.h`, `protobuf-c-streams.h`).
+The interfaces are this package's (`protobuf-c-grpc2-streams.h`, `protobuf-c-grpc2-svc.h`, `protobuf-c-grpc2-error.h`).
 
 A method with one response gets a closure, which is called once, with the
 response or with a `ProtobufCError` (a gRPC status code and message):
