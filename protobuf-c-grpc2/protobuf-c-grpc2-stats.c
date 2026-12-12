@@ -103,7 +103,7 @@ table_find(MethodTable *t, const ProtobufCSvcDescriptor *d, bool create)
 	}
 	if (!create)
 		return NULL;
-	methods = calloc(d->service->n_methods ? d->service->n_methods : 1, sizeof(Counters));
+	methods = calloc(d->n_methods ? d->n_methods : 1, sizeof(Counters));
 	if (methods == NULL)
 		return NULL;
 	e = realloc(t->services, (t->n_services + 1) * sizeof(*e));
@@ -117,7 +117,7 @@ table_find(MethodTable *t, const ProtobufCSvcDescriptor *d, bool create)
 	memmove(&e[pos + 1], &e[pos], (t->n_services - pos) * sizeof(*e));
 	e[pos].descriptor = d;
 	e[pos].methods = methods;
-	e[pos].n_methods = d->service->n_methods;
+	e[pos].n_methods = d->n_methods;
 	t->n_services++;
 	t->last = pos;
 	return &e[pos];
@@ -145,7 +145,7 @@ table_method(MethodTable *t, const ProtobufCSvcDescriptor *d, unsigned index)
 static const char *
 service_name(const ServiceEntry *e)
 {
-	return e->descriptor->service->name != NULL ? e->descriptor->service->name : "";
+	return e->descriptor->name != NULL ? e->descriptor->name : "";
 }
 
 /* Fill in the methods of a snapshot: the methods that have had a call (a
@@ -185,12 +185,12 @@ table_snapshot(const MethodTable *t, ProtobufCGrpc2Stats *s)
 			const Counters *c = &e->methods[j];
 			ProtobufCGrpc2MethodStats *m = &s->methods[n];
 
-			if (e->descriptor->service->methods[j].name == NULL ||
+			if (e->descriptor->methods[j].name == NULL ||
 			    c->started == 0)
 				continue;
 			m->struct_size = sizeof *m;
 			m->service = e->descriptor;
-			m->method = &e->descriptor->service->methods[j];
+			m->method = &e->descriptor->methods[j];
 			m->completed = c->completed;
 			m->pending = c->started > c->completed
 				? c->started - c->completed : 0;
@@ -859,7 +859,7 @@ protobuf_c_grpc2_stats_to_string(const ProtobufCGrpc2Stats *s)
 
 		text_printf(&t, "  %s/%s: %llu pending, %llu completed (%llu failed), "
 			    "%llu in, %llu out",
-			    m->service->service->name != NULL ? m->service->service->name : "?",
+			    m->service->name != NULL ? m->service->name : "?",
 			    m->method->name,
 			    (unsigned long long) m->pending,
 			    (unsigned long long) m->completed,

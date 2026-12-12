@@ -60,7 +60,7 @@ typedef struct ProtobufCGrpc2Server ProtobufCGrpc2Server;
  * `status` is only valid during the callback. `method` is NULL on the server when the request
  * named no known method (or was not gRPC).
  */
-typedef void (*ProtobufCGrpc2CallDoneFn)(const ProtobufCMethodDescriptor *method,
+typedef void (*ProtobufCGrpc2CallDoneFn)(const ProtobufCSvcMethodDescriptor *method,
 					 const ProtobufCGrpc2CallStatus *status,
 					 void *user_data);
 

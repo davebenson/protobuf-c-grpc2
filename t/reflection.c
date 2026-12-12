@@ -103,7 +103,6 @@ test_service(const ProtobufCSvcDescriptor *descriptor, const char *name)
 	ProtobufCGrpc2ServerOptions so = PROTOBUF_C_GRPC2_SERVER_OPTIONS_INIT;
 	ProtobufCGrpc2Server *server;
 	ProtobufCGrpc2Conn *sc, *cc;
-	ProtobufCServiceDescriptor inner = *descriptor->service;
 	ProtobufCSvcDescriptor d = *descriptor;
 	ProtobufCAsyncSvc *client;
 	TestUp *in;
@@ -120,8 +119,7 @@ test_service(const ProtobufCSvcDescriptor *descriptor, const char *name)
 	test_assert(protobuf_c_grpc2_server_add_service(server, &thing.base) == 0);
 	sc = protobuf_c_grpc2_conn_server_new(server, NULL);
 	cc = protobuf_c_grpc2_conn_client_new(NULL);
-	d.service = &inner;
-	inner.name = name;
+	d.name = name;
 	client = protobuf_c_grpc2_conn_client_service(cc, &d);
 	in = test_up(&pbc_grpc2__reflection__server_reflection_request__descriptor);
 	memset(&invoke, 0, sizeof invoke);

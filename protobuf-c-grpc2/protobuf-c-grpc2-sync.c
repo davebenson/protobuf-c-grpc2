@@ -983,7 +983,7 @@ stream_refused(const ProtobufCMessageDescriptor *output,
  * be fed from `requests`. NULL if out of memory.
  */
 static Stream *
-stream_start(ProtobufCGrpc2__Target *t, const ProtobufCMethodDescriptor *m,
+stream_start(ProtobufCGrpc2__Target *t, const ProtobufCSvcMethodDescriptor *m,
 	     ProtobufCAsyncInvokeData *data, ProtobufCPullStream *requests)
 {
 	ProtobufCPushStream *up = NULL;
@@ -1021,7 +1021,7 @@ stream_start(ProtobufCGrpc2__Target *t, const ProtobufCMethodDescriptor *m,
 /* A stream of responses for `s`: the caller's end, and the call's in `data`.
  * NULL if out of memory, and then nothing has changed. */
 static ProtobufCPullStream *
-stream_responses(Stream *s, const ProtobufCMethodDescriptor *m,
+stream_responses(Stream *s, const ProtobufCSvcMethodDescriptor *m,
 		 ProtobufCAsyncInvokeData *data)
 {
 	ProtobufCPushStream *push = protobuf_c_push_stream_alloc(m->output,
@@ -1064,8 +1064,8 @@ static ProtobufCPullStream *
 call_for_stream(ProtobufCGrpc2__Target *t, unsigned method_index,
 		const ProtobufCMessage *input, ProtobufCPullStream *requests)
 {
-	const ProtobufCMethodDescriptor *m =
-		&t->handle->descriptor->service->methods[method_index];
+	const ProtobufCSvcMethodDescriptor *m =
+		&t->handle->descriptor->methods[method_index];
 	ProtobufCAsyncInvokeData data;
 	ProtobufCPullStream *pull;
 	Stream *s;
@@ -1120,8 +1120,8 @@ static ProtobufCSyncCallResult
 call_streaming_input(ProtobufCGrpc2__Target *t, unsigned method_index,
 		     ProtobufCPullStream *requests)
 {
-	const ProtobufCMethodDescriptor *m =
-		&t->handle->descriptor->service->methods[method_index];
+	const ProtobufCSvcMethodDescriptor *m =
+		&t->handle->descriptor->methods[method_index];
 	ProtobufCAsyncInvokeData data;
 	ProtobufCSyncCallResult result;
 	Stream *s;
@@ -1168,19 +1168,19 @@ static void
 sync_invoke(ProtobufCSyncSvc *service, const ProtobufCSyncInvokeData *data)
 {
 	ProtobufCGrpc2__Target t;
-	const ProtobufCMethodDescriptor *m;
+	const ProtobufCSvcMethodDescriptor *m;
 	bool in, out;
 
 	/* protobuf_c_sync_svc_invoke() has checked `data` against the
 	 * method, and the service is one of ours */
 	sync_target(service, &t);
-	m = &t.handle->descriptor->service->methods[data->method_index];
+	m = &t.handle->descriptor->methods[data->method_index];
 	in = (protobuf_c_svc_descriptor_method_flags(t.handle->descriptor,
 				data->method_index) &
-	      PROTOBUF_C_METHOD_INPUT_STREAMING) != 0;
+	      PROTOBUF_C_METHOD_FLAG_INPUT_STREAMING) != 0;
 	out = (protobuf_c_svc_descriptor_method_flags(t.handle->descriptor,
 				data->method_index) &
-	       PROTOBUF_C_METHOD_OUTPUT_STREAMING) != 0;
+	       PROTOBUF_C_METHOD_FLAG_OUTPUT_STREAMING) != 0;
 	if (!protobuf_c_grpc2__client_is_foreign(t.client)) {
 		/* waiting here would be waiting for ourselves */
 		static const char why[] = "cannot wait on the loop thread";

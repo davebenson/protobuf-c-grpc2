@@ -12,7 +12,8 @@ supported.
 
 * **protobuf-c** with the descriptor additions that this package reads (edition
   features and `FieldDescriptorExt`, `PROTOBUF_C_FIELD_FLAG_MAP`, and
-  `protobuf-c-svc.h`'s `ProtobufCSvcDescriptor`), and its `protoc-gen-c`. They
+  `ProtobufCSvcDescriptor` with `ProtobufCSvcMethodDescriptor`), and its
+  `protoc-gen-c`. They
   are in no release yet; see <https://github.com/protobuf-c/protobuf-c/pull/832>.
   Everything else this package uses (the streams, errors, `ProtobufCAsyncSvc` and
   `ProtobufCSyncSvc`, the JSON parser and printer, and the descriptors-to-messages

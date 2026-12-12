@@ -47,7 +47,6 @@
  */
 
 #include <protobuf-c/protobuf-c.h>
-#include <protobuf-c/protobuf-c-svc.h>
 #include <protobuf-c-grpc2/protobuf-c-grpc2-error.h>
 #include <protobuf-c-grpc2/protobuf-c-grpc2-streams.h>
 
@@ -57,20 +56,22 @@ typedef struct ProtobufCAsyncSvc ProtobufCAsyncSvc;
 typedef struct ProtobufCSyncSvc ProtobufCSyncSvc;
 
 /* ========================================================================
- * Part 1 of 3: what both kinds of service share (ProtobufCSvcDescriptor is protobuf-c's)
+ * Part 1 of 3: what both kinds of service share (ProtobufCSvcDescriptor and ProtobufCSvcMethodDescriptor, which are protobuf-c's)
  *
  * The descriptor, which says which methods stream.
  * ======================================================================== */
 
 /**
- * The streaming flags of method `method_index` (bits of
- * `PROTOBUF_C_METHOD_*_STREAMING`): 0 for a method that does not stream, and
- * for an index out of range.
+ * The streaming flags of method `method_index` (bits of ProtobufCMethodFlags): 0
+ * for a method that does not stream, and for an index out of range.
  */
-PROTOBUF_C__API
-unsigned
+static inline unsigned
 protobuf_c_svc_descriptor_method_flags(const ProtobufCSvcDescriptor *descriptor,
-				       unsigned method_index);
+				       unsigned method_index)
+{
+	return method_index < descriptor->n_methods
+	     ? descriptor->methods[method_index].flags : 0;
+}
 
 /* ========================================================================
  * Part 2 of 3: ProtobufCAsyncSvc

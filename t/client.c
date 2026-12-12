@@ -82,7 +82,7 @@ start_server(void)
 }
 
 static void
-on_call_done(const ProtobufCMethodDescriptor *m,
+on_call_done(const ProtobufCSvcMethodDescriptor *m,
 	const ProtobufCGrpc2CallStatus *call_status, void *ud)
 {
 	ProtobufCErrorCode status = call_status->code;
@@ -196,7 +196,7 @@ static int free_test_done;
 static int free_test_status = -1;
 
 static void
-free_test_call_done(const ProtobufCMethodDescriptor *m,
+free_test_call_done(const ProtobufCSvcMethodDescriptor *m,
 	const ProtobufCGrpc2CallStatus *call_status, void *ud)
 {
 	ProtobufCErrorCode status = call_status->code;

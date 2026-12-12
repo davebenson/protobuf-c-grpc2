@@ -109,7 +109,7 @@ struct Call {
 
 	/* method being invoked */
 	ProtobufCAsyncSvc *service;	/* server only */
-	const ProtobufCMethodDescriptor *method;
+	const ProtobufCSvcMethodDescriptor *method;
 	unsigned method_index;
 	unsigned stream_flags;		/* PROTOBUF_C_METHOD_*_STREAMING */
 
@@ -405,7 +405,7 @@ protobuf_c_grpc2__tell_status(ProtobufCGrpc2StatusFn fn, int code,
 
 void
 protobuf_c_grpc2__call_done(ProtobufCGrpc2CallDoneFn fn,
-			    const ProtobufCMethodDescriptor *method, int code,
+			    const ProtobufCSvcMethodDescriptor *method, int code,
 			    const char *message, void *user_data)
 {
 	ProtobufCGrpc2CallStatus st = {
@@ -1033,13 +1033,13 @@ server_invoke(Call *c, const ProtobufCMessage *input)
 	data.struct_size = sizeof data;
 	data.method_index = c->method_index;
 	data.input = input;
-	if (c->stream_flags & PROTOBUF_C_METHOD_INPUT_STREAMING) {
+	if (c->stream_flags & PROTOBUF_C_METHOD_FLAG_INPUT_STREAMING) {
 		requests = protobuf_c_push_stream_alloc(c->method->input, NULL);
 		if (requests == NULL)
 			goto no_memory;
 		data.requests = requests;
 	}
-	if (c->stream_flags & PROTOBUF_C_METHOD_OUTPUT_STREAMING) {
+	if (c->stream_flags & PROTOBUF_C_METHOD_FLAG_OUTPUT_STREAMING) {
 		c->response_stream = protobuf_c_grpc2__responses_new(
 			shared, c, c->method->output, &data.responses);
 		if (c->response_stream == NULL)
@@ -1107,7 +1107,7 @@ server_on_message(Call *c, const uint8_t *data, size_t len)
 		return PROTOBUF_C_ERROR_INTERNAL;	/* request parse failure */
 	if (c->su != NULL)
 		c->su->method_input(c->su, c->su_cookie);
-	if (c->stream_flags & PROTOBUF_C_METHOD_INPUT_STREAMING) {
+	if (c->stream_flags & PROTOBUF_C_METHOD_FLAG_INPUT_STREAMING) {
 		if (c->requests != NULL) {
 			c->refs++;
 			c->in_request++;
@@ -1147,7 +1147,7 @@ server_handle_remote_end(Call *c)
 		server_abort(c, PROTOBUF_C_ERROR_INTERNAL, "truncated message");
 		return;
 	}
-	if (c->stream_flags & PROTOBUF_C_METHOD_INPUT_STREAMING) {
+	if (c->stream_flags & PROTOBUF_C_METHOD_FLAG_INPUT_STREAMING) {
 		/* The stream is detached before it is ended, so the handler
 		 * may respond (and so finish the call) from inside end(). */
 		server_finish_requests(c, PROTOBUF_C_ERROR_OK, NULL);
@@ -1229,7 +1229,7 @@ server_start_dispatch(Call *c, bool fin)
 {
 	c->dispatched = true;
 	server_reply_headers(c);
-	if (c->stream_flags & PROTOBUF_C_METHOD_INPUT_STREAMING)
+	if (c->stream_flags & PROTOBUF_C_METHOD_FLAG_INPUT_STREAMING)
 		server_invoke(c, NULL);
 	if (c->held_len > 0) {
 		size_t len;
@@ -1374,16 +1374,16 @@ server_on_headers_end(Call *c, bool fin)
 	}
 	for (i = 0; srv != NULL && i < srv->n_services; i++) {
 		const ProtobufCSvcDescriptor *d = srv->services[i]->descriptor;
-		if (strlen(d->service->name) != (size_t) (slash - p) ||
-		    strncmp(d->service->name, p, (size_t) (slash - p)) != 0)
+		if (strlen(d->name) != (size_t) (slash - p) ||
+		    strncmp(d->name, p, (size_t) (slash - p)) != 0)
 			continue;
-		for (j = 0; j < d->service->n_methods; j++) {
-			if (d->service->methods[j].name != NULL &&
-			    strcmp(d->service->methods[j].name, slash + 1) == 0) {
+		for (j = 0; j < d->n_methods; j++) {
+			if (d->methods[j].name != NULL &&
+			    strcmp(d->methods[j].name, slash + 1) == 0) {
 				c->service = srv->services[i];
 				call_count_start(c, &srv->stats->base, d,
 						 (unsigned) j);
-				c->method = &d->service->methods[j];
+				c->method = &d->methods[j];
 				c->method_index = (unsigned) j;
 				c->stream_flags = protobuf_c_svc_descriptor_method_flags(
 					d, (unsigned) j);
@@ -1498,7 +1498,7 @@ client_on_message(Call *c, const uint8_t *data, size_t len)
 
 	if (c->done || c->cancelled)
 		return 0;
-	if (!(c->stream_flags & PROTOBUF_C_METHOD_OUTPUT_STREAMING) &&
+	if (!(c->stream_flags & PROTOBUF_C_METHOD_FLAG_OUTPUT_STREAMING) &&
 	    c->delivered)
 		return PROTOBUF_C_ERROR_INTERNAL;
 	msg = protobuf_c_message_unpack(c->method->output, NULL, len, data);
@@ -1507,7 +1507,7 @@ client_on_message(Call *c, const uint8_t *data, size_t len)
 	if (c->su != NULL)
 		c->su->method_input(c->su, c->su_cookie);
 	c->delivered = true;
-	if (!(c->stream_flags & PROTOBUF_C_METHOD_OUTPUT_STREAMING)) {
+	if (!(c->stream_flags & PROTOBUF_C_METHOD_FLAG_OUTPUT_STREAMING)) {
 		/* the outcome waits for the status */
 		c->response = msg;
 		return 0;
@@ -1773,7 +1773,7 @@ out:
 
 void
 protobuf_c_grpc2__tell_begin(const ProtobufCGrpc2__Target *t, int64_t call_id,
-			     const ProtobufCMethodDescriptor *method)
+			     const ProtobufCSvcMethodDescriptor *method)
 {
 	ProtobufCGrpc2AuthCallInfo auth;
 	ProtobufCGrpc2BeginCallInfo info = { sizeof info, call_id, &auth };
@@ -1814,7 +1814,7 @@ void
 protobuf_c_grpc2__fail_unstarted(const ProtobufCGrpc2__Target *t,
 				 ProtobufCGrpc2CallDoneFn on_call_done,
 				 void *user_data,
-				 const ProtobufCMethodDescriptor *method,
+				 const ProtobufCSvcMethodDescriptor *method,
 				 const ProtobufCAsyncInvokeData *data,
 				 int code, const char *message)
 {
@@ -1898,7 +1898,7 @@ protobuf_c_grpc2__client_invoke_local(const ProtobufCGrpc2__Target *t,
 		? protobuf_c_grpc2__client_acquire_conn(cs->client) : cs->conn;
 	unsigned index = data->method_index;
 	const ProtobufCSvcDescriptor *d = service->descriptor;
-	const ProtobufCMethodDescriptor *m = &d->service->methods[index];
+	const ProtobufCSvcMethodDescriptor *m = &d->methods[index];
 	const ProtobufCMessage *input = data->input;
 	Call *c;
 	ProtobufCGrpc2CallCredentials *creds;
@@ -1920,7 +1920,7 @@ protobuf_c_grpc2__client_invoke_local(const ProtobufCGrpc2__Target *t,
 			"connection failed; backing off");
 		return;
 	}
-	if (conn == NULL || conn->ng == NULL || m->name == NULL || d->service->name == NULL) {
+	if (conn == NULL || conn->ng == NULL || m->name == NULL || d->name == NULL) {
 		count_instant_failure(su, d, index);
 		protobuf_c_grpc2__refuse_requests(data->requests);
 		protobuf_c_grpc2__fail_unstarted(
@@ -1928,7 +1928,7 @@ protobuf_c_grpc2__client_invoke_local(const ProtobufCGrpc2__Target *t,
 			PROTOBUF_C_ERROR_UNAVAILABLE, "no connection");
 		return;
 	}
-	plen = strlen(d->service->name) + strlen(m->name) + 3;
+	plen = strlen(d->name) + strlen(m->name) + 3;
 	path = malloc(plen);
 	c = call_new(conn, 0);
 	if (path == NULL || c == NULL) {
@@ -1942,7 +1942,7 @@ protobuf_c_grpc2__client_invoke_local(const ProtobufCGrpc2__Target *t,
 			PROTOBUF_C_ERROR_RESOURCE_EXHAUSTED, "out of memory");
 		return;
 	}
-	snprintf(path, plen, "/%s/%s", d->service->name, m->name);
+	snprintf(path, plen, "/%s/%s", d->name, m->name);
 	call_count_start(c, su, d, index);
 	c->method = m;
 	c->method_index = index;
@@ -2020,7 +2020,7 @@ protobuf_c_grpc2__client_invoke_local(const ProtobufCGrpc2__Target *t,
 		call_unref(c);
 		return;
 	}
-	if (!(c->stream_flags & PROTOBUF_C_METHOD_INPUT_STREAMING))
+	if (!(c->stream_flags & PROTOBUF_C_METHOD_FLAG_INPUT_STREAMING))
 		c->out_finished = true;
 
 	creds = cs->client != NULL ? protobuf_c_grpc2__client_credentials(cs->client)
@@ -2114,15 +2114,15 @@ protobuf_c_grpc2__invoke(const ProtobufCGrpc2__Target *t,
 	memcpy(&data, given, given->struct_size < sizeof data
 		? given->struct_size : sizeof data);
 	data.struct_size = sizeof data;
-	assert(data.method_index < d->service->n_methods);
+	assert(data.method_index < d->n_methods);
 	flags = protobuf_c_svc_descriptor_method_flags(d, data.method_index);
-	if (flags & PROTOBUF_C_METHOD_INPUT_STREAMING) {
+	if (flags & PROTOBUF_C_METHOD_FLAG_INPUT_STREAMING) {
 		assert(data.requests != NULL);
 		data.input = NULL;
 	} else {
 		data.requests = NULL;
 	}
-	if (flags & PROTOBUF_C_METHOD_OUTPUT_STREAMING) {
+	if (flags & PROTOBUF_C_METHOD_FLAG_OUTPUT_STREAMING) {
 		assert(data.responses != NULL);
 		data.closure = NULL;
 	} else {
@@ -2967,14 +2967,14 @@ protobuf_c_grpc2_server_free(ProtobufCGrpc2Server *server)
 int
 protobuf_c_grpc2_server_add_service(ProtobufCGrpc2Server *server, ProtobufCAsyncSvc *service)
 {
-	const char *name = service->descriptor->service->name;
+	const char *name = service->descriptor->name;
 	ProtobufCAsyncSvc **n;
 	size_t i;
 
 	if (name == NULL)
 		return -1;
 	for (i = 0; i < server->n_services; i++)
-		if (strcmp(server->services[i]->descriptor->service->name, name) == 0)
+		if (strcmp(server->services[i]->descriptor->name, name) == 0)
 			return -1;
 	n = realloc(server->services, (server->n_services + 1) * sizeof(*n));
 	if (n == NULL)

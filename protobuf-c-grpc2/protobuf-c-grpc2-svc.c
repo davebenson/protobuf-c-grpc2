@@ -59,7 +59,7 @@ void
 protobuf_c_async_svc_invoke_internal(ProtobufCAsyncSvc *service,
 				   const ProtobufCAsyncInvokeData *data)
 {
-	const ProtobufCMethodDescriptor *method;
+	const ProtobufCSvcMethodDescriptor *method;
 	SvcGenericHandler *handlers;
 	SvcGenericHandler handler;
 	unsigned flags;
@@ -70,12 +70,12 @@ protobuf_c_async_svc_invoke_internal(ProtobufCAsyncSvc *service,
 	 * likely invoking a newly added method on an old service. (Although
 	 * other memory corruption bugs can cause this assertion too.)
 	 */
-	assert(data->method_index < service->descriptor->service->n_methods);
-	method = &service->descriptor->service->methods[data->method_index];
+	assert(data->method_index < service->descriptor->n_methods);
+	method = &service->descriptor->methods[data->method_index];
 	flags = protobuf_c_svc_descriptor_method_flags(service->descriptor,
 						       data->method_index);
-	in = (flags & PROTOBUF_C_METHOD_INPUT_STREAMING) != 0;
-	out = (flags & PROTOBUF_C_METHOD_OUTPUT_STREAMING) != 0;
+	in = (flags & PROTOBUF_C_METHOD_FLAG_INPUT_STREAMING) != 0;
+	out = (flags & PROTOBUF_C_METHOD_FLAG_OUTPUT_STREAMING) != 0;
 
 	/* the arguments must suit the kind of method */
 	assert(in ? data->requests != NULL &&
@@ -129,23 +129,12 @@ protobuf_c_async_svc_generated_init(ProtobufCAsyncSvc *service,
 	service->descriptor = descriptor;
 	service->destroy = destroy;
 	service->invoke = protobuf_c_async_svc_invoke_internal;
-	memset(service + 1, 0, descriptor->service->n_methods * sizeof(SvcGenericHandler));
+	memset(service + 1, 0, descriptor->n_methods * sizeof(SvcGenericHandler));
 }
 
 void protobuf_c_async_svc_destroy(ProtobufCAsyncSvc *service)
 {
 	service->destroy(service);
-}
-
-unsigned
-protobuf_c_svc_descriptor_method_flags(const ProtobufCSvcDescriptor *descriptor,
-				       unsigned method_index)
-{
-	ASSERT_IS_SVC_DESCRIPTOR(descriptor);
-	if (descriptor->method_flags == NULL ||
-	    method_index >= descriptor->service->n_methods)
-		return 0;
-	return descriptor->method_flags[method_index];
 }
 
 /* === synchronous services === */
@@ -223,14 +212,14 @@ void
 protobuf_c_sync_svc_invoke_internal(ProtobufCSyncSvc *service,
 					const ProtobufCSyncInvokeData *data)
 {
-	const ProtobufCMethodDescriptor *method =
-		&service->descriptor->service->methods[data->method_index];
+	const ProtobufCSvcMethodDescriptor *method =
+		&service->descriptor->methods[data->method_index];
 	unsigned flags = protobuf_c_svc_descriptor_method_flags(
 		service->descriptor, data->method_index);
 	SvcGenericHandler handler =
 		((SvcGenericHandler *) (service + 1))[data->method_index];
-	protobuf_c_boolean in = (flags & PROTOBUF_C_METHOD_INPUT_STREAMING) != 0;
-	protobuf_c_boolean out = (flags & PROTOBUF_C_METHOD_OUTPUT_STREAMING) != 0;
+	protobuf_c_boolean in = (flags & PROTOBUF_C_METHOD_FLAG_INPUT_STREAMING) != 0;
+	protobuf_c_boolean out = (flags & PROTOBUF_C_METHOD_FLAG_OUTPUT_STREAMING) != 0;
 	ProtobufCError error = PROTOBUF_C_ERROR_INIT;
 
 	/* protobuf_c_sync_svc_invoke() has checked the arguments */
@@ -295,7 +284,7 @@ protobuf_c_sync_svc_generated_init(
 	service->invoke = protobuf_c_sync_svc_invoke_internal;
 	service->free_message = protobuf_c_sync_svc_default_free_message;
 	service->destroy = destroy;
-	memset(service + 1, 0, descriptor->service->n_methods * sizeof(SvcGenericHandler));
+	memset(service + 1, 0, descriptor->n_methods * sizeof(SvcGenericHandler));
 }
 
 void
@@ -303,18 +292,18 @@ protobuf_c_sync_svc_invoke(ProtobufCSyncSvc *service,
 			       const ProtobufCSvcDescriptor *expected,
 			       const ProtobufCSyncInvokeData *data)
 {
-	const ProtobufCMethodDescriptor *method = NULL;
+	const ProtobufCSvcMethodDescriptor *method = NULL;
 	protobuf_c_boolean in = 0, out = 0;
 	const char *why = NULL;
 
 	/* the kind of method is the one the caller means, whatever `service` is */
-	if (data->method_index < expected->service->n_methods) {
+	if (data->method_index < expected->n_methods) {
 		unsigned flags = protobuf_c_svc_descriptor_method_flags(
 			expected, data->method_index);
 
-		method = &expected->service->methods[data->method_index];
-		in = (flags & PROTOBUF_C_METHOD_INPUT_STREAMING) != 0;
-		out = (flags & PROTOBUF_C_METHOD_OUTPUT_STREAMING) != 0;
+		method = &expected->methods[data->method_index];
+		in = (flags & PROTOBUF_C_METHOD_FLAG_INPUT_STREAMING) != 0;
+		out = (flags & PROTOBUF_C_METHOD_FLAG_OUTPUT_STREAMING) != 0;
 	}
 	if (service->descriptor != expected)
 		why = "not a service of the expected kind";

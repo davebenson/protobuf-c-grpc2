@@ -332,8 +332,7 @@ greeter_collect(Example__Greeter_AsyncSvc *s, ProtobufCPushStream *requests,
 
 /* ---- more services, to put the client's table through its paces ---- */
 
-static ProtobufCMethodDescriptor fake_methods[N_FAKE][2];
-static ProtobufCServiceDescriptor fake_inner[N_FAKE];
+static ProtobufCSvcMethodDescriptor fake_methods[N_FAKE][2];
 static ProtobufCSvcDescriptor fake[N_FAKE];
 
 static void
@@ -351,17 +350,13 @@ fake_services_init(void)
 		fake_methods[i][1].name = "Beta";
 		fake_methods[i][1].input = &example__hello_request__descriptor;
 		fake_methods[i][1].output = &example__hello_reply__descriptor;
-		fake_inner[i].magic = PROTOBUF_C__SERVICE_DESCRIPTOR_MAGIC;
-		fake_inner[i].name = names[i];
-		fake_inner[i].short_name = names[i];
-		fake_inner[i].c_name = names[i];
-		fake_inner[i].package = "";
-		fake_inner[i].n_methods = 2;
-		fake_inner[i].methods = fake_methods[i];
 		fake[i].magic = PROTOBUF_C__SVC_DESCRIPTOR_MAGIC;
-		fake[i].struct_size = sizeof fake[i];
-		fake[i].service = &fake_inner[i];
-		fake[i].method_flags = NULL;
+		fake[i].name = names[i];
+		fake[i].short_name = names[i];
+		fake[i].c_name = names[i];
+		fake[i].package = "";
+		fake[i].n_methods = 2;
+		fake[i].methods = fake_methods[i];
 	}
 }
 
@@ -436,7 +431,7 @@ check_stock(ProtobufCGrpc2StatsUpdaterFactory *f, bool methods, bool timed)
 		if (methods) {
 			/* only the method that was called is listed */
 			test_assert(s->n_methods == 1 && s->methods[0].completed == 2);
-			test_assert(s->methods[0].method == &example__greeter__descriptor.methods[0]);
+			test_assert(s->methods[0].method == &example__greeter__svc_descriptor.methods[0]);
 			test_assert(s->methods[0].total_duration_ns == (timed ? 14000 : 0));
 			test_assert(s->methods[0].max_duration_ns == (timed ? 9000 : 0));
 		} else {
@@ -614,7 +609,7 @@ watchdog_cb(void *unused)
 }
 
 static void
-on_done(const ProtobufCMethodDescriptor *m,
+on_done(const ProtobufCSvcMethodDescriptor *m,
 	const ProtobufCGrpc2CallStatus *call_status, void *ud)
 {
 	ProtobufCErrorCode status = call_status->code;
@@ -638,7 +633,7 @@ dead_second_call(void *unused)
 }
 
 static void
-on_dead_done(const ProtobufCMethodDescriptor *m,
+on_dead_done(const ProtobufCSvcMethodDescriptor *m,
 	const ProtobufCGrpc2CallStatus *call_status, void *ud)
 {
 	ProtobufCErrorCode status = call_status->code;

@@ -179,7 +179,7 @@ greeter_collect(Example__Greeter_AsyncSvc *service, ProtobufCPushStream *request
 /* ---- assembling the server ---- */
 
 static void
-on_call_done(const ProtobufCMethodDescriptor *method,
+on_call_done(const ProtobufCSvcMethodDescriptor *method,
 	const ProtobufCGrpc2CallStatus *call_status, void *user_data)
 {
 	ProtobufCErrorCode status = call_status->code;

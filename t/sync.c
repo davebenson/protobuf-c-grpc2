@@ -356,7 +356,7 @@ worker(void *unused)
 
 /* A call from a callback of the loop would wait for itself: refused. */
 static void
-call_done(const ProtobufCMethodDescriptor *method,
+call_done(const ProtobufCSvcMethodDescriptor *method,
 	  const ProtobufCGrpc2CallStatus *status, void *d)
 {
 	ProtobufCError error;

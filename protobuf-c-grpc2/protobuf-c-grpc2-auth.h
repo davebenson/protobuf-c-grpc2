@@ -49,7 +49,7 @@ typedef struct ProtobufCGrpc2AuthCallInfo {
 	 *  struct_size covers it. */
 	size_t struct_size;
 	const ProtobufCSvcDescriptor *service;
-	const ProtobufCMethodDescriptor *method;
+	const ProtobufCSvcMethodDescriptor *method;
 	/** Server side: the identity of the TLS client if its certificate
 	 *  was verified (see ProtobufCGrpc2ClientAuth and
 	 *  ProtobufCGrpc2PeerIdentity), else NULL, as for a cleartext

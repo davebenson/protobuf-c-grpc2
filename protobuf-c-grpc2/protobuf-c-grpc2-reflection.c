@@ -21,7 +21,6 @@ struct ProtobufCGrpc2Reflection {
 	ProtobufCAsyncSvc v1;
 	ProtobufCAsyncSvc v1alpha;
 	/* the same service under its old name */
-	ProtobufCServiceDescriptor v1alpha_service;
 	ProtobufCSvcDescriptor v1alpha_descriptor;
 };
 
@@ -200,7 +199,7 @@ list_services(Stream *s, const Request *request)
 		for (i = 0; i < n; i++) {
 			pbc_grpc2__reflection__service_response__init(&items[i]);
 			items[i].name = (char *)
-				s->server->services[i]->descriptor->service->name;
+				s->server->services[i]->descriptor->name;
 			list.service[i] = &items[i];
 		}
 		list.n_service = n;
@@ -476,14 +475,11 @@ protobuf_c_grpc2__server_add_reflection(ProtobufCGrpc2Server *server)
 		&pbc_grpc2__reflection__server_reflection__svc_descriptor;
 	r->v1.invoke = v1_invoke;
 	r->v1.destroy = no_destroy;
-	r->v1alpha_service =
-		*pbc_grpc2__reflection__server_reflection__svc_descriptor.service;
-	r->v1alpha_service.name =
-		"grpc.reflection.v1alpha.ServerReflection";
-	r->v1alpha_service.package = "grpc.reflection.v1alpha";
 	r->v1alpha_descriptor =
 		pbc_grpc2__reflection__server_reflection__svc_descriptor;
-	r->v1alpha_descriptor.service = &r->v1alpha_service;
+	r->v1alpha_descriptor.name =
+		"grpc.reflection.v1alpha.ServerReflection";
+	r->v1alpha_descriptor.package = "grpc.reflection.v1alpha";
 	r->v1alpha.descriptor = &r->v1alpha_descriptor;
 	r->v1alpha.invoke = v1alpha_invoke;
 	r->v1alpha.destroy = no_destroy;

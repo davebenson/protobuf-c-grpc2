@@ -282,9 +282,9 @@ types_close(Types *t)
 		} else if (n->kind == NODE_SERVICE) {
 			const ProtobufCSvcDescriptor *d = n->desc;
 
-			for (i = 0; i < d->service->n_methods; i++) {
-				types_add_message(t, d->service->methods[i].input);
-				types_add_message(t, d->service->methods[i].output);
+			for (i = 0; i < d->n_methods; i++) {
+				types_add_message(t, d->methods[i].input);
+				types_add_message(t, d->methods[i].output);
 			}
 		}
 	}
@@ -909,17 +909,17 @@ fill_service(Arena *a, Google__Protobuf__ServiceDescriptorProto *p,
 	unsigned i;
 
 	google__protobuf__service_descriptor_proto__init(p);
-	if (d->service->short_name == NULL) {
+	if (d->short_name == NULL) {
 		a->failed = 1;
 		return NULL;
 	}
-	p->name = arena_strdup(a, d->service->short_name);
-	p->method = arena_alloc(a, (d->service->n_methods ? d->service->n_methods : 1) *
+	p->name = arena_strdup(a, d->short_name);
+	p->method = arena_alloc(a, (d->n_methods ? d->n_methods : 1) *
 				sizeof *p->method);
 	if (p->method == NULL)
 		return NULL;
-	for (i = 0; i < d->service->n_methods; i++) {
-		const ProtobufCMethodDescriptor *m = &d->service->methods[i];
+	for (i = 0; i < d->n_methods; i++) {
+		const ProtobufCSvcMethodDescriptor *m = &d->methods[i];
 		unsigned flags = protobuf_c_svc_descriptor_method_flags(d, i);
 		Google__Protobuf__MethodDescriptorProto *mp = arena_alloc(a, sizeof *mp);
 
@@ -934,11 +934,11 @@ fill_service(Arena *a, Google__Protobuf__ServiceDescriptorProto *p,
 		mp->name = arena_strdup(a, m->name);
 		mp->input_type = dotted(a, m->input->name);
 		mp->output_type = dotted(a, m->output->name);
-		if ((flags & PROTOBUF_C_METHOD_INPUT_STREAMING) != 0) {
+		if ((flags & PROTOBUF_C_METHOD_FLAG_INPUT_STREAMING) != 0) {
 			mp->has_client_streaming = 1;
 			mp->client_streaming = 1;
 		}
-		if ((flags & PROTOBUF_C_METHOD_OUTPUT_STREAMING) != 0) {
+		if ((flags & PROTOBUF_C_METHOD_FLAG_OUTPUT_STREAMING) != 0) {
 			mp->has_server_streaming = 1;
 			mp->server_streaming = 1;
 		}
@@ -1137,11 +1137,11 @@ add_unit_edges(Graph *g, Arena *a, const Types *t, size_t unit, const Node *n)
 	} else if (n->kind == NODE_SERVICE) {
 		const ProtobufCSvcDescriptor *d = n->desc;
 
-		for (i = 0; i < d->service->n_methods; i++) {
+		for (i = 0; i < d->n_methods; i++) {
 			graph_add_edge(g, a, unit,
-				       unit_of(t, d->service->methods[i].input->name));
+				       unit_of(t, d->methods[i].input->name));
 			graph_add_edge(g, a, unit,
-				       unit_of(t, d->service->methods[i].output->name));
+				       unit_of(t, d->methods[i].output->name));
 		}
 	}
 	for (c = n->first_child; c != NULL; c = c->next_sibling)
@@ -1386,7 +1386,7 @@ protobuf_c_file_descriptor_set_new(
 	for (i = 0; i < list->n_services; i++) {
 		const ProtobufCSvcDescriptor *d = list->services[i];
 
-		types_add(t, NODE_SERVICE, d, d->service->name, d->service->package);
+		types_add(t, NODE_SERVICE, d, d->name, d->package);
 	}
 	for (i = 0; i < list->n_messages; i++)
 		types_add_message(t, list->messages[i]);

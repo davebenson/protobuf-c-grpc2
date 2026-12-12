@@ -45,7 +45,7 @@ finish_cb(uv_timer_t *t)
 /* Called once for every finished call, whatever its type. This is also
  * where this program reports errors. */
 static void
-on_call_done(const ProtobufCMethodDescriptor *method,
+on_call_done(const ProtobufCSvcMethodDescriptor *method,
 	const ProtobufCGrpc2CallStatus *call_status, void *user_data)
 {
 	ProtobufCErrorCode status = call_status->code;

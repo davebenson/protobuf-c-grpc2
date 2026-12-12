@@ -88,7 +88,7 @@ call(Conn *c)
 }
 
 static void
-on_done(const ProtobufCMethodDescriptor *method,
+on_done(const ProtobufCSvcMethodDescriptor *method,
 	const ProtobufCGrpc2CallStatus *call_status, void *user_data)
 {
 	ProtobufCErrorCode status = call_status->code;

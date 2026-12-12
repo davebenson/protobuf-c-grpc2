@@ -1066,8 +1066,8 @@ protobuf_c_grpc2__client_invoke_foreign(const ProtobufCGrpc2__Target *t,
 	ProtobufCAsyncSvc *service = t->handle;
 	int status = PROTOBUF_C_ERROR_RESOURCE_EXHAUSTED;
 	const char *why = "out of memory";
-	const ProtobufCMethodDescriptor *m =
-		&service->descriptor->service->methods[data->method_index];
+	const ProtobufCSvcMethodDescriptor *m =
+		&service->descriptor->methods[data->method_index];
 	ForeignSink *sink = NULL;
 	ResponsesProducer *producer = NULL;
 	ProtobufCGrpc2__Target failed = *t;

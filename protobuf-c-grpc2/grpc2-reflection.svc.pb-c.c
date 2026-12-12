@@ -3,16 +3,24 @@
 
 #include "grpc2-reflection.svc.pb-c.h"
 
-static const unsigned pbc_grpc2__reflection__server_reflection__svc_method_flags[] =
+static const ProtobufCSvcMethodDescriptor pbc_grpc2__reflection__server_reflection__svc_method_descriptors[1] =
 {
-  PROTOBUF_C_METHOD_INPUT_STREAMING | PROTOBUF_C_METHOD_OUTPUT_STREAMING,
+  { "ServerReflectionInfo", &pbc_grpc2__reflection__server_reflection_request__descriptor, &pbc_grpc2__reflection__server_reflection_response__descriptor, PROTOBUF_C_METHOD_FLAG_INPUT_STREAMING | PROTOBUF_C_METHOD_FLAG_OUTPUT_STREAMING, 0, NULL, NULL },
+};
+static const unsigned pbc_grpc2__reflection__server_reflection__svc_method_indices_by_name[] = {
+  0         /* ServerReflectionInfo */
 };
 const ProtobufCSvcDescriptor pbc_grpc2__reflection__server_reflection__svc_descriptor =
 {
   PROTOBUF_C__SVC_DESCRIPTOR_MAGIC,
-  sizeof(ProtobufCSvcDescriptor),
-  &pbc_grpc2__reflection__server_reflection__descriptor,
-  pbc_grpc2__reflection__server_reflection__svc_method_flags
+  "grpc.reflection.v1.ServerReflection",
+  "ServerReflection",
+  "PbcGrpc2__Reflection__ServerReflection",
+  "grpc.reflection.v1",
+  1,
+  pbc_grpc2__reflection__server_reflection__svc_method_descriptors,
+  pbc_grpc2__reflection__server_reflection__svc_method_indices_by_name,
+  NULL, NULL, NULL
 };
 void pbc_grpc2__reflection__server_reflection__async_svc__server_reflection_info(ProtobufCAsyncSvc *service,
                                                                                  ProtobufCPushStream *requests,

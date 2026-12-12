@@ -123,7 +123,7 @@ watchdog_cb(void *unused)
 }
 
 static void
-on_done(const ProtobufCMethodDescriptor *m,
+on_done(const ProtobufCSvcMethodDescriptor *m,
 	const ProtobufCGrpc2CallStatus *call_status, void *ud)
 {
 	ProtobufCErrorCode status = call_status->code;

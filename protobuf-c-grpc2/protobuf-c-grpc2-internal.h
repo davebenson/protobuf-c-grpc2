@@ -204,7 +204,7 @@ typedef struct {
 /* build the info structs and call `fn` (not NULL) with them */
 void protobuf_c_grpc2__tell_begin(const ProtobufCGrpc2__Target *target,
 				  int64_t call_id,
-				  const ProtobufCMethodDescriptor *method);
+				  const ProtobufCSvcMethodDescriptor *method);
 /* a new call ID of the client's; any thread */
 int64_t protobuf_c_grpc2__client_new_call_id(ProtobufCGrpc2Client *client);
 /* The table a client connection lists its calls in, by ID, while they are
@@ -264,7 +264,7 @@ void protobuf_c_grpc2__client_invoke_local(
 void protobuf_c_grpc2__fail_unstarted(
 	const ProtobufCGrpc2__Target *target,
 	ProtobufCGrpc2CallDoneFn on_call_done, void *user_data,
-	const ProtobufCMethodDescriptor *method,
+	const ProtobufCSvcMethodDescriptor *method,
 	const ProtobufCAsyncInvokeData *data, int code, const char *message);
 /* A stream of requests of a call that will not happen: whatever is written to
  * it is dropped. NULL is ignored. */

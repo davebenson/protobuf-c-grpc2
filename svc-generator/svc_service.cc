@@ -72,10 +72,10 @@ namespace protobuf_c_svc {
 // The streaming flags of a method (see ProtobufCSvcDescriptor).
 static std::string MethodFlags(const google::protobuf::MethodDescriptor* method) {
   std::string flags;
-  if (method->client_streaming()) flags = "PROTOBUF_C_METHOD_INPUT_STREAMING";
+  if (method->client_streaming()) flags = "PROTOBUF_C_METHOD_FLAG_INPUT_STREAMING";
   if (method->server_streaming()) {
     if (!flags.empty()) flags += " | ";
-    flags += "PROTOBUF_C_METHOD_OUTPUT_STREAMING";
+    flags += "PROTOBUF_C_METHOD_FLAG_OUTPUT_STREAMING";
   }
   return flags.empty() ? "0" : flags;
 }
@@ -371,33 +371,71 @@ void ServiceGenerator::GenerateSvcCallersImplementations(google::protobuf::io::P
 void ServiceGenerator::GenerateSvcDescriptor(google::protobuf::io::Printer* printer)
 {
   int n_methods = descriptor_->method_count();
-  bool any = false;
+  std::vector<MethodIndexAndName> mi_array;
+  bool optimize_code_size = descriptor_->file()->options().has_optimize_for() &&
+    descriptor_->file()->options().optimize_for() ==
+    google::protobuf::FileOptions_OptimizeMode_CODE_SIZE;
 
+  vars_["n_methods"] = SimpleItoa(n_methods);
+  printer->Print(vars_, "static const ProtobufCSvcMethodDescriptor $lcfullname$__svc_method_descriptors[$n_methods$] =\n"
+                        "{\n");
   for (int i = 0; i < n_methods; i++) {
-    if (descriptor_->method(i)->client_streaming() ||
-        descriptor_->method(i)->server_streaming()) {
-      any = true;
+    const google::protobuf::MethodDescriptor* method = descriptor_->method(i);
+    vars_["method"] = std::string(method->name());
+    vars_["input_descriptor"] = "&" + FullNameToLower(method->input_type()->full_name(), method->input_type()->file()) + "__descriptor";
+    vars_["output_descriptor"] = "&" + FullNameToLower(method->output_type()->full_name(), method->output_type()->file()) + "__descriptor";
+    vars_["method_flags"] = MethodFlags(method);
+    if (optimize_code_size) {
+      printer->Print(vars_,
+          "  { NULL, $input_descriptor$, $output_descriptor$, $method_flags$, 0, NULL, NULL }, /* CODE_SIZE */\n");
+    } else {
+      printer->Print(vars_,
+          "  { \"$method$\", $input_descriptor$, $output_descriptor$, $method_flags$, 0, NULL, NULL },\n");
     }
+    mi_array.push_back({static_cast<unsigned>(i), method->name()});
   }
-  if (any) {
-    printer->Print(vars_, "static const unsigned $lcfullname$__svc_method_flags[$n_methods$] =\n"
-                          "{\n");
+  printer->Print(vars_, "};\n");
+
+  if (!optimize_code_size) {
+    qsort(&mi_array[0],
+          mi_array.size(),
+          sizeof(MethodIndexAndName),
+          compare_method_index_and_name_by_name);
+    printer->Print(vars_, "static const unsigned $lcfullname$__svc_method_indices_by_name[] = {\n");
     for (int i = 0; i < n_methods; i++) {
-      vars_["method_flags"] = MethodFlags(descriptor_->method(i));
-      printer->Print(vars_, "  $method_flags$,\n");
+      vars_["i"] = SimpleItoa(mi_array[i].i);
+      vars_["name"] = std::string(mi_array[i].name);
+      vars_["comma"] = (i + 1 < n_methods) ? "," : " ";
+      printer->Print(vars_, "  $i$$comma$        /* $name$ */\n");
     }
     printer->Print(vars_, "};\n");
   }
-  printer->Print(vars_, "const ProtobufCSvcDescriptor $lcfullname$__svc_descriptor =\n"
-                        "{\n"
-                        "  PROTOBUF_C__SVC_DESCRIPTOR_MAGIC,\n"
-                        "  sizeof(ProtobufCSvcDescriptor),\n"
-                        "  &$lcfullname$__descriptor,\n");
-  if (any)
-    printer->Print(vars_, "  $lcfullname$__svc_method_flags\n");
-  else
-    printer->Print("  NULL\n");
-  printer->Print("};\n");
+
+  vars_["name"] = std::string(descriptor_->name());
+  if (optimize_code_size) {
+    printer->Print(vars_, "const ProtobufCSvcDescriptor $lcfullname$__svc_descriptor =\n"
+        "{\n"
+        "  PROTOBUF_C__SVC_DESCRIPTOR_MAGIC,\n"
+        "  NULL,NULL,NULL,NULL, /* CODE_SIZE */\n"
+        "  $n_methods$,\n"
+        "  $lcfullname$__svc_method_descriptors,\n"
+        "  NULL, /* CODE_SIZE */\n"
+        "  NULL, NULL, NULL\n"
+        "};\n");
+  } else {
+    printer->Print(vars_, "const ProtobufCSvcDescriptor $lcfullname$__svc_descriptor =\n"
+        "{\n"
+        "  PROTOBUF_C__SVC_DESCRIPTOR_MAGIC,\n"
+        "  \"$fullname$\",\n"
+        "  \"$name$\",\n"
+        "  \"$cname$\",\n"
+        "  \"$package$\",\n"
+        "  $n_methods$,\n"
+        "  $lcfullname$__svc_method_descriptors,\n"
+        "  $lcfullname$__svc_method_indices_by_name,\n"
+        "  NULL, NULL, NULL\n"
+        "};\n");
+  }
 }
 
 void ServiceGenerator::GenerateHeader(google::protobuf::io::Printer* printer)

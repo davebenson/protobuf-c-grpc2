@@ -145,7 +145,7 @@ static int fast_fail_status;
 static void finish_cb(void *unused);
 
 static void
-on_call_done(const ProtobufCMethodDescriptor *m,
+on_call_done(const ProtobufCSvcMethodDescriptor *m,
 	const ProtobufCGrpc2CallStatus *call_status, void *ud)
 {
 	ProtobufCErrorCode status = call_status->code;

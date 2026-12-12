@@ -611,7 +611,7 @@ static uint32_t seen_reset_code;
 static int got_reply;
 
 static void
-cb_done(const ProtobufCMethodDescriptor *m,
+cb_done(const ProtobufCSvcMethodDescriptor *m,
 	const ProtobufCGrpc2CallStatus *call_status, void *ud)
 {
 	ProtobufCErrorCode status = call_status->code;

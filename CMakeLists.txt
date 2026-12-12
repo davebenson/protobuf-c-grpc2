@@ -26,11 +26,11 @@ set(CMAKE_REQUIRED_INCLUDES ${PROTOBUF_C_INCLUDE_DIRS})
 # The streams, errors and services are this package's own; what it needs of
 # protobuf-c is the Svc descriptor and the map flag.
 check_c_source_compiles("
-#include <protobuf-c/protobuf-c-svc.h>
-int main(void) { return PROTOBUF_C_FIELD_FLAG_MAP; }" HAVE_PROTOBUF_C_SVC)
+#include <protobuf-c/protobuf-c.h>
+int main(void) { ProtobufCSvcDescriptor d; (void) d; return PROTOBUF_C_FIELD_FLAG_MAP; }" HAVE_PROTOBUF_C_SVC)
 unset(CMAKE_REQUIRED_INCLUDES)
 if(NOT HAVE_PROTOBUF_C_SVC)
-  message(FATAL_ERROR "protobuf-c is too old: protobuf-c-svc.h and PROTOBUF_C_FIELD_FLAG_MAP are needed (the protobuf-c minimal branch)")
+  message(FATAL_ERROR "protobuf-c is too old: ProtobufCSvcDescriptor and PROTOBUF_C_FIELD_FLAG_MAP are needed (the protobuf-c minimal branch)")
 endif()
 pkg_check_modules(NGHTTP2V2 REQUIRED IMPORTED_TARGET libnghttp2v2)
 

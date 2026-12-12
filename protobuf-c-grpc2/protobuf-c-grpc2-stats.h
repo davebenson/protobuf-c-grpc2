@@ -47,7 +47,7 @@ typedef struct ProtobufCGrpc2MethodStats {
 	 *  struct_size covers it. */
 	size_t struct_size;
 	const ProtobufCSvcDescriptor *service;
-	const ProtobufCMethodDescriptor *method;
+	const ProtobufCSvcMethodDescriptor *method;
 	/** Calls that have begun and are not over. */
 	uint64_t pending;
 	/** Calls that are over, however they ended. */

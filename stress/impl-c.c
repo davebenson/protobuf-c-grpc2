@@ -307,7 +307,7 @@ finish(void *arg)
 
 /* Called once for every finished call, whatever its type. */
 static void
-on_call_done(const ProtobufCMethodDescriptor *method,
+on_call_done(const ProtobufCSvcMethodDescriptor *method,
 	const ProtobufCGrpc2CallStatus *call_status, void *user_data)
 {
 	ProtobufCErrorCode status = call_status->code;
