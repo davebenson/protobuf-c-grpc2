@@ -249,6 +249,8 @@ typedef struct {
 	char *scope;
 	ProtobufCGrpc2Header *extra;
 	size_t n_extra;
+	ProtobufCGrpc2Header *req_headers;	/* METADATA_SERVER */
+	size_t n_req_headers;
 	char *refresh_token;
 	void (*on_refresh_token)(void *, const char *);
 	void *user_data;
@@ -298,6 +300,11 @@ oauth_destroy(ProtobufCGrpc2CallCredentials *self)
 		free((char *) o->extra[i].value);
 	}
 	free(o->extra);
+	for (i = 0; i < o->n_req_headers; i++) {
+		free((char *) o->req_headers[i].name);
+		free((char *) o->req_headers[i].value);
+	}
+	free(o->req_headers);
 	free_secret(o->refresh_token);
 	free_secret(o->header_value);
 	free(o->fail_message);
@@ -507,6 +514,8 @@ start_fetch(OAuth *o)
 
 	/* the grant: what it sends differs */
 	switch (o->grant) {
+	case PROTOBUF_C_GRPC2_OAUTH_METADATA_SERVER:
+		break;				/* a GET: no body, no client */
 	case PROTOBUF_C_GRPC2_OAUTH_CLIENT_CREDENTIALS:
 		buf_param(&body, "grant_type", "client_credentials");
 		break;
@@ -515,12 +524,17 @@ start_fetch(OAuth *o)
 		buf_param(&body, "refresh_token", o->refresh_token);
 		break;
 	}
-	if (o->scope != NULL)
-		buf_param(&body, "scope", o->scope);
-	for (i = 0; i < o->n_extra; i++)
-		buf_param(&body, o->extra[i].name, o->extra[i].value);
+	if (o->grant == PROTOBUF_C_GRPC2_OAUTH_METADATA_SERVER) {
+		buf_str(&body, "");		/* empty, not NULL */
+	} else {
+		if (o->scope != NULL)
+			buf_param(&body, "scope", o->scope);
+		for (i = 0; i < o->n_extra; i++)
+			buf_param(&body, o->extra[i].name, o->extra[i].value);
+	}
 	/* the client: how it says who it is */
-	switch (o->client_auth) {
+	switch (o->grant == PROTOBUF_C_GRPC2_OAUTH_METADATA_SERVER
+		? PROTOBUF_C_GRPC2_OAUTH_CLIENT_AUTH_NONE : o->client_auth) {
 	case PROTOBUF_C_GRPC2_OAUTH_CLIENT_AUTH_BASIC: {
 		Buf cred = { 0 };
 
@@ -538,7 +552,7 @@ start_fetch(OAuth *o)
 		buf_param(&body, "client_secret", o->client_secret);
 		break;
 	case PROTOBUF_C_GRPC2_OAUTH_CLIENT_AUTH_NONE:
-		if (o->client_id != NULL)
+		if (o->client_id != NULL && o->grant != PROTOBUF_C_GRPC2_OAUTH_METADATA_SERVER)
 			buf_param(&body, "client_id", o->client_id);
 		break;
 	}
@@ -559,6 +573,13 @@ start_fetch(OAuth *o)
 	req.url = o->token_url;
 	req.authorization = auth.s;
 	req.body = body.s;
+	if (o->grant == PROTOBUF_C_GRPC2_OAUTH_METADATA_SERVER) {
+		req.method = "GET";
+		req.headers = o->req_headers;
+		req.n_headers = o->n_req_headers;
+	} else {
+		req.method = "POST";
+	}
 	o->transport->post(o->transport, &req, fetch_done, o);
 	/* The transport has copied the request, or answered already (in which
 	 * case fetch_done may have freed everything but these). */
@@ -624,7 +645,8 @@ protobuf_c_grpc2_call_credentials_new_oauth(const ProtobufCGrpc2OAuthOptions *op
 	    op.token_url == NULL)
 		return NULL;
 	if (op.grant != PROTOBUF_C_GRPC2_OAUTH_CLIENT_CREDENTIALS &&
-	    op.grant != PROTOBUF_C_GRPC2_OAUTH_REFRESH_TOKEN)
+	    op.grant != PROTOBUF_C_GRPC2_OAUTH_REFRESH_TOKEN &&
+	    op.grant != PROTOBUF_C_GRPC2_OAUTH_METADATA_SERVER)
 		return NULL;
 	if (op.client_auth != PROTOBUF_C_GRPC2_OAUTH_CLIENT_AUTH_BASIC &&
 	    op.client_auth != PROTOBUF_C_GRPC2_OAUTH_CLIENT_AUTH_POST &&
@@ -633,6 +655,12 @@ protobuf_c_grpc2_call_credentials_new_oauth(const ProtobufCGrpc2OAuthOptions *op
 	if (strncmp(op.token_url, "https://", 8) != 0 &&
 	    !(op.allow_insecure_http && strncmp(op.token_url, "http://", 7) == 0))
 		return NULL;
+	if (op.grant == PROTOBUF_C_GRPC2_OAUTH_METADATA_SERVER) {
+		/* no client: whoever asks from the right place is who the answer is for */
+		op.client_auth = PROTOBUF_C_GRPC2_OAUTH_CLIENT_AUTH_NONE;
+		op.client_id = NULL;
+		op.client_secret = NULL;
+	}
 	needs_secret = op.client_auth != PROTOBUF_C_GRPC2_OAUTH_CLIENT_AUTH_NONE;
 	needs_id = needs_secret ||
 		   op.grant == PROTOBUF_C_GRPC2_OAUTH_CLIENT_CREDENTIALS;
@@ -646,6 +674,8 @@ protobuf_c_grpc2_call_credentials_new_oauth(const ProtobufCGrpc2OAuthOptions *op
 	    (op.refresh_token == NULL || op.refresh_token[0] == '\0'))
 		return NULL;
 	if (op.n_extra_params > 0 && op.extra_params == NULL)
+		return NULL;
+	if (op.n_request_headers > 0 && op.request_headers == NULL)
 		return NULL;
 
 	o = calloc(1, sizeof(*o));
@@ -680,6 +710,21 @@ protobuf_c_grpc2_call_credentials_new_oauth(const ProtobufCGrpc2OAuthOptions *op
 				goto fail;
 		}
 	}
+	if (op.n_request_headers > 0) {
+		o->req_headers = calloc(op.n_request_headers, sizeof(*o->req_headers));
+		if (o->req_headers == NULL)
+			goto fail;
+		for (i = 0; i < op.n_request_headers; i++) {
+			if (op.request_headers[i].name == NULL ||
+			    op.request_headers[i].value == NULL)
+				goto fail;
+			o->req_headers[i].name = strdup(op.request_headers[i].name);
+			o->req_headers[i].value = strdup(op.request_headers[i].value);
+			o->n_req_headers = i + 1;
+			if (o->req_headers[i].name == NULL || o->req_headers[i].value == NULL)
+				goto fail;
+		}
+	}
 	if (o->token_url == NULL ||
 	    (op.client_id != NULL && o->client_id == NULL) ||
 	    (op.client_secret != NULL && o->client_secret == NULL) ||
@@ -710,6 +755,9 @@ typedef struct CurlJob CurlJob;
 struct CurlJob {
 	CurlPool *pool;
 	char *url, *authorization, *body;
+	bool get;
+	char **header_lines;		/* "Name: value", n_header_lines of them */
+	size_t n_header_lines;
 	ProtobufCGrpc2TokenResponseFn done;
 	void *done_data;
 	int http_status;
@@ -759,10 +807,15 @@ curl_job_run(CurlPool *p, CURL *easy, CurlJob *job)
 	long status = 0;
 	char *line = NULL;
 
+	size_t i;
+
 	curl_easy_reset(easy);
-	headers = curl_slist_append(headers,
-		"Content-Type: application/x-www-form-urlencoded");
+	if (!job->get)
+		headers = curl_slist_append(headers,
+			"Content-Type: application/x-www-form-urlencoded");
 	headers = curl_slist_append(headers, "Accept: application/json");
+	for (i = 0; i < job->n_header_lines; i++)
+		headers = curl_slist_append(headers, job->header_lines[i]);
 	if (job->authorization != NULL) {
 		size_t n = strlen(job->authorization) + 32;
 
@@ -773,8 +826,12 @@ curl_job_run(CurlPool *p, CURL *easy, CurlJob *job)
 		}
 	}
 	curl_easy_setopt(easy, CURLOPT_URL, job->url);
-	curl_easy_setopt(easy, CURLOPT_POST, 1L);
-	curl_easy_setopt(easy, CURLOPT_POSTFIELDS, job->body);
+	if (job->get) {
+		curl_easy_setopt(easy, CURLOPT_HTTPGET, 1L);
+	} else {
+		curl_easy_setopt(easy, CURLOPT_POST, 1L);
+		curl_easy_setopt(easy, CURLOPT_POSTFIELDS, job->body);
+	}
 	curl_easy_setopt(easy, CURLOPT_HTTPHEADER, headers);
 	curl_easy_setopt(easy, CURLOPT_FOLLOWLOCATION, 0L);
 	curl_easy_setopt(easy, CURLOPT_PROTOCOLS_STR, "http,https");
@@ -810,6 +867,11 @@ curl_job_run(CurlPool *p, CURL *easy, CurlJob *job)
 static void
 curl_job_free(CurlJob *job)
 {
+	size_t i;
+
+	for (i = 0; i < job->n_header_lines; i++)
+		free_secret(job->header_lines[i]);
+	free(job->header_lines);
 	free(job->url);
 	free_secret(job->authorization);
 	free_secret(job->body);
@@ -871,11 +933,34 @@ curl_transport_post(ProtobufCGrpc2TokenTransport *self,
 		job->url = strdup(request->url);
 		job->body = strdup(request->body);
 		job->authorization = dup_opt(request->authorization);
+		job->get = request->method != NULL && strcmp(request->method, "GET") == 0;
 		if (job->url == NULL || job->body == NULL ||
 		    (request->authorization != NULL &&
 		     job->authorization == NULL)) {
 			curl_job_free(job);
 			job = NULL;
+		} else if (request->n_headers > 0) {
+			size_t i;
+
+			job->header_lines = calloc(request->n_headers, sizeof(char *));
+			for (i = 0; job->header_lines != NULL && i < request->n_headers; i++) {
+				const ProtobufCGrpc2Header *h = &request->headers[i];
+				size_t n = strlen(h->name) + strlen(h->value) + 3;
+				char *line = malloc(n);
+
+				if (line == NULL) {
+					curl_job_free(job);
+					job = NULL;
+					break;
+				}
+				snprintf(line, n, "%s: %s", h->name, h->value);
+				job->header_lines[i] = line;
+				job->n_header_lines = i + 1;
+			}
+			if (job != NULL && job->header_lines == NULL) {
+				curl_job_free(job);
+				job = NULL;
+			}
 		}
 	}
 	if (job == NULL) {

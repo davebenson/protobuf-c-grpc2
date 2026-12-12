@@ -19,6 +19,8 @@ typedef struct Fake {
 	ProtobufCGrpc2TokenTransport base;
 	int n_requests;
 	char url[200], authorization[200], body[600];
+	char method[8], header_line[300];
+	size_t n_headers;
 	ProtobufCGrpc2TokenResponseFn pending_fn;	/* NULL: none waiting */
 	void *pending_data;
 	/* answer at once with this, if set */
@@ -38,6 +40,11 @@ fake_post(ProtobufCGrpc2TokenTransport *self, const ProtobufCGrpc2TokenRequest *
 	snprintf(f->authorization, sizeof f->authorization, "%s",
 		 r->authorization != NULL ? r->authorization : "");
 	snprintf(f->body, sizeof f->body, "%s", r->body);
+	snprintf(f->method, sizeof f->method, "%s", r->method != NULL ? r->method : "");
+	f->n_headers = r->n_headers;
+	snprintf(f->header_line, sizeof f->header_line, "%s: %s",
+		 r->n_headers > 0 ? r->headers[0].name : "",
+		 r->n_headers > 0 ? r->headers[0].value : "");
 	if (f->auto_body != NULL) {
 		done(data, f->auto_status, f->auto_body, strlen(f->auto_body));
 		return;
@@ -236,6 +243,64 @@ test_client_credentials(void)
 	free(f);
 }
 
+/* A token from a GET (the metadata server of a cloud): no client, no body, the
+ * headers given. */
+static void
+test_metadata_server(void)
+{
+	Fake *f = fake_new();
+	ProtobufCGrpc2OAuthOptions o = PROTOBUF_C_GRPC2_OAUTH_OPTIONS_INIT;
+	ProtobufCGrpc2Header h = { "Metadata-Flavor", "Google" };
+	ProtobufCGrpc2CallCredentials *c;
+	Got a = { 0 }, b = { 0 }, d = { 0 };
+
+	o.grant = PROTOBUF_C_GRPC2_OAUTH_METADATA_SERVER;
+	o.transport = &f->base;
+	o.token_url = "http://metadata.google.internal/computeMetadata/v1/instance/"
+		      "service-accounts/default/token";
+	o.request_headers = &h;
+	o.n_request_headers = 1;
+	/* http: only if said so (and nothing here is a secret) */
+	test_assert(protobuf_c_grpc2_call_credentials_new_oauth(&o) == NULL);
+	o.allow_insecure_http = true;
+	/* a header without a value */
+	h.value = NULL;
+	test_assert(protobuf_c_grpc2_call_credentials_new_oauth(&o) == NULL);
+	h.value = "Google";
+	c = protobuf_c_grpc2_call_credentials_new_oauth(&o);
+	test_assert(c != NULL);
+	test_assert(f->n_requests == 0);
+
+	get(c, &a);
+	get(c, &b);			/* shares the one request */
+	test_assert(f->n_requests == 1 && a.calls == 0);
+	test_assert(strcmp(f->method, "GET") == 0 && f->body[0] == '\0');
+	test_assert(f->authorization[0] == '\0');
+	test_assert(f->n_headers == 1);
+	test_assert(strcmp(f->header_line, "Metadata-Flavor: Google") == 0);
+	test_assert(strcmp(f->url, o.token_url) == 0);
+	fake_answer(f, 200, "{\"access_token\":\"ya29.abc\",\"expires_in\":3599,"
+			    "\"token_type\":\"Bearer\"}");
+	test_assert(a.calls == 1 && b.calls == 1 && a.status == 0);
+	test_assert(strcmp(a.authorization, "Bearer ya29.abc") == 0);
+	get(c, &d);			/* cached */
+	test_assert(f->n_requests == 1 && d.calls == 1 && d.status == 0);
+	c->destroy(c);
+	test_assert(f->destroyed);
+	free(f);
+
+	/* a refusal that is not OAuth's: the metadata server says 404 */
+	f = fake_new();
+	o.transport = &f->base;
+	c = protobuf_c_grpc2_call_credentials_new_oauth(&o);
+	test_assert(c != NULL);
+	get(c, &a);
+	fake_answer(f, 404, "no such service account");
+	test_assert(a.calls == 2 && a.status == PROTOBUF_C_ERROR_UNAUTHENTICATED);
+	c->destroy(c);
+	free(f);
+}
+
 static void
 test_failures(void)
 {
@@ -428,6 +493,7 @@ main(void)
 {
 	test_bad_options();
 	test_client_credentials();
+	test_metadata_server();
 	test_failures();
 	test_refresh_token();
 	test_destroy_while_fetching();

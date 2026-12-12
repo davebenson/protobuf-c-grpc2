@@ -50,7 +50,7 @@ EXTRA_DIST = CMakeLists.txt $(EXTRA_DIST_TOOLS) \
 	t/threads.c t/threads-server.c t/idmap.c t/sync.c t/syncclient.c t/flow-threads.c t/pipe.c t/file.c t/cancel.c t/keepalive.c t/auth.c t/stats.c t/basic-auth.c t/mtls.c t/glib.c t/glib-iterate.h t/loop-backend-glib.c \
 	t/test-assert.h t/stream-helpers.h t/free-port.h t/tls-backend.h t/tls-backend-openssl.c t/tls-backend-gnutls.c t/tls-test-certs.h t/tls-interop.c \
 	examples/greeter.proto examples/libuv-server.c \
-	examples/libuv-client.c examples/smoke-test.sh examples/background-rpc.c \
+	examples/libuv-client.c examples/cloud-auth-client.c examples/smoke-test.sh examples/background-rpc.c \
 	stress/stress.proto stress/driver.cc stress/common.c stress/common.h \
 	stress/impl-c.c stress/impl-cpp.cc stress/smoke.sh \
 	stress/rust/Cargo.toml stress/rust/Cargo.lock stress/rust/build.rs \
@@ -1058,6 +1058,18 @@ examples_libuv_client_LDADD = libprotobuf-c-grpc2-uv.la libprotobuf-c-grpc2.la $
 if EXAMPLES_OPENSSL
 examples_libuv_client_CPPFLAGS += -DHAVE_OPENSSL=1
 examples_libuv_client_LDADD += libprotobuf-c-grpc2-openssl.la $(OPENSSL_LIBS)
+endif
+
+# call credentials for the clouds (needs the OAuth library with libcurl)
+if BUILD_OAUTH_CURL_TEST
+if EXAMPLES_OPENSSL
+check_PROGRAMS += examples/cloud-auth-client
+examples_cloud_auth_client_SOURCES = examples/cloud-auth-client.c
+nodist_examples_cloud_auth_client_SOURCES = examples/greeter.pb-c.c examples/greeter.svc.pb-c.c examples/greeter.pb-c.h examples/greeter.svc.pb-c.h
+examples_cloud_auth_client_CPPFLAGS = $(AM_CPPFLAGS) $(LIBUV_CFLAGS) $(OPENSSL_CFLAGS) -I$(srcdir)/examples -I$(builddir)/examples
+examples_cloud_auth_client_LDADD = libprotobuf-c-grpc2-uv.la libprotobuf-c-grpc2-openssl.la \
+	libprotobuf-c-grpc2-oauth.la libprotobuf-c-grpc2.la $(LIBUV_LIBS) $(OPENSSL_LIBS) $(PROTOBUF_C_LIBS)
+endif
 endif
 endif
 

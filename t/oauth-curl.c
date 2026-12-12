@@ -136,7 +136,7 @@ main(void)
 	socklen_t alen = sizeof addr;
 	pthread_t server;
 	char url[100];
-	int n_conn = 2;
+	int n_conn = 3;
 	Got g;
 
 	loop_thread = pthread_self();
@@ -151,6 +151,8 @@ main(void)
 	replies[0] = "200|{\"access_token\":\"abc.def\",\"token_type\":\"Bearer\","
 		     "\"expires_in\":600}";
 	replies[1] = "401|{\"error\":\"invalid_client\"}";
+	replies[2] = "200|{\"access_token\":\"ya29.meta\",\"expires_in\":3599,"
+		     "\"token_type\":\"Bearer\"}";
 	pthread_create(&server, NULL, server_main, &n_conn);
 
 	loop = protobuf_c_grpc2_poll_loop_new();
@@ -197,6 +199,31 @@ main(void)
 	       strstr(g.message, "invalid_client") != NULL);
 	test_assert(n_seen == 2);
 	c->destroy(c);
+
+	/* a metadata server: a GET with the header asked for, no body */
+	{
+		ProtobufCGrpc2Header mh = { "Metadata-Flavor", "Google" };
+		ProtobufCGrpc2OAuthOptions mo = PROTOBUF_C_GRPC2_OAUTH_OPTIONS_INIT;
+
+		to.io = io;
+		mo.grant = PROTOBUF_C_GRPC2_OAUTH_METADATA_SERVER;
+		mo.transport = protobuf_c_grpc2_token_transport_new_curl(&to);
+		mo.token_url = url;
+		mo.allow_insecure_http = true;
+		mo.request_headers = &mh;
+		mo.n_request_headers = 1;
+		c = protobuf_c_grpc2_call_credentials_new_oauth(&mo);
+		test_assert(c != NULL);
+		run_one(c, &g);
+		test_assert(g.status == 0 &&
+			    strcmp(g.authorization, "Bearer ya29.meta") == 0);
+		test_assert(n_seen == 3);
+		test_assert(strncmp(seen[2], "GET /oauth/token HTTP/1.1", 25) == 0);
+		test_assert(strcasestr(seen[2], "metadata-flavor: Google\r\n") != NULL);
+		test_assert(strcasestr(seen[2], "authorization:") == NULL);
+		test_assert(strcasestr(seen[2], "content-type:") == NULL);
+		c->destroy(c);
+	}
 	pthread_join(server, NULL);
 	close(listen_fd);
 

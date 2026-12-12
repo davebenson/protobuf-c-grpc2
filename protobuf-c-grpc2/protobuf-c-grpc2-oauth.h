@@ -13,6 +13,13 @@
  *   CLIENT_CREDENTIALS  the client is the resource owner (service to service).
  *                       The answer has no refresh token: when the access token
  *                       is about to expire the grant is simply asked again.
+ *   METADATA_SERVER     there is no client to speak of: the token is whatever a
+ *                       GET of `token_url` answers, with the headers given in
+ *                       `request_headers`. This is how a workload gets a token
+ *                       for the identity it runs as from the metadata server
+ *                       of the cloud it runs in (Google Cloud's answers in the
+ *                       form of an OAuth token response). Like CLIENT_CREDENTIALS
+ *                       it is simply asked again before the token expires.
  *   REFRESH_TOKEN       the program holds a refresh token (from an interactive
  *                       login done elsewhere). The server may rotate it: a new
  *                       one in an answer replaces the old and is passed to
@@ -54,8 +61,8 @@ extern "C" {
 /* ------------------------------------------------------------------ */
 /* Transport: one HTTP POST */
 
-/** One request to a token endpoint: POST, form-encoded. Valid only during
- *  `post`: copy what you keep. */
+/** One request to a token endpoint: POST, form-encoded, or a GET (see `method`).
+ *  Valid only during `post`: copy what you keep. */
 typedef struct ProtobufCGrpc2TokenRequest {
 	/** sizeof(ProtobufCGrpc2TokenRequest) in the library that made it. */
 	size_t struct_size;
@@ -65,8 +72,14 @@ typedef struct ProtobufCGrpc2TokenRequest {
 	 *  secret. */
 	const char *authorization;
 	/** The body, with content type application/x-www-form-urlencoded. May
-	 *  hold secrets. */
+	 *  hold secrets. Empty (not NULL) for a GET. */
 	const char *body;
+	/** "POST", or "GET": a GET has no body and no content type. NULL is
+	 *  "POST" (as in transports written before this member). */
+	const char *method;
+	/** More headers to send, `n_headers` of them. */
+	const ProtobufCGrpc2Header *headers;
+	size_t n_headers;
 } ProtobufCGrpc2TokenRequest;
 
 /**
@@ -124,7 +137,8 @@ ProtobufCGrpc2TokenTransport *protobuf_c_grpc2_token_transport_new_curl(
 
 typedef enum ProtobufCGrpc2OAuthGrant {
 	PROTOBUF_C_GRPC2_OAUTH_CLIENT_CREDENTIALS = 1,
-	PROTOBUF_C_GRPC2_OAUTH_REFRESH_TOKEN = 2
+	PROTOBUF_C_GRPC2_OAUTH_REFRESH_TOKEN = 2,
+	PROTOBUF_C_GRPC2_OAUTH_METADATA_SERVER = 3
 } ProtobufCGrpc2OAuthGrant;
 
 /** How the client proves who it is to the token endpoint (RFC 6749 2.3.1). */
@@ -185,8 +199,14 @@ typedef struct ProtobufCGrpc2OAuthOptions {
 	/** After a failed fetch, wait this long before trying again; 0 means
 	 *  1000. */
 	unsigned retry_backoff_ms;
-	/** Allow an http:// token endpoint (tests; never for real secrets). */
+	/** Allow an http:// token endpoint (tests; never for real secrets, but
+	 *  needed for a metadata server, which is on a link-local address and is
+	 *  asked for no secret). */
 	bool allow_insecure_http;
+	/** METADATA_SERVER: headers to send with the GET, such as Google Cloud's
+	 *  "Metadata-Flavor: Google". Names and values are copied. */
+	const ProtobufCGrpc2Header *request_headers;
+	size_t n_request_headers;
 } ProtobufCGrpc2OAuthOptions;
 
 #define PROTOBUF_C_GRPC2_OAUTH_OPTIONS_INIT { sizeof(ProtobufCGrpc2OAuthOptions) }

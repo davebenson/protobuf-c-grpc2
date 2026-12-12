@@ -938,6 +938,15 @@ if(BUILD_EXAMPLES AND LIBUV_FOUND)
     COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/examples/smoke-test.sh
             $<TARGET_FILE:libuv-server> $<TARGET_FILE:libuv-client>)
   set_tests_properties(examples-smoke PROPERTIES TIMEOUT 60)
+  if(OPENSSL_FOUND AND TARGET protobuf-c-grpc2-oauth AND LIBCURL_FOUND)
+    add_executable(cloud-auth-client examples/cloud-auth-client.c
+      ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.pb-c.c ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.svc.pb-c.c)
+    target_include_directories(cloud-auth-client PRIVATE
+      ${CMAKE_CURRENT_SOURCE_DIR}/examples
+      ${CMAKE_CURRENT_BINARY_DIR}/examples)
+    target_link_libraries(cloud-auth-client protobuf-c-grpc2-uv
+      protobuf-c-grpc2-openssl protobuf-c-grpc2-oauth)
+  endif()
 elseif(BUILD_EXAMPLES)
   message(STATUS "libuv not found: not building the libuv examples")
 endif()

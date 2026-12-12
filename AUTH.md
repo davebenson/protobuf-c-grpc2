@@ -191,3 +191,45 @@ the tokens do not linger in freed memory), into the message of
 grant, the
 interactive (device and authorization code) grants and JWT client
 authentication are not implemented.
+
+### On the clouds
+
+`examples/cloud-auth-client.c` shows both of the following with one program
+(`cloud-auth-client gcp|cognito host [port [name]]`, built when libuv, OpenSSL
+and libcurl are present). The only part that differs is how the credentials are
+made; they are created once and kept, so the token is cached and renewed.
+
+**Google Cloud (GCE, GKE, Cloud Run, Cloud Functions).** The service account
+the workload runs as has access tokens served by the metadata server, so the
+program holds no secret. `METADATA_SERVER` asks for one with a GET:
+
+    static const ProtobufCGrpc2Header flavor = { "Metadata-Flavor", "Google" };
+    oa.grant = PROTOBUF_C_GRPC2_OAUTH_METADATA_SERVER;
+    oa.transport = protobuf_c_grpc2_token_transport_new_curl(&to);
+    oa.token_url = "http://metadata.google.internal/computeMetadata/v1/"
+                   "instance/service-accounts/default/token";
+    oa.allow_insecure_http = true;   /* link-local, and no secret is sent */
+    oa.request_headers = &flavor;
+    oa.n_request_headers = 1;
+
+This is an access token for Google APIs. Not covered: identity tokens (a bare
+JWT for one audience, from `.../identity?audience=`, wanted by Cloud Run and
+IAP), service-account key files (they need a signed JWT) and application
+default credentials files.
+
+**AWS (Cognito, or any OAuth 2.0 provider).** Few AWS services speak gRPC, but
+what is in front of one (an Application Load Balancer or API Gateway with a JWT
+authorizer, or your own server) can check a Cognito token. A Cognito app client
+with a secret, and a resource server scope, use the client-credentials grant:
+
+    oa.grant = PROTOBUF_C_GRPC2_OAUTH_CLIENT_CREDENTIALS;
+    oa.token_url = "https://<domain>.auth.<region>.amazoncognito.com/oauth2/token";
+    oa.client_id = id;  oa.client_secret = secret;
+    oa.scope = "my-api/read";
+
+AWS's own request signing (SigV4) is not a bearer token and is not offered: it
+signs the request, which call credentials, being asked before the message
+exists, cannot.
+
+Neither example was run against a real cloud; the credentials are tested with a
+scripted transport and a local HTTP server (`t/oauth.c`, `t/oauth-curl.c`).
