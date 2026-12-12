@@ -175,8 +175,12 @@ are sent as given.
     oa.client_id = "svc";  oa.client_secret = secret;  oa.scope = "read write";
     co.credentials = protobuf_c_grpc2_call_credentials_new_oauth(&oa);
 
-How the HTTP POST is made is a plugin too (`ProtobufCGrpc2TokenTransport`);
-the curl one runs each request on a worker thread and answers on the loop. Calls
+How the HTTP request is made is a plugin too (`ProtobufCGrpc2TokenTransport`).
+`protobuf_c_grpc2_token_transport_new_http1()` uses the library's own HTTP/1.1
+client (`protobuf-c-grpc2-http1`, with llhttp vendored in `third-party/llhttp`),
+on the same event loop and TLS system as the calls, with no threads and no
+libcurl; the curl transport runs each request on a worker thread and answers
+on the loop. Calls
 that need a token while one is being fetched share that one request, a renewal
 that fails while the old token is still good keeps using it, and after a failed
 fetch the next attempt waits `retry_backoff_ms`. Network trouble, 429 and 5xx
@@ -195,8 +199,8 @@ authentication are not implemented.
 ### On the clouds
 
 `examples/cloud-auth-client.c` shows both of the following with one program
-(`cloud-auth-client gcp|cognito host [port [name]]`, built when libuv, OpenSSL
-and libcurl are present). The only part that differs is how the credentials are
+(`cloud-auth-client gcp|cognito host [port [name]]`, built when libuv and
+OpenSSL are present). The only part that differs is how the credentials are
 made; they are created once and kept, so the token is cached and renewed.
 
 **Google Cloud (GCE, GKE, Cloud Run, Cloud Functions).** The service account

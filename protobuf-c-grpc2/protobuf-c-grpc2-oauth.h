@@ -53,6 +53,7 @@
 
 #include "protobuf-c-grpc2.h"
 #include "protobuf-c-grpc2-auth.h"
+#include "protobuf-c-grpc2-http1.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -131,6 +132,19 @@ typedef struct ProtobufCGrpc2CurlTransportOptions {
  */
 ProtobufCGrpc2TokenTransport *protobuf_c_grpc2_token_transport_new_curl(
 	const ProtobufCGrpc2CurlTransportOptions *options);
+
+/**
+ * A transport on the library's own HTTP/1.1 client (protobuf-c-grpc2-http1,
+ * llhttp), which needs no libcurl and no threads: it connects, and does TLS,
+ * on the I/O and TLS plugins of the loop it is made for. `options` is that of
+ * protobuf_c_grpc2_http1_request(): `io` is required, `secure_transport` is
+ * needed for an https endpoint (which is what the token endpoint must be): it
+ * verifies the server, so set it up with the roots to trust. Both are
+ * referenced, and released when the transport is destroyed. Returns NULL on
+ * failure.
+ */
+ProtobufCGrpc2TokenTransport *protobuf_c_grpc2_token_transport_new_http1(
+	const ProtobufCGrpc2Http1Options *options);
 
 /* ------------------------------------------------------------------ */
 /* Credentials */

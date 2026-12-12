@@ -305,10 +305,30 @@ if(PASSWORD_FOUND)
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/protobuf-c-grpc2)
   grpc2_pc(protobuf-c-grpc2-password)
 endif()
+# An HTTP/1.1 client on the I/O and TLS plugins; llhttp (vendored) parses.
+add_library(protobuf-c-grpc2-http1 http1/protobuf-c-grpc2-http1.c
+                                   third-party/llhttp/llhttp.c
+                                   third-party/llhttp/api.c
+                                   third-party/llhttp/http.c)
+target_link_libraries(protobuf-c-grpc2-http1 PUBLIC protobuf-c-grpc2)
+target_include_directories(protobuf-c-grpc2-http1 PRIVATE
+  ${CMAKE_CURRENT_SOURCE_DIR}/third-party/llhttp)
+target_compile_options(protobuf-c-grpc2-http1 PRIVATE -Wall -Wextra)
+set_source_files_properties(third-party/llhttp/llhttp.c third-party/llhttp/api.c
+  third-party/llhttp/http.c PROPERTIES COMPILE_OPTIONS "-w")
+set_target_properties(protobuf-c-grpc2-http1 PROPERTIES
+  VERSION ${PROJECT_VERSION} SOVERSION 0)
+install(TARGETS protobuf-c-grpc2-http1
+  ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+  LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR})
+install(FILES protobuf-c-grpc2/protobuf-c-grpc2-http1.h
+  DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/protobuf-c-grpc2)
+grpc2_pc(protobuf-c-grpc2-http1)
 if(OAUTH_FOUND)
   add_library(protobuf-c-grpc2-oauth oauth/protobuf-c-grpc2-oauth.c
                                      oauth/token-response.pb-c.c)
-  target_link_libraries(protobuf-c-grpc2-oauth PUBLIC protobuf-c-grpc2 Threads::Threads)
+  target_link_libraries(protobuf-c-grpc2-oauth PUBLIC protobuf-c-grpc2
+                        protobuf-c-grpc2-http1 Threads::Threads)
   if(LIBCURL_FOUND)
     target_compile_definitions(protobuf-c-grpc2-oauth PUBLIC HAVE_CURL=1)
     target_link_libraries(protobuf-c-grpc2-oauth PUBLIC PkgConfig::LIBCURL)
@@ -537,6 +557,14 @@ if(BUILD_TESTS)
     target_link_libraries(test-poll protobuf-c-grpc2-poll)
     add_test(NAME poll COMMAND test-poll)
     set_tests_properties(poll PROPERTIES TIMEOUT 60)
+    if(OPENSSL_FOUND)
+      add_executable(test-http1 t/http1.c t/tls-backend-openssl.c)
+      target_include_directories(test-http1 PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/t)
+      target_link_libraries(test-http1 protobuf-c-grpc2-http1 protobuf-c-grpc2-poll
+                            protobuf-c-grpc2-openssl protobuf-c-grpc2-oauth)
+      add_test(NAME http1 COMMAND test-http1)
+      set_tests_properties(http1 PROPERTIES TIMEOUT 60)
+    endif()
   endif()
 
   if(PASSWORD_FOUND AND POLL_FOUND)
@@ -938,7 +966,7 @@ if(BUILD_EXAMPLES AND LIBUV_FOUND)
     COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/examples/smoke-test.sh
             $<TARGET_FILE:libuv-server> $<TARGET_FILE:libuv-client>)
   set_tests_properties(examples-smoke PROPERTIES TIMEOUT 60)
-  if(OPENSSL_FOUND AND TARGET protobuf-c-grpc2-oauth AND LIBCURL_FOUND)
+  if(OPENSSL_FOUND AND TARGET protobuf-c-grpc2-oauth)
     add_executable(cloud-auth-client examples/cloud-auth-client.c
       ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.pb-c.c ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.svc.pb-c.c)
     target_include_directories(cloud-auth-client PRIVATE

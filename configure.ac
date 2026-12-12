@@ -195,6 +195,8 @@ AM_CONDITIONAL([BUILD_POLL_ENDPOINTS_TEST],
                [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a -n "$PROTOC_GEN_C_SVC" -a "x$with_poll" != xno -a "$have_openssl" = yes])
 AM_CONDITIONAL([BUILD_PASSWORD_TESTS],
                [test \( "$have_crypt" = yes -o "$have_sodium" = yes \) -a "x$with_poll" != xno])
+AM_CONDITIONAL([BUILD_HTTP1_TEST],
+               [test "$have_oauth" = yes -a "$have_openssl" = yes -a "x$with_poll" != xno])
 AM_CONDITIONAL([BUILD_OAUTH_CURL_TEST],
                [test "$have_oauth" = yes -a "$have_curl" = yes -a "x$with_poll" != xno])
 AM_CONDITIONAL([BUILD_EPOLL_TESTS],
@@ -232,5 +234,5 @@ AM_CONDITIONAL([BUILD_EXAMPLES],
                [test "x$enable_examples" != xno -a "$have_uv" = yes -a -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a -n "$PROTOC_GEN_C_SVC"])
 AM_CONDITIONAL([EXAMPLES_OPENSSL], [test "$have_openssl" = yes])
 
-AC_CONFIG_FILES([Makefile libprotobuf-c-grpc2.pc libprotobuf-c-grpc2-uv.pc libprotobuf-c-grpc2-epoll.pc libprotobuf-c-grpc2-uring.pc libprotobuf-c-grpc2-password.pc libprotobuf-c-grpc2-oauth.pc libprotobuf-c-grpc2-dispatch.pc libprotobuf-c-grpc2-glib.pc libprotobuf-c-grpc2-openssl.pc libprotobuf-c-grpc2-gnutls.pc])
+AC_CONFIG_FILES([Makefile libprotobuf-c-grpc2.pc libprotobuf-c-grpc2-uv.pc libprotobuf-c-grpc2-epoll.pc libprotobuf-c-grpc2-uring.pc libprotobuf-c-grpc2-password.pc libprotobuf-c-grpc2-oauth.pc libprotobuf-c-grpc2-http1.pc libprotobuf-c-grpc2-dispatch.pc libprotobuf-c-grpc2-glib.pc libprotobuf-c-grpc2-openssl.pc libprotobuf-c-grpc2-gnutls.pc])
 AC_OUTPUT

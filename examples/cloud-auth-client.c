@@ -8,7 +8,8 @@
  * It makes one Greeter.SayHello call (see greeter.proto) over TLS, with call
  * credentials that send "authorization: Bearer <token>". The two modes differ
  * only in where the token comes from; both use the OAuth credentials of
- * protobuf-c-grpc2-oauth, which cache the token and renew it before it
+ * protobuf-c-grpc2-oauth (whose HTTP requests go through the library's own
+ * HTTP/1.1 client, on the same event loop and TLS system as the calls), which cache the token and renew it before it
  * expires, so a long-running program creates them once and keeps them.
  *
  * gcp      Google Cloud (GCE, GKE, Cloud Run, Cloud Functions...). The
@@ -100,7 +101,7 @@ need_env(const char *name)
 static ProtobufCGrpc2CallCredentials *
 gcp_credentials(ProtobufCGrpc2IoSystem *io)
 {
-	ProtobufCGrpc2CurlTransportOptions to = PROTOBUF_C_GRPC2_CURL_TRANSPORT_OPTIONS_INIT;
+	ProtobufCGrpc2Http1Options to = PROTOBUF_C_GRPC2_HTTP1_OPTIONS_INIT;
 	ProtobufCGrpc2OAuthOptions oa = PROTOBUF_C_GRPC2_OAUTH_OPTIONS_INIT;
 	static const ProtobufCGrpc2Header flavor = { "Metadata-Flavor", "Google" };
 	const char *host = getenv("GCE_METADATA_HOST");
@@ -112,7 +113,7 @@ gcp_credentials(ProtobufCGrpc2IoSystem *io)
 			 "service-accounts/default/token", host);
 	to.io = io;
 	oa.grant = PROTOBUF_C_GRPC2_OAUTH_METADATA_SERVER;
-	oa.transport = protobuf_c_grpc2_token_transport_new_curl(&to);
+	oa.transport = protobuf_c_grpc2_token_transport_new_http1(&to);
 	oa.token_url = url;
 	oa.allow_insecure_http = true;		/* link-local, and no secret is sent */
 	oa.request_headers = &flavor;
@@ -123,14 +124,16 @@ gcp_credentials(ProtobufCGrpc2IoSystem *io)
 
 /* AWS: a token from a Cognito user pool's app client (or another provider). */
 static ProtobufCGrpc2CallCredentials *
-cognito_credentials(ProtobufCGrpc2IoSystem *io)
+cognito_credentials(ProtobufCGrpc2IoSystem *io,
+		    ProtobufCGrpc2SecureTransportSystem *sts)
 {
-	ProtobufCGrpc2CurlTransportOptions to = PROTOBUF_C_GRPC2_CURL_TRANSPORT_OPTIONS_INIT;
+	ProtobufCGrpc2Http1Options to = PROTOBUF_C_GRPC2_HTTP1_OPTIONS_INIT;
 	ProtobufCGrpc2OAuthOptions oa = PROTOBUF_C_GRPC2_OAUTH_OPTIONS_INIT;
 
 	to.io = io;
+	to.secure_transport = sts;		/* the token endpoint is https */
 	oa.grant = PROTOBUF_C_GRPC2_OAUTH_CLIENT_CREDENTIALS;
-	oa.transport = protobuf_c_grpc2_token_transport_new_curl(&to);
+	oa.transport = protobuf_c_grpc2_token_transport_new_http1(&to);
 	oa.token_url = need_env("COGNITO_TOKEN_URL");
 	oa.client_id = need_env("COGNITO_CLIENT_ID");
 	oa.client_secret = need_env("COGNITO_CLIENT_SECRET");
@@ -176,9 +179,10 @@ main(int argc, char **argv)
 	/* The only difference between the clouds is this line. The client takes
 	 * the credentials over and frees them with itself. */
 	opts.credentials = strcmp(argv[1], "gcp") == 0
-		? gcp_credentials(opts.io) : cognito_credentials(opts.io);
+		? gcp_credentials(opts.io)
+		: cognito_credentials(opts.io, opts.secure_transport);
 	if (opts.credentials == NULL) {
-		fprintf(stderr, "cannot make the credentials (is libcurl available?)\n");
+		fprintf(stderr, "cannot make the credentials \n");
 		return 2;
 	}
 

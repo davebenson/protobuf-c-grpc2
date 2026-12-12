@@ -36,7 +36,8 @@ EXTRA_DIST = CMakeLists.txt $(EXTRA_DIST_TOOLS) \
 	stress/dotnet/MinClient/MinClient.csproj stress/dotnet/MinClient/Program.cs \
 	METRICS.md THREADS.md TRANSPORTS.md stress/README.md \
 	libprotobuf-c-grpc2.pc.in libprotobuf-c-grpc2-uv.pc.in \
-	libprotobuf-c-grpc2-openssl.pc.in libprotobuf-c-grpc2-uring.pc.in libprotobuf-c-grpc2-epoll.pc.in libprotobuf-c-grpc2-password.pc.in libprotobuf-c-grpc2-oauth.pc.in \
+	libprotobuf-c-grpc2-openssl.pc.in libprotobuf-c-grpc2-uring.pc.in libprotobuf-c-grpc2-epoll.pc.in libprotobuf-c-grpc2-password.pc.in libprotobuf-c-grpc2-oauth.pc.in libprotobuf-c-grpc2-http1.pc.in \
+	third-party/llhttp/LICENSE-MIT \
 	libprotobuf-c-grpc2-dispatch.pc.in libprotobuf-c-grpc2-gnutls.pc.in \
 	libprotobuf-c-grpc2-glib.pc.in \
 	reflection/grpc2-reflection.proto \
@@ -45,7 +46,7 @@ EXTRA_DIST = CMakeLists.txt $(EXTRA_DIST_TOOLS) \
 	protobuf-c-grpc2/protobuf-c-grpc2-internal.h \
 	protobuf-c-grpc2/protobuf-c-grpc2-idmap.h \
 	t/loopback.proto t/loopback.c t/endpoints.c t/client.c t/protocol.c \
-	t/bulk.c t/poll.c t/dispatch.c t/loop-backend.h t/loop-backend-uv.c t/loop-backend-poll.c t/uring.c t/loop-backend-uring.c t/epoll.c t/loop-backend-epoll.c t/password.c t/oauth.c t/oauth-curl.c oauth/token-response.proto \
+	t/bulk.c t/poll.c t/dispatch.c t/loop-backend.h t/loop-backend-uv.c t/loop-backend-poll.c t/uring.c t/loop-backend-uring.c t/epoll.c t/loop-backend-epoll.c t/password.c t/oauth.c t/oauth-curl.c t/http1.c oauth/token-response.proto \
 	t/loop-backend-dispatch.c t/loop-backend-dispatch-embed.c \
 	t/threads.c t/threads-server.c t/idmap.c t/sync.c t/syncclient.c t/flow-threads.c t/pipe.c t/file.c t/cancel.c t/keepalive.c t/auth.c t/stats.c t/basic-auth.c t/mtls.c t/glib.c t/glib-iterate.h t/loop-backend-glib.c \
 	t/test-assert.h t/stream-helpers.h t/free-port.h t/tls-backend.h t/tls-backend-openssl.c t/tls-backend-gnutls.c t/tls-test-certs.h t/tls-interop.c \
@@ -139,11 +140,22 @@ libprotobuf_c_grpc2_dispatch_la_LDFLAGS = -version-info 0:0:0 -no-undefined
 grpc2include_HEADERS += protobuf-c-grpc2/protobuf-c-grpc2-dispatch.h
 pkgconfig_DATA += libprotobuf-c-grpc2-dispatch.pc
 endif
+# An HTTP/1.1 client on the I/O and TLS plugins; llhttp (vendored) parses.
+lib_LTLIBRARIES += libprotobuf-c-grpc2-http1.la
+libprotobuf_c_grpc2_http1_la_SOURCES = http1/protobuf-c-grpc2-http1.c \
+	third-party/llhttp/llhttp.c third-party/llhttp/api.c third-party/llhttp/http.c \
+	third-party/llhttp/llhttp.h
+libprotobuf_c_grpc2_http1_la_CPPFLAGS = $(AM_CPPFLAGS) -I$(srcdir)/third-party/llhttp
+libprotobuf_c_grpc2_http1_la_CFLAGS = $(AM_CFLAGS) -w
+libprotobuf_c_grpc2_http1_la_LIBADD = libprotobuf-c-grpc2.la $(PROTOBUF_C_LIBS)
+libprotobuf_c_grpc2_http1_la_LDFLAGS = -version-info 0:0:0 -no-undefined
+grpc2include_HEADERS += protobuf-c-grpc2/protobuf-c-grpc2-http1.h
+pkgconfig_DATA += libprotobuf-c-grpc2-http1.pc
 if WITH_OAUTH
 lib_LTLIBRARIES += libprotobuf-c-grpc2-oauth.la
 libprotobuf_c_grpc2_oauth_la_SOURCES = oauth/protobuf-c-grpc2-oauth.c oauth/token-response.pb-c.c oauth/token-response.pb-c.h
 libprotobuf_c_grpc2_oauth_la_CPPFLAGS = $(AM_CPPFLAGS) $(OAUTH_CPPFLAGS)
-libprotobuf_c_grpc2_oauth_la_LIBADD = libprotobuf-c-grpc2.la $(PROTOBUF_C_LIBS) $(OAUTH_LIBS) -lpthread
+libprotobuf_c_grpc2_oauth_la_LIBADD = libprotobuf-c-grpc2-http1.la libprotobuf-c-grpc2.la $(PROTOBUF_C_LIBS) $(OAUTH_LIBS) -lpthread
 libprotobuf_c_grpc2_oauth_la_LDFLAGS = -version-info 0:0:0 -no-undefined
 grpc2include_HEADERS += protobuf-c-grpc2/protobuf-c-grpc2-oauth.h
 pkgconfig_DATA += libprotobuf-c-grpc2-oauth.pc
@@ -840,6 +852,14 @@ TESTS += t/test-oauth
 t_test_oauth_SOURCES = t/oauth.c
 t_test_oauth_LDADD = libprotobuf-c-grpc2-oauth.la libprotobuf-c-grpc2.la $(PROTOBUF_C_LIBS)
 endif
+if BUILD_HTTP1_TEST
+check_PROGRAMS += t/test-http1
+TESTS += t/test-http1
+t_test_http1_SOURCES = t/http1.c t/tls-backend-openssl.c
+t_test_http1_CPPFLAGS = $(AM_CPPFLAGS) $(OPENSSL_CFLAGS) -I$(srcdir)/t
+t_test_http1_LDADD = libprotobuf-c-grpc2-http1.la libprotobuf-c-grpc2-oauth.la \
+	libprotobuf-c-grpc2-openssl.la libprotobuf-c-grpc2.la $(OPENSSL_LIBS) $(PROTOBUF_C_LIBS)
+endif
 if BUILD_OAUTH_CURL_TEST
 check_PROGRAMS += t/test-oauth-curl
 TESTS += t/test-oauth-curl
@@ -1061,7 +1081,7 @@ examples_libuv_client_LDADD += libprotobuf-c-grpc2-openssl.la $(OPENSSL_LIBS)
 endif
 
 # call credentials for the clouds (needs the OAuth library with libcurl)
-if BUILD_OAUTH_CURL_TEST
+if WITH_OAUTH
 if EXAMPLES_OPENSSL
 check_PROGRAMS += examples/cloud-auth-client
 examples_cloud_auth_client_SOURCES = examples/cloud-auth-client.c

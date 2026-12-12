@@ -990,6 +990,101 @@ curl_transport_destroy(ProtobufCGrpc2TokenTransport *self)
 
 #endif /* HAVE_CURL */
 
+/* ------------------------------------------------------------------ */
+/* the transport on the library's HTTP/1.1 client */
+
+typedef struct {
+	ProtobufCGrpc2TokenTransport base;	/* must be first */
+	ProtobufCGrpc2Http1Options options;
+} Http1Transport;
+
+static void
+http1_transport_post(ProtobufCGrpc2TokenTransport *self,
+		     const ProtobufCGrpc2TokenRequest *request,
+		     ProtobufCGrpc2TokenResponseFn done, void *done_data)
+{
+	Http1Transport *t = (Http1Transport *) self;
+	ProtobufCGrpc2Http1Request r;
+	ProtobufCGrpc2Header hs[3 + 8], *h = hs;
+	ProtobufCGrpc2Header *more = NULL;
+	bool get = request->method != NULL && strcmp(request->method, "GET") == 0;
+	size_t i, n = 0;
+	static const char fail[] = "could not start the request";
+	int rc;
+
+	if (request->n_headers > 8) {
+		more = calloc(3 + request->n_headers, sizeof(*more));
+		if (more == NULL) {
+			done(done_data, 0, fail, sizeof fail - 1);
+			return;
+		}
+		h = more;
+	}
+	if (!get) {
+		h[n].name = "Content-Type";
+		h[n++].value = "application/x-www-form-urlencoded";
+	}
+	h[n].name = "Accept";
+	h[n++].value = "application/json";
+	if (request->authorization != NULL) {
+		h[n].name = "Authorization";
+		h[n++].value = request->authorization;
+	}
+	for (i = 0; i < request->n_headers; i++)
+		h[n++] = request->headers[i];
+	memset(&r, 0, sizeof r);
+	r.struct_size = sizeof r;
+	r.method = get ? "GET" : "POST";
+	r.url = request->url;
+	r.headers = h;
+	r.n_headers = n;
+	r.body = request->body;
+	r.body_len = get ? 0 : strlen(request->body);
+	/* the type of the callback is that of ProtobufCGrpc2Http1Done */
+	rc = protobuf_c_grpc2_http1_request(&t->options, &r, done, done_data);
+	free(more);
+	if (rc != 0)
+		done(done_data, 0, fail, sizeof fail - 1);
+}
+
+static void
+http1_transport_destroy(ProtobufCGrpc2TokenTransport *self)
+{
+	Http1Transport *t = (Http1Transport *) self;
+
+	if (t->options.secure_transport != NULL &&
+	    t->options.secure_transport->destroy != NULL)
+		t->options.secure_transport->destroy(t->options.secure_transport);
+	if (t->options.io->destroy != NULL)
+		t->options.io->destroy(t->options.io);
+	free(t);
+}
+
+ProtobufCGrpc2TokenTransport *
+protobuf_c_grpc2_token_transport_new_http1(const ProtobufCGrpc2Http1Options *options)
+{
+	Http1Transport *t;
+
+	t = calloc(1, sizeof(*t));
+	if (t == NULL)
+		return NULL;
+	if (protobuf_c_grpc2_options_copy(&t->options, sizeof t->options, options) != 0 ||
+	    t->options.io == NULL) {
+		free(t);
+		return NULL;
+	}
+	/* This reference is the caller's creation reference if the system is
+	 * floating, so the requests' own references are real ones. */
+	if (t->options.io->ref != NULL)
+		t->options.io->ref(t->options.io);
+	if (t->options.secure_transport != NULL &&
+	    t->options.secure_transport->ref != NULL)
+		t->options.secure_transport->ref(t->options.secure_transport);
+	t->base.post = http1_transport_post;
+	t->base.destroy = http1_transport_destroy;
+	return &t->base;
+}
+
 ProtobufCGrpc2TokenTransport *
 protobuf_c_grpc2_token_transport_new_curl(
 	const ProtobufCGrpc2CurlTransportOptions *options)
