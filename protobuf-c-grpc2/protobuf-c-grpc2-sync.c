@@ -291,6 +291,7 @@ protobuf_c_grpc2_sync_client_new(const ProtobufCGrpc2SyncClientOptions *options)
 	o.keepalive_time_ms = so.keepalive_time_ms;
 	o.keepalive_timeout_ms = so.keepalive_timeout_ms;
 	o.keepalive_without_calls = so.keepalive_without_calls;
+	o.user_agent = so.user_agent;
 	o.io = w->io;
 	o.thread_safe = true;
 	s = calloc(1, sizeof(*s));

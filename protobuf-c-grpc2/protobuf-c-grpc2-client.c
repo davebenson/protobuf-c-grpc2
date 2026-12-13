@@ -52,6 +52,7 @@ struct ProtobufCGrpc2Client {
 	char *server_name;
 	char *authority;
 	char *scheme;
+	char *user_agent;			/* as sent */
 	ProtobufCGrpc2ConnOptions options;	/* authority/scheme filled in */
 	uint64_t backoff_initial_ms, backoff_max_ms, connect_timeout_ms;
 	uint64_t backoff_ms;			/* the current backoff delay */
@@ -180,9 +181,19 @@ protobuf_c_grpc2_client_new(const ProtobufCGrpc2ClientOptions *options)
 		snprintf(text, sizeof text, "%s:%u", o.host, o.port);
 		c->authority = dup_or_null(text);
 	}
+	if (o.user_agent != NULL && o.user_agent[0] != '\0') {
+		size_t n = strlen(o.user_agent) + sizeof " protobuf-c-grpc2";
+
+		c->user_agent = malloc(n);
+		if (c->user_agent != NULL)
+			snprintf(c->user_agent, n, "%s protobuf-c-grpc2", o.user_agent);
+	} else {
+		c->user_agent = dup_or_null("protobuf-c-grpc2");
+	}
 	if (c->host == NULL || c->server_name == NULL || c->scheme == NULL ||
-	    c->authority == NULL) {
+	    c->authority == NULL || c->user_agent == NULL) {
 		/* io and secure_transport stay with the caller */
+		free(c->user_agent);
 		free(c->host);
 		free(c->server_name);
 		free(c->scheme);
@@ -204,6 +215,7 @@ protobuf_c_grpc2_client_new(const ProtobufCGrpc2ClientOptions *options)
 	c->options.user_data = o.user_data;
 	c->options.authority = c->authority;
 	c->options.scheme = c->scheme;
+	c->options.user_agent = c->user_agent;
 	c->backoff_initial_ms = o.initial_backoff_ms ? o.initial_backoff_ms
 		: DEFAULT_BACKOFF_INITIAL_MS;
 	c->backoff_max_ms = o.max_backoff_ms ? o.max_backoff_ms
@@ -321,6 +333,7 @@ client_finalize_if_done(ProtobufCGrpc2Client *c)
 	free(c->server_name);
 	free(c->authority);
 	free(c->scheme);
+	free(c->user_agent);
 	if (c->finalized != NULL)
 		*c->finalized = true;
 	free(c);

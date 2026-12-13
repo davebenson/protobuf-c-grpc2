@@ -154,6 +154,7 @@ struct ProtobufCGrpc2Server {
 	ProtobufCGrpc2IoSystem *io;
 	ProtobufCGrpc2SecureTransportSystem *sts;
 	ProtobufCGrpc2ConnOptions conn_options;
+	char *server_header;		/* conn_options.server_header's */
 	ConnPump *conns;
 	ConnPump *dirty;		/* those of them to flush */
 	size_t n_conns;

@@ -83,6 +83,13 @@ for api in async sync; do
 	# nobody listens: UNAVAILABLE is 14, and the exit status 64 + 14
 	check "$api: refused" 78 "Connection refused" $c -d '{}' localhost:1 example.Greeter/SayHello
 done
+# the server header (the library's clients cannot see response headers: gap 2): curl can
+if command -v curl >/dev/null 2>&1; then
+	curl -s --http2-prior-knowledge -D "$dir/hdrs" -o /dev/null -H 'content-type: application/grpc' \
+		-H 'te: trailers' --data-binary '' "http://localhost:$base/example.Greeter/SayHello"
+	grep -qi '^server: libuv-server' "$dir/hdrs" || { cat "$dir/hdrs" >&2; fail "no server header"; }
+fi
+$clone -plaintext -user-agent myapp/1 -d '{"name":"ua"}' $p example.Greeter/SayHello >/dev/null 2>&1 || fail "-user-agent"
 echo "grpcurl-clone smoke-test: cleartext ok"
 kill $spid; wait $spid 2>/dev/null; spid=
 

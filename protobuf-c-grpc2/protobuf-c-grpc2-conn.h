@@ -75,6 +75,11 @@ typedef struct ProtobufCGrpc2ConnOptions {
 	uint64_t max_connection_idle_ms;
 	uint64_t max_connection_age_ms;
 	uint64_t max_connection_age_grace_ms;
+	/** Client only: the `user-agent` header, as it is sent (NULL: just
+	 *  "protobuf-c-grpc2"). */
+	const char *user_agent;
+	/** Server only: the `server` header of every response (NULL: none). */
+	const char *server_header;
 } ProtobufCGrpc2ConnOptions;
 
 #define PROTOBUF_C_GRPC2_CONN_OPTIONS_INIT \

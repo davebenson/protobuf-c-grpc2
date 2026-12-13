@@ -507,6 +507,7 @@ protobuf_c_grpc2__server_free_registry(ProtobufCGrpc2Server *server)
 {
 	free(server->services);
 	free(server->reflection);
+	free(server->server_header);
 	if (server->stats != NULL && server->stats->base.destroy != NULL)
 		server->stats->base.destroy(&server->stats->base);
 }
@@ -564,6 +565,20 @@ protobuf_c_grpc2_server_new(const ProtobufCGrpc2ServerOptions *options)
 		}
 	}
 	server->conn_options.struct_size = sizeof server->conn_options;
+	if (o.server_header != NULL) {
+		server->server_header = strdup(o.server_header);
+		if (server->server_header == NULL) {
+			size_t k;
+
+			for (k = 0; k < server->n_auth_names; k++)
+				free(server->auth_names[k]);
+			free(server->auth_names);
+			protobuf_c_grpc2__server_free_registry(server);
+			free(server);
+			return NULL;
+		}
+		server->conn_options.server_header = server->server_header;
+	}
 	server->conn_options.max_message_size = o.max_message_size;
 	server->conn_options.default_timeout_ms = o.default_timeout_ms;
 	server->conn_options.max_timeout_ms = o.max_timeout_ms;

@@ -38,8 +38,8 @@ most is [the gaps](#gaps) below.
 | `-proto`, `-protoset`, `-import-path` | no: gap 1 |
 | `-unix` | no: gap 5 |
 | `-format text` | no: gap 4 |
-| `-user-agent` | no: gap 6 |
-| `-use-compression`, `-expand-headers` | no: gaps 7 and 6 |
+| `-user-agent` | yes (`ProtobufCGrpc2ClientOptions::user_agent`) |
+| `-use-compression`, `-expand-headers` | no: gap 6 (and `-expand-headers` is not done) |
 
 ## Gaps
 
@@ -68,10 +68,8 @@ important first:
    only.
 5. **Unix sockets.** `ProtobufCGrpc2IoSystem::connect` takes a host and a port;
    `-unix` needs a path.
-6. **Client identity and metadata that the library sets.** The `user-agent` is
-   fixed (`protobuf-c-grpc2`); there is no option for it.
-7. **Compression.** No `grpc-encoding`.
-8. **Not gaps of the library, but simplifications:** the requests are all read
+6. **Compression.** No `grpc-encoding`.
+7. **Not gaps of the library, but simplifications:** the requests are all read
    before the first is sent (a stream could be fed from standard input as it
    arrives, with either API); only `grpc.reflection.v1` is asked for, not
    `v1alpha` (a server with only the old one fails); a message template has

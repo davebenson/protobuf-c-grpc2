@@ -792,13 +792,16 @@ call_feed(Call *c, const uint8_t *data, size_t len, MessageFn fn)
 static void
 server_reply_headers(Call *c)
 {
-	nghttp2_nv nva[2];
+	nghttp2_nv nva[3];
+	size_t n = 2;
 	nghttp2_data_reader dr;
 
 	nva[0] = nv_lit(":status", "200");
 	nva[1] = nv_lit("content-type", "application/grpc");
+	if (c->conn->options.server_header != NULL)
+		nva[n++] = nv_lit("server", c->conn->options.server_header);
 	dr.read_data = read_data_cb;
-	nghttp2_conn_submit_response(ng_out(c->conn), c->stream_id, nva, 2, &dr);
+	nghttp2_conn_submit_response(ng_out(c->conn), c->stream_id, nva, n, &dr);
 	c->replied = true;
 }
 
@@ -831,7 +834,8 @@ server_release_closure(Call *c)
 static void
 server_http_error(Call *c, int http_status)
 {
-	nghttp2_nv nva[1];
+	nghttp2_nv nva[2];
+	size_t nnva;
 	char code[16];
 	char text[32];
 
@@ -840,12 +844,15 @@ server_http_error(Call *c, int http_status)
 	call_mark_done(c, PROTOBUF_C_ERROR_UNKNOWN);
 	snprintf(code, sizeof code, "%d", http_status);
 	nva[0] = nv_lit(":status", code);
+	nnva = 1;
+	if (c->conn->options.server_header != NULL)
+		nva[nnva++] = nv_lit("server", c->conn->options.server_header);
 	snprintf(text, sizeof text, "HTTP %d", http_status);
 	call_report_done(c, PROTOBUF_C_ERROR_UNKNOWN, text);
 	c->replied = true;
 	c->out_finished = true;
 	if (!c->stream_gone)
-		nghttp2_conn_submit_response(ng_out(c->conn), c->stream_id, nva, 1,
+		nghttp2_conn_submit_response(ng_out(c->conn), c->stream_id, nva, nnva,
 					     NULL);
 }
 
@@ -907,7 +914,7 @@ server_abort(Call *c, int code, const char *message)
 static void
 server_finish(Call *c, int status, const char *message)
 {
-	nghttp2_nv nva[4];
+	nghttp2_nv nva[5];
 	char code[16];
 	char *enc = NULL;
 	size_t n = 1;
@@ -927,11 +934,11 @@ server_finish(Call *c, int status, const char *message)
 		nva[1] = nv_lit("content-type", "application/grpc");
 		nva[2] = nv_lit("grpc-status", code);
 		n = 3;
+		if (c->conn->options.server_header != NULL)
+			nva[n++] = nv_lit("server", c->conn->options.server_header);
 		if (message != NULL && message[0] != 0 &&
-		    (enc = pct_encode(message)) != NULL) {
-			nva[3] = nv_lit("grpc-message", enc);
-			n = 4;
-		}
+		    (enc = pct_encode(message)) != NULL)
+			nva[n++] = nv_lit("grpc-message", enc);
 		call_report_done(c, status, message);
 		c->replied = true;
 		nghttp2_conn_submit_response(ng_out(c->conn), c->stream_id, nva, n,
@@ -1707,7 +1714,8 @@ client_submit(Call *c, uint64_t timeout_ms,
 	}
 	nva[nnv++] = nv_lit("content-type", "application/grpc");
 	nva[nnv++] = nv_lit("te", "trailers");
-	nva[nnv++] = nv_lit("user-agent", "protobuf-c-grpc2");
+	nva[nnv++] = nv_lit("user-agent", conn->options.user_agent != NULL
+			    ? conn->options.user_agent : "protobuf-c-grpc2");
 	for (i = 0; i < n_extra; i++) {
 		nghttp2_nv *nv = &nva[nnv++];
 

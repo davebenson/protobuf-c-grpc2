@@ -73,7 +73,7 @@ typedef struct Header { const char *name, *value; } Header;
 typedef struct {
 	bool plaintext, insecure, emit_defaults, allow_unknown, verbose, msg_template;
 	bool use_sync;
-	const char *cacert, *cert, *key, *servername, *authority, *data;
+	const char *cacert, *cert, *key, *servername, *authority, *data, *user_agent;
 	double max_time, connect_timeout, keepalive_time;
 	long max_msg_sz;
 	Header rpc_headers[32], reflect_headers[32];
@@ -105,6 +105,7 @@ static const char *help_text =
 "  -cert FILE -key FILE     client certificate and key (mutual TLS)\n"
 "  -servername NAME         the name the certificate is verified against\n"
 "  -authority NAME          the :authority header\n"
+"  -user-agent NAME         the user-agent, put in front of the library's own\n"
 "  -d DATA                  request data, JSON; \"@\" reads standard input\n"
 "  -H 'name: value'         a header, for calls and reflection\n"
 "  -rpc-header 'n: v'       a header for calls only\n"
@@ -120,7 +121,7 @@ static const char *help_text =
 "  -v                       say what is being done\n"
 "  -version, -help\n"
 "Not supported (see README.md): -proto, -protoset, -import-path, -unix,\n"
-"-format text, -user-agent, -use-compression.\n";
+"-format text, -use-compression.\n";
 
 /* "name: value" into a header, lower-casing the name as HTTP/2 wants */
 static Header
@@ -195,6 +196,7 @@ parse_flags(int argc, char **argv, Opts *o)
 		else if (IS("key")) { NEED(); o->key = val; }
 		else if (IS("servername")) { NEED(); o->servername = val; }
 		else if (IS("authority")) { NEED(); o->authority = val; }
+		else if (IS("user-agent")) { NEED(); o->user_agent = val; }
 		else if (IS("d")) { NEED(); o->data = val; }
 		else if (IS("H")) { NEED(); add_header(o->rpc_headers, &o->n_rpc_headers, val);
 				    add_header(o->reflect_headers, &o->n_reflect_headers, val); }
@@ -214,7 +216,7 @@ parse_flags(int argc, char **argv, Opts *o)
 			if (strcmp(val, "json") != 0)
 				die(2, "-format %s is not supported (only json): protobuf-c-grpc2 has no text format", val);
 		} else if (IS("proto") || IS("protoset") || IS("import-path") || IS("unix") ||
-			   IS("user-agent") || IS("use-compression") || IS("expand-headers")) {
+			   IS("use-compression") || IS("expand-headers")) {
 			die(2, "-%s is not supported: see the gaps in README.md", name);
 		} else {
 			die(2, "unknown flag -%s (try -help)", name);
@@ -550,6 +552,7 @@ call_async(Call *c)
 	co.io = a.io;
 	co.server_name = o->servername;
 	co.authority = o->authority;
+	co.user_agent = o->user_agent;
 	co.connect_timeout_ms = ms(o->connect_timeout);
 	co.keepalive_time_ms = ms(o->keepalive_time);
 	co.max_message_size = o->max_msg_sz > 0 ? (size_t) o->max_msg_sz : 0;
@@ -661,6 +664,7 @@ call_sync(Call *c)
 	so.port = c->port;
 	so.server_name = o->servername;
 	so.authority = o->authority;
+	so.user_agent = o->user_agent;
 	so.default_timeout_ms = ms(o->max_time);
 	so.connect_timeout_ms = ms(o->connect_timeout);
 	so.keepalive_time_ms = ms(o->keepalive_time);

@@ -262,6 +262,12 @@ struct ProtobufCGrpc2ServerOptions {
 	uint64_t max_connection_idle_ms;
 	uint64_t max_connection_age_ms;
 	uint64_t max_connection_age_grace_ms;
+	/**
+	 * The value of the `server` header that is sent with every response
+	 * (copied); NULL, the default, sends none. gRPC itself does not use it, but
+	 * proxies, load balancers and tools that show headers do.
+	 */
+	const char *server_header;
 };
 
 #define PROTOBUF_C_GRPC2_SERVER_OPTIONS_INIT \
@@ -381,6 +387,12 @@ typedef struct ProtobufCGrpc2ClientOptions {
 	uint64_t keepalive_time_ms;
 	uint64_t keepalive_timeout_ms;
 	bool keepalive_without_calls;
+	/**
+	 * Who the client says it is, in the `user-agent` header (copied). As gRPC
+	 * does, it is put in front of the library's own name: "myapp/1.2" is sent
+	 * as "myapp/1.2 protobuf-c-grpc2"; NULL sends just "protobuf-c-grpc2".
+	 */
+	const char *user_agent;
 } ProtobufCGrpc2ClientOptions;
 
 #define PROTOBUF_C_GRPC2_CLIENT_OPTIONS_INIT \

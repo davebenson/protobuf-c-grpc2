@@ -69,6 +69,28 @@ static char last_reply[64];
 
 static void step_cb(void *unused);
 
+/* the user-agent that calls arrive with, as the server's authenticator sees it */
+static char seen_user_agent[160];
+
+static void
+check_user_agent(ProtobufCGrpc2ServerAuth *self, const ProtobufCGrpc2AuthCallInfo *info,
+		 const ProtobufCGrpc2Header *headers, size_t n_headers,
+		 ProtobufCGrpc2AuthDone done, void *done_data)
+{
+	size_t i;
+
+	(void) self; (void) info;
+	for (i = 0; i < n_headers; i++)
+		if (strcmp(headers[i].name, "user-agent") == 0)
+			snprintf(seen_user_agent, sizeof seen_user_agent, "%s", headers[i].value);
+	done(done_data, PROTOBUF_C_ERROR_OK, NULL, "someone");
+}
+
+static const char *const wanted_headers[] = { "user-agent" };
+static ProtobufCGrpc2ServerAuth user_agent_auth = {
+	wanted_headers, 1, check_user_agent, NULL, NULL
+};
+
 static void
 start_server(void)
 {
@@ -79,6 +101,8 @@ start_server(void)
 	so.n_services = 1;
 	so.io = test_loop_new_io(loop);
 	test_assert(so.io != NULL);
+	so.auth = &user_agent_auth;
+	so.server_header = "client-test";	/* only the library reads it back, see the smoke tests */
 	server = protobuf_c_grpc2_server_new(&so);
 	test_assert(server != NULL);
 	test_assert(protobuf_c_grpc2_server_listen(server, "127.0.0.1", port) == 0);
@@ -200,6 +224,8 @@ step_cb(void *unused)
 		test_assert(last_status[2] == PROTOBUF_C_ERROR_OK);
 		test_assert(strcmp(last_reply, "Hello, c2!") == 0 ||
 		       strcmp(last_reply, "Hello, c!") == 0);
+		/* the user agent is the application's, then the library's */
+		test_assert(strcmp(seen_user_agent, "clienttest/7 protobuf-c-grpc2") == 0);
 		puts("client: lazy connect and queued calls ok");
 		/* the server goes away; the client should notice */
 		protobuf_c_grpc2_server_free(server);
@@ -323,6 +349,7 @@ main(void)
 	co.initial_backoff_ms = 100;
 	co.max_backoff_ms = 200;
 	co.on_call_done = on_call_done;
+	co.user_agent = "clienttest/7";
 	client = protobuf_c_grpc2_client_new(&co);
 	test_assert(client != NULL);
 	svc = protobuf_c_grpc2_client_get_service(client,

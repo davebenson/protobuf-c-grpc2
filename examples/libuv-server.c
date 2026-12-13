@@ -207,6 +207,7 @@ main(int argc, char **argv)
 
 	opts.services = services;
 	opts.n_services = 1;
+	opts.server_header = "libuv-server";
 	opts.reflection = true;		/* so that grpcurl and examples/grpcurl-clone can ask */
 	uvo.loop = loop;
 	opts.io = protobuf_c_grpc2_io_system_new_uv(&uvo);
