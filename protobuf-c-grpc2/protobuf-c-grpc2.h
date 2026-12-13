@@ -33,6 +33,7 @@
 #include "protobuf-c-grpc2-io.h"
 #include "protobuf-c-grpc2-stats.h"
 #include "protobuf-c-grpc2-auth.h"
+#include "protobuf-c-grpc2-compress.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -268,6 +269,22 @@ struct ProtobufCGrpc2ServerOptions {
 	 * proxies, load balancers and tools that show headers do.
 	 */
 	const char *server_header;
+	/**
+	 * Message compression (see protobuf-c-grpc2-compress.h; protobuf-c-grpc2-zlib.h
+	 * has "gzip" and "deflate"). `compressors` are the algorithms understood
+	 * for what is received: they are announced in `grpc-accept-encoding`, and
+	 * a message in another one is refused (UNIMPLEMENTED). The array is copied;
+	 * the compressors themselves must outlive the server. `send_compression`,
+	 * one of them or NULL (the default: send nothing compressed), is the
+	 * algorithm of what is sent: responses, used for a call only if its client
+	 * lists it in `grpc-accept-encoding`. Messages shorter than
+	 * `compression_min_size` (0: 64 bytes) are sent as they are, as are
+	 * those that compression would not make smaller.
+	 */
+	const ProtobufCGrpc2Compressor *const *compressors;
+	size_t n_compressors;
+	const ProtobufCGrpc2Compressor *send_compression;
+	size_t compression_min_size;
 };
 
 #define PROTOBUF_C_GRPC2_SERVER_OPTIONS_INIT \
@@ -393,6 +410,23 @@ typedef struct ProtobufCGrpc2ClientOptions {
 	 * as "myapp/1.2 protobuf-c-grpc2"; NULL sends just "protobuf-c-grpc2".
 	 */
 	const char *user_agent;
+	/**
+	 * Message compression (see protobuf-c-grpc2-compress.h; protobuf-c-grpc2-zlib.h
+	 * has "gzip" and "deflate"). `compressors` are the algorithms understood
+	 * for what is received: they are announced in `grpc-accept-encoding`, and
+	 * a message in another one is refused (UNIMPLEMENTED). The array is copied;
+	 * the compressors themselves must outlive the client. `send_compression`,
+	 * one of them or NULL (the default: send nothing compressed), is the
+	 * algorithm of what is sent: requests. A server that does not know
+	 * it answers UNIMPLEMENTED (and says what it does know in
+	 * `grpc-accept-encoding`); the call is not retried. Messages shorter than
+	 * `compression_min_size` (0: 64 bytes) are sent as they are, as are
+	 * those that compression would not make smaller.
+	 */
+	const ProtobufCGrpc2Compressor *const *compressors;
+	size_t n_compressors;
+	const ProtobufCGrpc2Compressor *send_compression;
+	size_t compression_min_size;
 } ProtobufCGrpc2ClientOptions;
 
 #define PROTOBUF_C_GRPC2_CLIENT_OPTIONS_INIT \

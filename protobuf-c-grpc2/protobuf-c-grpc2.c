@@ -33,6 +33,7 @@ struct ProtobufCGrpc2Conn {
 	char *scheme;
 	size_t max_message_size;
 	char *peer;			/* TLS peer identity, or NULL */
+	char *accept_enc;		/* `grpc-accept-encoding` to send, or NULL */
 	ProtobufCGrpc2__Failure failure;	/* why the connection failed */
 	Call *calls;			/* all live calls, doubly linked */
 	ClientService *client_services;
@@ -127,6 +128,10 @@ struct Call {
 	uint8_t *msg;
 	size_t msg_len, msg_got;
 	bool in_msg;
+	bool msg_compressed;		/* the framing byte of the message in `msg` */
+	/* compression: what the peer's messages are in, what ours are in */
+	const ProtobufCGrpc2Compressor *in_comp, *out_comp;
+	bool bad_encoding;		/* the peer's `grpc-encoding` is unknown to us */
 
 	/* flags */
 	uint64_t deadline_ns;		/* absolute (now_ns() clock); 0 = none */
@@ -498,6 +503,8 @@ call_new(ProtobufCGrpc2Conn *conn, bool is_server)
 	c->refs = 1;			/* the nghttp2 stream's reference */
 	c->grpc_status = -1;
 	c->stream_id = -1;
+	if (!is_server)
+		c->out_comp = conn->options.send_compression;
 	c->next = conn->calls;
 	if (conn->calls != NULL)
 		conn->calls->prev = c;
@@ -611,6 +618,66 @@ call_resume_producer(Call *c)
 	call_pause_producer(c, false);
 }
 
+/* ---- compression ---- */
+
+#define DEFAULT_COMPRESSION_MIN_SIZE 64
+
+static const ProtobufCGrpc2Compressor *
+conn_find_compressor(const ProtobufCGrpc2Conn *conn, const uint8_t *name, size_t len)
+{
+	size_t i;
+
+	for (i = 0; i < conn->options.n_compressors; i++) {
+		const ProtobufCGrpc2Compressor *k = conn->options.compressors[i];
+
+		if (k != NULL && strlen(k->name) == len && memcmp(k->name, name, len) == 0)
+			return k;
+	}
+	return NULL;
+}
+
+/* Is `name` in the comma separated list `v`? */
+static bool
+token_list_has(const uint8_t *v, size_t len, const char *name)
+{
+	size_t nlen = strlen(name), i = 0;
+
+	while (i < len) {
+		size_t s, e;
+
+		while (i < len && (v[i] == ' ' || v[i] == '\t' || v[i] == ','))
+			i++;
+		s = i;
+		while (i < len && v[i] != ',')
+			i++;
+		for (e = i; e > s && (v[e - 1] == ' ' || v[e - 1] == '\t'); e--)
+			;
+		if (e - s == nlen && memcmp(v + s, name, nlen) == 0)
+			return true;
+	}
+	return false;
+}
+
+/* "gzip,deflate,identity", or NULL if there are no compressors */
+static char *
+build_accept_encoding(const ProtobufCGrpc2ConnOptions *o)
+{
+	size_t i, n = sizeof "identity";
+	char *s, *p;
+
+	if (o->n_compressors == 0)
+		return NULL;
+	for (i = 0; i < o->n_compressors; i++)
+		n += strlen(o->compressors[i]->name) + 1;
+	s = p = malloc(n);
+	if (s == NULL)
+		return NULL;
+	for (i = 0; i < o->n_compressors; i++)
+		p += sprintf(p, "%s,", o->compressors[i]->name);
+	strcpy(p, "identity");
+	return s;
+}
+
 /* Frame `msg` (gRPC length-prefixed) and queue it. */
 static int
 call_queue_message(Call *c, const ProtobufCMessage *msg)
@@ -618,20 +685,58 @@ call_queue_message(Call *c, const ProtobufCMessage *msg)
 	size_t size = protobuf_c_message_get_packed_size(msg);
 	uint8_t *p;
 
+	uint8_t *packed = NULL, *zipped = NULL;
+	size_t zsize = 0;
+
 	if (c->conn == NULL || c->out_finished)
 		return -1;
 	if (size > c->conn->max_message_size || size > 0xffffffffu)
 		return -1;
-	if (call_pend_reserve(c, FRAME_HEADER_LEN + size) != 0)
+	if (c->out_comp != NULL &&
+	    size >= (c->conn->options.compression_min_size
+		     ? c->conn->options.compression_min_size
+		     : DEFAULT_COMPRESSION_MIN_SIZE)) {
+		packed = malloc(size ? size : 1);
+		if (packed != NULL) {
+			protobuf_c_message_pack(msg, packed);
+			if (c->out_comp->compress(c->out_comp->data, packed, size,
+						  &zipped, &zsize) != 0 ||
+			    zsize >= size || zsize > 0xffffffffu) {
+				/* sent as it is: no smaller, or no compressing */
+				if (zipped != NULL)
+					free(zipped);
+				zipped = NULL;
+			}
+		}
+	}
+	if (call_pend_reserve(c, FRAME_HEADER_LEN + (zipped ? zsize : size)) != 0) {
+		free(packed);
+		free(zipped);
 		return -1;
+	}
 	p = c->pend + c->pend_len;
-	p[0] = 0;
-	p[1] = (uint8_t) (size >> 24);
-	p[2] = (uint8_t) (size >> 16);
-	p[3] = (uint8_t) (size >> 8);
-	p[4] = (uint8_t) size;
-	protobuf_c_message_pack(msg, p + FRAME_HEADER_LEN);
-	c->pend_len += FRAME_HEADER_LEN + size;
+	if (zipped != NULL) {
+		p[0] = 1;
+		p[1] = (uint8_t) (zsize >> 24);
+		p[2] = (uint8_t) (zsize >> 16);
+		p[3] = (uint8_t) (zsize >> 8);
+		p[4] = (uint8_t) zsize;
+		memcpy(p + FRAME_HEADER_LEN, zipped, zsize);
+		c->pend_len += FRAME_HEADER_LEN + zsize;
+	} else {
+		p[0] = 0;
+		p[1] = (uint8_t) (size >> 24);
+		p[2] = (uint8_t) (size >> 16);
+		p[3] = (uint8_t) (size >> 8);
+		p[4] = (uint8_t) size;
+		if (packed != NULL)
+			memcpy(p + FRAME_HEADER_LEN, packed, size);
+		else
+			protobuf_c_message_pack(msg, p + FRAME_HEADER_LEN);
+		c->pend_len += FRAME_HEADER_LEN + size;
+	}
+	free(packed);
+	free(zipped);
 	if (c->su != NULL)
 		c->su->method_output(c->su, c->su_cookie);
 	if (c->stream_id >= 0)		/* else not submitted yet: it is sent then */
@@ -748,8 +853,13 @@ call_feed(Call *c, const uint8_t *data, size_t len, MessageFn fn)
 			if (c->fhdr_got < FRAME_HEADER_LEN)
 				break;
 			c->fhdr_got = 0;
-			if (c->fhdr[0] != 0)
-				return PROTOBUF_C_ERROR_UNIMPLEMENTED; /* compression */
+			if (c->fhdr[0] > 1)
+				return PROTOBUF_C_ERROR_INTERNAL;
+			c->msg_compressed = c->fhdr[0] == 1;
+			if (c->msg_compressed && c->in_comp == NULL)
+				/* no `grpc-encoding`, or one we do not have */
+				return c->bad_encoding ? PROTOBUF_C_ERROR_UNIMPLEMENTED
+						       : PROTOBUF_C_ERROR_INTERNAL;
 			c->msg_len = ((size_t) c->fhdr[1] << 24) |
 				     ((size_t) c->fhdr[2] << 16) |
 				     ((size_t) c->fhdr[3] << 8) | c->fhdr[4];
@@ -774,9 +884,27 @@ call_feed(Call *c, const uint8_t *data, size_t len, MessageFn fn)
 			if (c->msg_got < c->msg_len)
 				break;
 			c->in_msg = false;
-			rv = fn(c, c->msg, c->msg_len);
-			free(c->msg);
-			c->msg = NULL;
+			if (c->msg_compressed) {
+				uint8_t *plain = NULL;
+				size_t plain_len = 0;
+
+				rv = c->in_comp->decompress(c->in_comp->data, c->msg,
+							    c->msg_len,
+							    c->conn->max_message_size,
+							    &plain, &plain_len);
+				free(c->msg);
+				c->msg = NULL;
+				if (rv == PROTOBUF_C_GRPC2_COMPRESS_TOO_LARGE)
+					return PROTOBUF_C_ERROR_RESOURCE_EXHAUSTED;
+				if (rv != 0)
+					return PROTOBUF_C_ERROR_INTERNAL;
+				rv = fn(c, plain, plain_len);
+				free(plain);
+			} else {
+				rv = fn(c, c->msg, c->msg_len);
+				free(c->msg);
+				c->msg = NULL;
+			}
 			if (rv != 0)
 				return rv;
 			if (c->conn == NULL)
@@ -792,7 +920,7 @@ call_feed(Call *c, const uint8_t *data, size_t len, MessageFn fn)
 static void
 server_reply_headers(Call *c)
 {
-	nghttp2_nv nva[3];
+	nghttp2_nv nva[5];
 	size_t n = 2;
 	nghttp2_data_reader dr;
 
@@ -800,6 +928,10 @@ server_reply_headers(Call *c)
 	nva[1] = nv_lit("content-type", "application/grpc");
 	if (c->conn->options.server_header != NULL)
 		nva[n++] = nv_lit("server", c->conn->options.server_header);
+	if (c->out_comp != NULL)
+		nva[n++] = nv_lit("grpc-encoding", c->out_comp->name);
+	if (c->conn->accept_enc != NULL)
+		nva[n++] = nv_lit("grpc-accept-encoding", c->conn->accept_enc);
 	dr.read_data = read_data_cb;
 	nghttp2_conn_submit_response(ng_out(c->conn), c->stream_id, nva, n, &dr);
 	c->replied = true;
@@ -914,7 +1046,7 @@ server_abort(Call *c, int code, const char *message)
 static void
 server_finish(Call *c, int status, const char *message)
 {
-	nghttp2_nv nva[5];
+	nghttp2_nv nva[6];
 	char code[16];
 	char *enc = NULL;
 	size_t n = 1;
@@ -936,6 +1068,8 @@ server_finish(Call *c, int status, const char *message)
 		n = 3;
 		if (c->conn->options.server_header != NULL)
 			nva[n++] = nv_lit("server", c->conn->options.server_header);
+		if (c->conn->accept_enc != NULL)
+			nva[n++] = nv_lit("grpc-accept-encoding", c->conn->accept_enc);
 		if (message != NULL && message[0] != 0 &&
 		    (enc = pct_encode(message)) != NULL)
 			nva[n++] = nv_lit("grpc-message", enc);
@@ -1379,6 +1513,11 @@ server_on_headers_end(Call *c, bool fin)
 		server_http_error(c, c->http_error);
 		return;
 	}
+	if (c->bad_encoding) {
+		server_finish(c, PROTOBUF_C_ERROR_UNIMPLEMENTED,
+			      "unsupported grpc-encoding");
+		return;
+	}
 	if (p == NULL || p[0] != '/') {
 		server_finish(c, PROTOBUF_C_ERROR_UNIMPLEMENTED, "bad path");
 		return;
@@ -1698,8 +1837,8 @@ client_submit(Call *c, uint64_t timeout_ms,
 	nghttp2_data_reader dr;
 	int64_t sid;
 
-	if (n_extra + 8 > sizeof small / sizeof small[0]) {
-		nva = malloc((n_extra + 8) * sizeof(*nva));
+	if (n_extra + 10 > sizeof small / sizeof small[0]) {
+		nva = malloc((n_extra + 10) * sizeof(*nva));
 		if (nva == NULL)
 			return NGHTTP2_ERR_NOMEM;
 	}
@@ -1716,6 +1855,10 @@ client_submit(Call *c, uint64_t timeout_ms,
 	nva[nnv++] = nv_lit("te", "trailers");
 	nva[nnv++] = nv_lit("user-agent", conn->options.user_agent != NULL
 			    ? conn->options.user_agent : "protobuf-c-grpc2");
+	if (c->out_comp != NULL)
+		nva[nnv++] = nv_lit("grpc-encoding", c->out_comp->name);
+	if (conn->accept_enc != NULL)
+		nva[nnv++] = nv_lit("grpc-accept-encoding", conn->accept_enc);
 	for (i = 0; i < n_extra; i++) {
 		nghttp2_nv *nv = &nva[nnv++];
 
@@ -2332,6 +2475,18 @@ recv_header_cb(nghttp2_conn *ng, int64_t stream_id, int32_t token,
 			/* a malformed value is ignored (no deadline) */
 			c->has_timeout =
 				parse_grpc_timeout(v.base, v.len, &c->timeout_ns) == 0;
+		} else if (n.len == 13 && memcmp(n.base, "grpc-encoding", 13) == 0) {
+			if (!(v.len == 8 && memcmp(v.base, "identity", 8) == 0)) {
+				c->in_comp = c->conn != NULL
+					? conn_find_compressor(c->conn, v.base, v.len) : NULL;
+				c->bad_encoding = c->in_comp == NULL;
+			}
+		} else if (n.len == 20 && memcmp(n.base, "grpc-accept-encoding", 20) == 0) {
+			/* the response is compressed only in what the client reads */
+			if (c->conn != NULL && c->conn->options.send_compression != NULL &&
+			    token_list_has(v.base, v.len,
+					   c->conn->options.send_compression->name))
+				c->out_comp = c->conn->options.send_compression;
 		} else if (n.len == 12 && memcmp(n.base, "content-type", 12) == 0) {
 			c->saw_content_type = true;
 			if (!(v.len >= 16 &&
@@ -2385,6 +2540,12 @@ recv_header_cb(nghttp2_conn *ng, int64_t stream_id, int32_t token,
 			if (c->grpc_status > PROTOBUF_C_ERROR_UNAUTHENTICATED)
 				c->grpc_status = PROTOBUF_C_ERROR_UNKNOWN;
 			free(s);
+		}
+	} else if (n.len == 13 && memcmp(n.base, "grpc-encoding", 13) == 0) {
+		if (!(v.len == 8 && memcmp(v.base, "identity", 8) == 0)) {
+			c->in_comp = c->conn != NULL
+				? conn_find_compressor(c->conn, v.base, v.len) : NULL;
+			c->bad_encoding = c->in_comp == NULL;
 		}
 	} else if (n.len == 12 && memcmp(n.base, "grpc-message", 12) == 0) {
 		free(c->grpc_message);
@@ -2771,7 +2932,10 @@ conn_new(ProtobufCGrpc2Server *server, const ProtobufCGrpc2ConnOptions *options,
 				  ? conn->options.authority : "localhost");
 	conn->scheme = xstrdup(conn->options.scheme
 			       ? conn->options.scheme : "http");
-	if (conn->authority == NULL || conn->scheme == NULL) {
+	conn->accept_enc = build_accept_encoding(&conn->options);
+	if (conn->authority == NULL || conn->scheme == NULL ||
+	    (conn->options.n_compressors > 0 && conn->accept_enc == NULL)) {
+		free(conn->accept_enc);
 		free(conn->authority);
 		free(conn->scheme);
 		free(conn);
@@ -2796,6 +2960,7 @@ conn_new(ProtobufCGrpc2Server *server, const ProtobufCGrpc2ConnOptions *options,
 	if (rv != 0) {
 		free(conn->authority);
 		free(conn->scheme);
+		free(conn->accept_enc);
 		free(conn);
 		return NULL;
 	}
@@ -2888,6 +3053,7 @@ protobuf_c_grpc2_conn_free(ProtobufCGrpc2Conn *conn)
 	protobuf_c_grpc2__idmap_clear(&conn->own_ids);
 	free(conn->authority);
 	free(conn->scheme);
+	free(conn->accept_enc);
 	free(conn->peer);
 	free(conn);
 }

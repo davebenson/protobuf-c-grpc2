@@ -55,7 +55,7 @@ tool, so the part that matters most is [the gaps](#gaps) below.
 | `-unix` | yes (the address is a socket path) |
 | `-format json\|text` | yes |
 | `-user-agent` | yes (`ProtobufCGrpc2ClientOptions::user_agent`) |
-| `-use-compression` | no: gap 3 |
+| `-use-compression` | yes: requests are sent in gzip (gzip and deflate are always read); needs a build with zlib |
 | `-expand-headers` | no (not done: it is no gap of the library) |
 
 `-proto` is read by the registry's own `.proto` parser, which has its limits
@@ -80,10 +80,11 @@ important first:
    details (`ProtobufCGrpc2TlsFailure`, `ProtobufCGrpc2IoFailure`), but not the
    `grpc-status-details-bin` that servers send (a `google.rpc.Status` with
    `Any` details), which grpcurl prints.
-3. **Compression.** No `grpc-encoding`.
-4. **Imports in `.proto` files.** The registry's parser does not follow `import`
+3. **Imports in `.proto` files.** The registry's parser does not follow `import`
    (see above), so `-import-path` only finds the files that are named.
-5. **Not gaps of the library, but simplifications:** the requests are all read
+4. **Not gaps of the library, but simplifications:**
+   a server that refuses `-use-compression` (UNIMPLEMENTED) is not retried
+   without it; the requests are all read
    before the first is sent (a stream could be fed from standard input as it
    arrives, with either API); `list` and `describe` ask for `grpc.reflection.v1`
    only (the fetch for a call tries `v1alpha` too); a message template has

@@ -128,6 +128,12 @@ AS_IF([test "x$with_openssl" != xno],
       [PKG_CHECK_MODULES([OPENSSL], [openssl], [have_openssl=yes], [have_openssl=no])])
 AM_CONDITIONAL([WITH_OPENSSL], [test "$have_openssl" = yes])
 
+AC_ARG_WITH([zlib], AS_HELP_STRING([--without-zlib], [do not build the zlib compression plugin]))
+have_zlib=no
+AS_IF([test "x$with_zlib" != xno],
+      [PKG_CHECK_MODULES([ZLIB], [zlib], [have_zlib=yes], [have_zlib=no])])
+AM_CONDITIONAL([WITH_ZLIB], [test "$have_zlib" = yes])
+
 AC_ARG_WITH([gnutls], AS_HELP_STRING([--without-gnutls], [do not build the GnuTLS adapter]))
 have_gnutls=no
 AS_IF([test "x$with_gnutls" != xno],
@@ -252,5 +258,5 @@ AM_CONDITIONAL([BUILD_EXAMPLES],
                [test "x$enable_examples" != xno -a "$have_uv" = yes -a -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a -n "$PROTOC_GEN_C_SVC"])
 AM_CONDITIONAL([EXAMPLES_OPENSSL], [test "$have_openssl" = yes])
 
-AC_CONFIG_FILES([Makefile libprotobuf-c-grpc2.pc libprotobuf-c-grpc2-uv.pc libprotobuf-c-grpc2-epoll.pc libprotobuf-c-grpc2-uring.pc libprotobuf-c-grpc2-password.pc libprotobuf-c-grpc2-oauth.pc libprotobuf-c-grpc2-http1.pc libprotobuf-c-grpc2-gcp.pc libprotobuf-c-grpc2-dispatch.pc libprotobuf-c-grpc2-glib.pc libprotobuf-c-grpc2-openssl.pc libprotobuf-c-grpc2-gnutls.pc])
+AC_CONFIG_FILES([Makefile libprotobuf-c-grpc2.pc libprotobuf-c-grpc2-uv.pc libprotobuf-c-grpc2-epoll.pc libprotobuf-c-grpc2-uring.pc libprotobuf-c-grpc2-password.pc libprotobuf-c-grpc2-oauth.pc libprotobuf-c-grpc2-http1.pc libprotobuf-c-grpc2-gcp.pc libprotobuf-c-grpc2-dispatch.pc libprotobuf-c-grpc2-glib.pc libprotobuf-c-grpc2-openssl.pc libprotobuf-c-grpc2-gnutls.pc libprotobuf-c-grpc2-zlib.pc])
 AC_OUTPUT

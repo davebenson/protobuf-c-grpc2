@@ -76,7 +76,7 @@ check "message template" 0 '"count": 0' "$clone" -msg-template describe example.
 check "unknown symbol" 1 "Symbol not found" "$clone" describe nope.Missing
 check "unknown flag" 2 "unknown flag" "$clone" -nonsense list
 check "bad -api" 2 "sync or async" "$clone" -api both list
-check "-use-compression is a gap" 2 "not supported" "$clone" -use-compression list
+check "-expand-headers is a gap" 2 "not supported" "$clone" -expand-headers list
 
 # ---- cleartext, on each API ----
 start_server $base
@@ -109,6 +109,9 @@ for api in async sync; do
 	check "$api: by a .proto file, client streaming" 0 '"message": "Hello, a, b!"' $c -proto "$proto" -d '{"name":"a"} {"name":"b"}' $p example.Greeter/Collect
 	check "$api: by a .proto file, no such method" 1 "server has no method" $c -proto "$proto" $p example.Greeter/Nope
 	test -z "$have_protoset" || check "$api: by a descriptor set" 0 "Hello, set!" $c -protoset "$dir/greeter.desc" -d '{"name":"set"}' $p example.Greeter/SayHello
+	# compressed requests; the server answers in gzip to a client that reads it
+	long=$(printf 'z%.0s' $(seq 1 3000))
+	check "$api: compressed" 0 "Hello, z" $c -use-compression -d "{\"name\":\"$long\"}" $p example.Greeter/SayHello
 	check "$api: text format" 0 'message: "Hello, txt!"' $c -format text -d 'name: "txt"' $p example.Greeter/SayHello
 	check "$api: two requests to a unary method" 2 "takes one request" $c -d '{} {}' $p example.Greeter/SayHello
 	echo '{"name":"stdin"}' | $c -d @ $p example.Greeter/SayHello >"$dir/out" 2>&1 || fail "$api: -d @"

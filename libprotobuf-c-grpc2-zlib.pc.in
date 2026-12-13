@@ -1,0 +1,11 @@
+prefix=@prefix@
+exec_prefix=@exec_prefix@
+libdir=@libdir@
+includedir=@includedir@
+
+Name: libprotobuf-c-grpc2-zlib
+Description: gzip and deflate message compression (zlib) for protobuf-c-grpc2
+Version: @VERSION@
+Requires: libprotobuf-c-grpc2 zlib
+Libs: -L${libdir} -lprotobuf-c-grpc2-zlib
+Cflags: -I${includedir}

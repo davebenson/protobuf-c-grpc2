@@ -80,6 +80,22 @@ typedef struct ProtobufCGrpc2ConnOptions {
 	const char *user_agent;
 	/** Server only: the `server` header of every response (NULL: none). */
 	const char *server_header;
+	/**
+	 * Message compression (see protobuf-c-grpc2-compress.h; protobuf-c-grpc2-zlib.h
+	 * has "gzip" and "deflate"). `compressors` are the algorithms understood
+	 * for what is received: they are announced in `grpc-accept-encoding`, and
+	 * a message in another one is refused (UNIMPLEMENTED). The array and the compressors
+	 * both must outlive the connection. `send_compression`,
+	 * one of them or NULL (the default: send nothing compressed), is the
+	 * algorithm of what is sent: requests (client) or responses (server: only
+	 * to a client that lists it). Messages shorter than
+	 * `compression_min_size` (0: 64 bytes) are sent as they are, as are
+	 * those that compression would not make smaller.
+	 */
+	const ProtobufCGrpc2Compressor *const *compressors;
+	size_t n_compressors;
+	const ProtobufCGrpc2Compressor *send_compression;
+	size_t compression_min_size;
 } ProtobufCGrpc2ConnOptions;
 
 #define PROTOBUF_C_GRPC2_CONN_OPTIONS_INIT \

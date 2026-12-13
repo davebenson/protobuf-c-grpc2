@@ -77,6 +77,11 @@ typedef struct ProtobufCGrpc2SyncClientOptions {
 	size_t max_pending_streaming_responses;
 	/** As ProtobufCGrpc2ClientOptions::user_agent. */
 	const char *user_agent;
+	/** As the same-named members of ProtobufCGrpc2ClientOptions. */
+	const ProtobufCGrpc2Compressor *const *compressors;
+	size_t n_compressors;
+	const ProtobufCGrpc2Compressor *send_compression;
+	size_t compression_min_size;
 } ProtobufCGrpc2SyncClientOptions;
 
 #define PROTOBUF_C_GRPC2_SYNC_CLIENT_OPTIONS_INIT \

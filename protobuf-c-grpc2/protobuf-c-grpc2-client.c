@@ -53,6 +53,7 @@ struct ProtobufCGrpc2Client {
 	char *authority;
 	char *scheme;
 	char *user_agent;			/* as sent */
+	const ProtobufCGrpc2Compressor **compressors;	/* a copy */
 	ProtobufCGrpc2ConnOptions options;	/* authority/scheme filled in */
 	uint64_t backoff_initial_ms, backoff_max_ms, connect_timeout_ms;
 	uint64_t backoff_ms;			/* the current backoff delay */
@@ -195,9 +196,17 @@ protobuf_c_grpc2_client_new(const ProtobufCGrpc2ClientOptions *options)
 	} else {
 		c->user_agent = dup_or_null("protobuf-c-grpc2");
 	}
+	if (o.n_compressors > 0) {
+		c->compressors = malloc(o.n_compressors * sizeof *c->compressors);
+		if (c->compressors != NULL)
+			memcpy(c->compressors, o.compressors,
+			       o.n_compressors * sizeof *c->compressors);
+	}
 	if (c->host == NULL || c->server_name == NULL || c->scheme == NULL ||
-	    c->authority == NULL || c->user_agent == NULL) {
+	    c->authority == NULL || c->user_agent == NULL ||
+	    (o.n_compressors > 0 && c->compressors == NULL)) {
 		/* io and secure_transport stay with the caller */
+		free(c->compressors);
 		free(c->user_agent);
 		free(c->host);
 		free(c->server_name);
@@ -221,6 +230,10 @@ protobuf_c_grpc2_client_new(const ProtobufCGrpc2ClientOptions *options)
 	c->options.authority = c->authority;
 	c->options.scheme = c->scheme;
 	c->options.user_agent = c->user_agent;
+	c->options.compressors = c->compressors;
+	c->options.n_compressors = o.n_compressors;
+	c->options.send_compression = o.send_compression;
+	c->options.compression_min_size = o.compression_min_size;
 	c->backoff_initial_ms = o.initial_backoff_ms ? o.initial_backoff_ms
 		: DEFAULT_BACKOFF_INITIAL_MS;
 	c->backoff_max_ms = o.max_backoff_ms ? o.max_backoff_ms
@@ -339,6 +352,7 @@ client_finalize_if_done(ProtobufCGrpc2Client *c)
 	free(c->authority);
 	free(c->scheme);
 	free(c->user_agent);
+	free(c->compressors);
 	if (c->finalized != NULL)
 		*c->finalized = true;
 	free(c);

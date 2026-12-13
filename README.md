@@ -46,6 +46,7 @@ distributions can split it into separate packages:
 | `protobuf-c-grpc2-glib`     | GLib >= 2.36, GIO | an I/O system on a `GMainContext`, to run gRPC from a GLib or GTK main-loop |
 | `protobuf-c-grpc2-openssl`  | OpenSSL          | an OpenSSL secure transport |
 | `protobuf-c-grpc2-gnutls`   | GnuTLS           | a GnuTLS secure transport |
+| `protobuf-c-grpc2-zlib`     | zlib             | message compression: `gzip` and `deflate` |
 
 Adapters are built when their dependencies are found; `--without-<name>` (or
 `-DWITH_<NAME>=OFF`) skips one.
@@ -348,7 +349,8 @@ does for each, and what it still lacks.
 
 ## Limitations
 
-There is no message compression, no general metadata API (only the
+Message compression is a plugin interface (`protobuf-c-grpc2-compress.h`) with a zlib
+implementation; a call that a server refuses for its encoding is not retried with another. There is no general metadata API (only the
 authentication headers above), and handlers are not told of cancellation or of
 a passed deadline. The client has no retries, load
 balancing or name-resolution policies, and uses a single connection. Apart

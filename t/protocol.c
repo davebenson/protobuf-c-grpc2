@@ -552,11 +552,13 @@ test_server_responses(void)
 		raw_request(server, &r);
 		test_assert(r.grpc_status == PROTOBUF_C_ERROR_INTERNAL);
 	}
-	/* compressed message with no encoding negotiated -> UNIMPLEMENTED */
+	/* a message flagged as compressed, with no `grpc-encoding` to say how
+	 * (as in gRPC: INTERNAL; an encoding that is not known is refused
+	 * with UNIMPLEMENTED when the request begins: see t/compress.c) */
 	n = frame(body, 1, payload, pn);
 	r.body = body; r.bodylen = n;
 	raw_request(server, &r);
-	test_assert(r.grpc_status == PROTOBUF_C_ERROR_UNIMPLEMENTED);
+	test_assert(r.grpc_status == PROTOBUF_C_ERROR_INTERNAL);
 	/* truncated message (length says more than is sent) -> INTERNAL */
 	n = frame(body, 0, payload, pn);
 	r.body = body; r.bodylen = n - 1;

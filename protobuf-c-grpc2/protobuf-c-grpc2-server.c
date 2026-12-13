@@ -508,6 +508,7 @@ protobuf_c_grpc2__server_free_registry(ProtobufCGrpc2Server *server)
 	free(server->services);
 	free(server->reflection);
 	free(server->server_header);
+	free(server->compressors);
 	if (server->stats != NULL && server->stats->base.destroy != NULL)
 		server->stats->base.destroy(&server->stats->base);
 }
@@ -579,6 +580,25 @@ protobuf_c_grpc2_server_new(const ProtobufCGrpc2ServerOptions *options)
 		}
 		server->conn_options.server_header = server->server_header;
 	}
+	if (o.n_compressors > 0) {
+		size_t k;
+
+		server->compressors = malloc(o.n_compressors * sizeof *server->compressors);
+		if (server->compressors == NULL) {
+			for (k = 0; k < server->n_auth_names; k++)
+				free(server->auth_names[k]);
+			free(server->auth_names);
+			protobuf_c_grpc2__server_free_registry(server);
+			free(server);
+			return NULL;
+		}
+		memcpy(server->compressors, o.compressors,
+		       o.n_compressors * sizeof *server->compressors);
+		server->conn_options.compressors = server->compressors;
+		server->conn_options.n_compressors = o.n_compressors;
+	}
+	server->conn_options.send_compression = o.send_compression;
+	server->conn_options.compression_min_size = o.compression_min_size;
 	server->conn_options.max_message_size = o.max_message_size;
 	server->conn_options.default_timeout_ms = o.default_timeout_ms;
 	server->conn_options.max_timeout_ms = o.max_timeout_ms;

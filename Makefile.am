@@ -36,7 +36,7 @@ EXTRA_DIST = CMakeLists.txt $(EXTRA_DIST_TOOLS) \
 	stress/dotnet/MinClient/MinClient.csproj stress/dotnet/MinClient/Program.cs \
 	METRICS.md THREADS.md TRANSPORTS.md stress/README.md \
 	libprotobuf-c-grpc2.pc.in libprotobuf-c-grpc2-uv.pc.in \
-	libprotobuf-c-grpc2-openssl.pc.in libprotobuf-c-grpc2-uring.pc.in libprotobuf-c-grpc2-epoll.pc.in libprotobuf-c-grpc2-password.pc.in libprotobuf-c-grpc2-oauth.pc.in libprotobuf-c-grpc2-http1.pc.in libprotobuf-c-grpc2-gcp.pc.in gcp/service-account-key.proto t/gcp.c examples/gcp-service-account.c \
+	libprotobuf-c-grpc2-openssl.pc.in libprotobuf-c-grpc2-zlib.pc.in protobuf-c-grpc2/protobuf-c-grpc2-compress.h t/compress.c libprotobuf-c-grpc2-uring.pc.in libprotobuf-c-grpc2-epoll.pc.in libprotobuf-c-grpc2-password.pc.in libprotobuf-c-grpc2-oauth.pc.in libprotobuf-c-grpc2-http1.pc.in libprotobuf-c-grpc2-gcp.pc.in gcp/service-account-key.proto t/gcp.c examples/gcp-service-account.c \
 	t/registry/registry.c t/registry/parse.c t/registry/descriptors.c t/registry/reflection.c t/registry/descriptor-sets.sh \
 	t/registry/registry.proto t/registry/registry-top.proto t/registry/registry-root.proto t/registry/parse-proto2.proto \
 	t/registry/svc.proto t/registry/greet.proto t/registry/editions.proto t/registry/group.proto \
@@ -239,6 +239,18 @@ grpc2include_HEADERS += protobuf-c-grpc2/protobuf-c-grpc2-glib.h
 pkgconfig_DATA += libprotobuf-c-grpc2-glib.pc
 endif
 
+# ---- zlib compression plugin ----
+if WITH_ZLIB
+lib_LTLIBRARIES += libprotobuf-c-grpc2-zlib.la
+libprotobuf_c_grpc2_zlib_la_SOURCES = zlib/protobuf-c-grpc2-zlib.c
+libprotobuf_c_grpc2_zlib_la_CPPFLAGS = $(AM_CPPFLAGS) $(ZLIB_CFLAGS)
+libprotobuf_c_grpc2_zlib_la_LIBADD = libprotobuf-c-grpc2.la $(ZLIB_LIBS)
+libprotobuf_c_grpc2_zlib_la_LDFLAGS = -version-info 0:0:0 -no-undefined
+grpc2include_HEADERS += protobuf-c-grpc2/protobuf-c-grpc2-zlib.h
+pkgconfig_DATA += libprotobuf-c-grpc2-zlib.pc
+endif
+grpc2include_HEADERS += protobuf-c-grpc2/protobuf-c-grpc2-compress.h
+
 # ---- OpenSSL adapter ----
 if WITH_OPENSSL
 lib_LTLIBRARIES += libprotobuf-c-grpc2-openssl.la
@@ -376,6 +388,14 @@ t_test_client_poll_SOURCES = t/client.c t/loop-backend-poll.c
 nodist_t_test_client_poll_SOURCES = examples/greeter.pb-c.c examples/greeter.svc.pb-c.c examples/greeter.pb-c.h examples/greeter.svc.pb-c.h
 t_test_client_poll_CPPFLAGS = $(AM_CPPFLAGS) -I$(srcdir)/t -I$(builddir)/examples
 t_test_client_poll_LDADD = libprotobuf-c-grpc2.la $(PROTOBUF_C_LIBS)
+if WITH_ZLIB
+check_PROGRAMS += t/test-compress
+TESTS += t/test-compress
+t_test_compress_SOURCES = t/compress.c t/loop-backend-poll.c
+nodist_t_test_compress_SOURCES = examples/greeter.pb-c.c examples/greeter.svc.pb-c.c examples/greeter.pb-c.h examples/greeter.svc.pb-c.h
+t_test_compress_CPPFLAGS = $(AM_CPPFLAGS) -I$(srcdir)/t -I$(builddir)/examples
+t_test_compress_LDADD = libprotobuf-c-grpc2-zlib.la libprotobuf-c-grpc2.la $(PROTOBUF_C_LIBS)
+endif
 t_test_bulk_poll_SOURCES = t/bulk.c t/loop-backend-poll.c
 nodist_t_test_bulk_poll_SOURCES = examples/greeter.pb-c.c examples/greeter.svc.pb-c.c examples/greeter.pb-c.h examples/greeter.svc.pb-c.h
 t_test_bulk_poll_CPPFLAGS = $(AM_CPPFLAGS) -I$(srcdir)/t -I$(builddir)/examples
@@ -1253,6 +1273,10 @@ examples_libuv_server_SOURCES = examples/libuv-server.c
 nodist_examples_libuv_server_SOURCES = examples/greeter.pb-c.c examples/greeter.svc.pb-c.c examples/greeter.pb-c.h examples/greeter.svc.pb-c.h
 examples_libuv_server_CPPFLAGS = $(AM_CPPFLAGS) $(LIBUV_CFLAGS) $(OPENSSL_CFLAGS) -I$(srcdir)/examples -I$(builddir)/examples
 examples_libuv_server_LDADD = libprotobuf-c-grpc2-uv.la libprotobuf-c-grpc2.la $(LIBUV_LIBS) $(PROTOBUF_C_LIBS)
+if WITH_ZLIB
+examples_libuv_server_CPPFLAGS += -DHAVE_ZLIB=1
+examples_libuv_server_LDADD += libprotobuf-c-grpc2-zlib.la
+endif
 if EXAMPLES_OPENSSL
 examples_libuv_server_CPPFLAGS += -DHAVE_OPENSSL=1
 examples_libuv_server_LDADD += libprotobuf-c-grpc2-openssl.la $(OPENSSL_LIBS)
@@ -1292,6 +1316,10 @@ nodist_examples_grpcurl_clone_grpcurl_clone_SOURCES = \
 	examples/files/files.pb-c.c examples/files/files.svc.pb-c.c examples/files/files.pb-c.h examples/files/files.svc.pb-c.h
 examples_grpcurl_clone_grpcurl_clone_CPPFLAGS = $(AM_CPPFLAGS) -I$(builddir)/examples -I$(builddir)/examples/etcd -I$(builddir)/examples/files -I$(srcdir)
 examples_grpcurl_clone_grpcurl_clone_LDADD = libprotobuf-c-grpc2.la $(PROTOBUF_C_LIBS)
+if WITH_ZLIB
+examples_grpcurl_clone_grpcurl_clone_CPPFLAGS += -DHAVE_ZLIB=1
+examples_grpcurl_clone_grpcurl_clone_LDADD += libprotobuf-c-grpc2-zlib.la
+endif
 if EXAMPLES_OPENSSL
 examples_grpcurl_clone_grpcurl_clone_CPPFLAGS += -DHAVE_OPENSSL=1 $(OPENSSL_CFLAGS)
 examples_grpcurl_clone_grpcurl_clone_LDADD += libprotobuf-c-grpc2-openssl.la $(OPENSSL_LIBS)

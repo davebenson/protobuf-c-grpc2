@@ -15,6 +15,7 @@
 #   protobuf-c-grpc2-glib     GLib main-loop I/O system (needs GLib >= 2.36)
 #   protobuf-c-grpc2-openssl  OpenSSL secure transport (needs OpenSSL)
 #   protobuf-c-grpc2-gnutls   GnuTLS secure transport  (needs GnuTLS)
+#   protobuf-c-grpc2-zlib     gzip and deflate message compression (needs zlib)
 cmake_minimum_required(VERSION 3.10 FATAL_ERROR)
 project(protobuf-c-grpc2 VERSION 0.1.0 LANGUAGES C)
 
@@ -119,6 +120,13 @@ if(WITH_OPENSSL)
   endif()
 endif()
 
+option(WITH_ZLIB "Build the zlib compression plugin" ON)
+if(WITH_ZLIB)
+  pkg_check_modules(ZLIB IMPORTED_TARGET zlib)
+  if(NOT ZLIB_FOUND)
+    message(STATUS "zlib not found: not building protobuf-c-grpc2-zlib")
+  endif()
+endif()
 if(WITH_GNUTLS)
   pkg_check_modules(GNUTLS IMPORTED_TARGET gnutls)
   if(NOT GNUTLS_FOUND)
@@ -431,6 +439,21 @@ if(GLIB2_FOUND)
   install(FILES protobuf-c-grpc2/protobuf-c-grpc2-glib.h
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/protobuf-c-grpc2)
   grpc2_pc(protobuf-c-grpc2-glib)
+endif()
+if(ZLIB_FOUND)
+  add_library(protobuf-c-grpc2-zlib zlib/protobuf-c-grpc2-zlib.c)
+  target_include_directories(protobuf-c-grpc2-zlib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+  target_link_libraries(protobuf-c-grpc2-zlib PUBLIC protobuf-c-grpc2
+    PkgConfig::ZLIB)
+  target_compile_options(protobuf-c-grpc2-zlib PRIVATE -Wall -Wextra)
+  set_target_properties(protobuf-c-grpc2-zlib PROPERTIES
+    VERSION ${PROJECT_VERSION} SOVERSION 0)
+  install(TARGETS protobuf-c-grpc2-zlib
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR})
+  install(FILES protobuf-c-grpc2/protobuf-c-grpc2-zlib.h protobuf-c-grpc2/protobuf-c-grpc2-compress.h
+    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/protobuf-c-grpc2)
+  grpc2_pc(protobuf-c-grpc2-zlib)
 endif()
 if(OPENSSL_FOUND)
   add_library(protobuf-c-grpc2-openssl openssl/protobuf-c-grpc2-openssl.c)
@@ -1033,6 +1056,19 @@ if(BUILD_TESTS)
       protobuf-c-grpc2-${lib})
     add_test(NAME client-${backend} COMMAND test-client-${backend})
     set_tests_properties(client-${backend} PROPERTIES TIMEOUT 60)
+
+    if(ZLIB_FOUND)
+      add_executable(test-compress-${backend} t/compress.c
+        t/loop-backend-${backend}.c
+        ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.pb-c.c ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.svc.pb-c.c)
+      target_include_directories(test-compress-${backend} PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/t
+        ${CMAKE_CURRENT_BINARY_DIR}/examples)
+      target_link_libraries(test-compress-${backend}
+        protobuf-c-grpc2-${lib} protobuf-c-grpc2-zlib)
+      add_test(NAME compress-${backend} COMMAND test-compress-${backend})
+      set_tests_properties(compress-${backend} PROPERTIES TIMEOUT 60)
+    endif()
   endforeach()
 endif()
 
@@ -1177,6 +1213,10 @@ if(BUILD_EXAMPLES AND LIBUV_FOUND)
       target_link_libraries(${prog} protobuf-c-grpc2-openssl)
       target_compile_definitions(${prog} PRIVATE HAVE_OPENSSL=1)
     endif()
+    if(ZLIB_FOUND)
+      target_link_libraries(${prog} protobuf-c-grpc2-zlib)
+      target_compile_definitions(${prog} PRIVATE HAVE_ZLIB=1)
+    endif()
   endforeach()
   add_test(NAME examples-smoke
     COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/examples/smoke-test.sh
@@ -1213,6 +1253,10 @@ if(BUILD_EXAMPLES AND POLL_FOUND AND PROTOC AND PROTOC_GEN_C)
   if(OPENSSL_FOUND)
     target_link_libraries(grpcurl-clone protobuf-c-grpc2-openssl)
     target_compile_definitions(grpcurl-clone PRIVATE HAVE_OPENSSL=1)
+  endif()
+  if(ZLIB_FOUND)
+    target_link_libraries(grpcurl-clone protobuf-c-grpc2-zlib)
+    target_compile_definitions(grpcurl-clone PRIVATE HAVE_ZLIB=1)
   endif()
   if(TARGET libuv-server)
     add_test(NAME examples-grpcurl-clone

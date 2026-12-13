@@ -36,6 +36,9 @@
 #include <protobuf-c-grpc2/protobuf-c-json.h>
 #include <protobuf-c-grpc2/protobuf-c-registry-reflection.h>
 #include <protobuf-c-grpc2/protobuf-c-text.h>
+#ifdef HAVE_ZLIB
+#include <protobuf-c-grpc2/protobuf-c-grpc2-zlib.h>
+#endif
 #ifdef HAVE_OPENSSL
 #include <protobuf-c-grpc2/protobuf-c-grpc2-openssl.h>
 #endif
@@ -84,6 +87,7 @@ typedef struct {
 	const char *cacert, *cert, *key, *servername, *authority, *data, *user_agent;
 	double max_time, connect_timeout, keepalive_time;
 	long max_msg_sz;
+	bool use_compression;		/* -use-compression: requests in gzip */
 	const char *protos[32], *protosets[32], *import_paths[32];
 	size_t n_protos, n_protosets, n_import_paths;
 	Header rpc_headers[32], reflect_headers[32];
@@ -134,6 +138,8 @@ static const char *help_text =
 "  -emit-defaults           write fields that have their default value\n"
 "  -allow-unknown-fields    ignore JSON members that the message has no field for\n"
 "  -msg-template            describe a message: add a template of it, in JSON\n"
+"  -use-compression         send requests compressed (gzip); gzip and deflate are\n"
+"                           always accepted (needs a build with zlib)\n"
 "  -max-time SECONDS        the longest a call may take\n"
 "  -connect-timeout SECONDS the longest to wait for the connection\n"
 "  -keepalive-time SECONDS  send keepalive pings this often\n"
@@ -141,7 +147,7 @@ static const char *help_text =
 "  -api sync|async          which client API to use (default async)\n"
 "  -v                       say what is being done\n"
 "  -version, -help\n"
-"Not supported (see README.md): -use-compression.\n";
+"Not supported (see README.md): -expand-headers.\n";
 
 /* "name: value" into a header, lower-casing the name as HTTP/2 wants */
 static Header
@@ -250,7 +256,13 @@ parse_flags(int argc, char **argv, Opts *o)
 			NEED();
 			if (o->n_import_paths >= 32) die(2, "too many -import-path");
 			o->import_paths[o->n_import_paths++] = val;
-		} else if (IS("use-compression") || IS("expand-headers")) {
+		} else if (IS("use-compression")) {
+#ifdef HAVE_ZLIB
+			o->use_compression = true;
+#else
+			die(2, "-use-compression needs a build with zlib");
+#endif
+		} else if (IS("expand-headers")) {
 			die(2, "-%s is not supported: see the gaps in README.md", name);
 		} else {
 			die(2, "unknown flag -%s (try -help)", name);
@@ -289,6 +301,21 @@ any_resolve(void *unused, const char *type_name)
 			return seen_msgs[i];
 	return NULL;
 }
+
+#ifdef HAVE_ZLIB
+/* What any client here can read; -use-compression also sends gzip. */
+static const ProtobufCGrpc2Compressor *const readable[] = {
+	&protobuf_c_grpc2_zlib_gzip, &protobuf_c_grpc2_zlib_deflate
+};
+#define SET_COMPRESSION(opts, o) do { \
+		(opts).compressors = readable; \
+		(opts).n_compressors = 2; \
+		if ((o)->use_compression) \
+			(opts).send_compression = &protobuf_c_grpc2_zlib_gzip; \
+	} while (0)
+#else
+#define SET_COMPRESSION(opts, o) ((void) 0)
+#endif
 
 static bool text_output;		/* -format text */
 
@@ -656,6 +683,7 @@ call_async(Call *c)
 	co.server_name = o->servername;
 	co.authority = o->authority;
 	co.user_agent = o->user_agent;
+	SET_COMPRESSION(co, o);
 	co.connect_timeout_ms = ms(o->connect_timeout);
 	co.keepalive_time_ms = ms(o->keepalive_time);
 	co.max_message_size = o->max_msg_sz > 0 ? (size_t) o->max_msg_sz : 0;
@@ -768,6 +796,7 @@ call_sync(Call *c)
 	so.server_name = o->servername;
 	so.authority = o->authority;
 	so.user_agent = o->user_agent;
+	SET_COMPRESSION(so, o);
 	so.default_timeout_ms = ms(o->max_time);
 	so.connect_timeout_ms = ms(o->connect_timeout);
 	so.keepalive_time_ms = ms(o->keepalive_time);
@@ -1563,6 +1592,7 @@ fetch_registry(const Opts *o, const char *host, unsigned port)
 	co.server_name = o->servername;
 	co.authority = o->authority;
 	co.user_agent = o->user_agent;
+	SET_COMPRESSION(co, o);
 	co.connect_timeout_ms = ms(o->connect_timeout);
 	if (!o->plaintext)
 		co.secure_transport = make_tls(o);

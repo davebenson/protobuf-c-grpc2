@@ -18,6 +18,9 @@
 
 #include <protobuf-c-grpc2/protobuf-c-grpc2.h>
 #include <protobuf-c-grpc2/protobuf-c-grpc2-uv.h>
+#ifdef HAVE_ZLIB
+#include <protobuf-c-grpc2/protobuf-c-grpc2-zlib.h>
+#endif
 #ifdef HAVE_OPENSSL
 #include <protobuf-c-grpc2/protobuf-c-grpc2-openssl.h>
 #endif
@@ -210,6 +213,17 @@ main(int argc, char **argv)
 	opts.services = services;
 	opts.n_services = 1;
 	opts.server_header = "libuv-server";
+#ifdef HAVE_ZLIB
+	{	/* reads gzip and deflate; answers in gzip a client that reads it */
+		static const ProtobufCGrpc2Compressor *const known[] = {
+			&protobuf_c_grpc2_zlib_gzip, &protobuf_c_grpc2_zlib_deflate
+		};
+
+		opts.compressors = known;
+		opts.n_compressors = 2;
+		opts.send_compression = &protobuf_c_grpc2_zlib_gzip;
+	}
+#endif
 	opts.reflection = true;		/* so that grpcurl and examples/grpcurl-clone can ask */
 	uvo.loop = loop;
 	opts.io = protobuf_c_grpc2_io_system_new_uv(&uvo);

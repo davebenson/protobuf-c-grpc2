@@ -15,7 +15,7 @@ was found by reading it and has not been tested.
 | [Authentication](#authentication) | Supported |
 | [Benchmarking](#benchmarking) | Own stress test; not gRPC's benchmark harness |
 | [Cancellation](#cancellation) | Clients and streaming handlers |
-| [Compression](#compression) | Missing |
+| [Compression](#compression) | Supported (zlib plugin); not per call |
 | [Custom Backend Metrics](#custom-backend-metrics) | Missing |
 | [Custom Load Balancing Policies](#custom-load-balancing-policies) | Missing |
 | [Custom Name Resolution](#custom-name-resolution) | By hand |
@@ -126,17 +126,30 @@ Clients can cancel a call, and most handlers are told.
 
 [Guide](https://grpc.io/docs/guides/compression/)
 
-Not supported. A compressed message is rejected with `UNIMPLEMENTED`. Peers
-normally compress only when told to, so they interoperate; leave compression off
-on their side.
+Supported, through a plugin interface (`protobuf-c-grpc2-compress.h`) so that
+the core does not depend on zlib; `protobuf-c-grpc2-zlib` has `gzip` and
+`deflate`. One plugin serves clients and servers, in both directions.
+
+* **Receiving:** `compressors` in the client and server options are what is
+  understood; they go out in `grpc-accept-encoding`. A message in an encoding
+  that is not among them is answered with `UNIMPLEMENTED`, as when a message is
+  flagged compressed without any `grpc-encoding` (that is `INTERNAL`, as in
+  gRPC).
+* **Sending:** `send_compression` names the algorithm for requests (client) or
+  responses (server, and then only to a client that lists it). Messages under
+  `compression_min_size` (64 bytes), and those that do not get smaller, go as
+  they are.
+* **Safety:** the decompressed size is limited by `max_message_size`, while it
+  is being decompressed, so a small message cannot expand without bound.
+* Checked against grpc-go, both directions.
 
 **To improve**
 
-* `grpc-encoding` and `grpc-accept-encoding`, with gzip, through a compressor
-  plugin so that the core does not depend on zlib.
 * A per-call and per-message way to turn it off (compressing secrets beside
-  attacker-chosen data leaks them).
-* A limit on the *decompressed* size.
+  attacker-chosen data leaks them): now it is for a whole client or server.
+* A client does not retry with another algorithm when a server answers
+  `UNIMPLEMENTED` and lists what it reads in `grpc-accept-encoding`.
+* More algorithms (zstd, snappy) are only a plugin away.
 
 ## Custom Backend Metrics
 
@@ -531,7 +544,7 @@ Codes the library produces include:
 | `UNKNOWN` | a handler failed without saying how |
 | `DEADLINE_EXCEEDED` | the timeout passed |
 | `RESOURCE_EXHAUSTED` | a received message is over `max_message_size` |
-| `UNIMPLEMENTED` | no such service or method; wrong number of requests; compression |
+| `UNIMPLEMENTED` | no such service or method; wrong number of requests; an unknown `grpc-encoding` |
 | `INTERNAL` | a message would not parse, or could not be sent |
 | `UNAVAILABLE` | cannot connect, connection lost, backing off, too many streams |
 | `UNAUTHENTICATED` and others | credentials, authenticators, HTTP errors from proxies |
@@ -569,7 +582,7 @@ Ordered by risk to a user, then by what unblocks the most.
 | 4 | A log hook | debugging all of the above |
 | 5 | Queue calls over the stream limit; `uv` `TCP_NODELAY` | performance (both small) |
 | 6 | Health service; retry and wait-for-ready | |
-| 7 | Compression | |
+| 7 | Compression per call, and a retry after UNIMPLEMENTED | (the rest of compression is done) |
 | 8 | Resolver, load balancing, service config, hedging, backend metrics | large deployments |
 
 ### Since the review of November 2026
