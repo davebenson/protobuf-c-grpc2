@@ -1459,24 +1459,24 @@ parse_text(ProtobufCRegistry *registry, size_t len, const char *str, const char 
 	Text t = { str, len };
 	protobuf_c_boolean ok;
 
-	if (registry != NULL && ctx->o != NULL && ctx->o->n_import_dirs > 0) {
+	if (registry != NULL && !(ctx->o != NULL && ctx->o->ignore_imports)) {
 		ImportList il = { NULL, 0, 0 };
 		struct { const Text *t; ImportList *out; } sa = { &t, &il };
 		ProtobufCRegistryResult sr;
 		size_t i;
 
+		/* a text that cannot even be scanned is reported by the parse
+		 * proper, below, with its own positions */
 		ok = pc_reg__build(NULL, &sr, scan_front, &sa, 0);
-		if (!ok) {
-			memset(result, 0, sizeof *result);
-			result->allocator_ = protobuf_c_registry__allocator(registry);
-			result->code = sr.code;
-			result->line = sr.line;
-			result->column = sr.column;
-			result->byte_offset = sr.byte_offset;
-			snprintf(result->message, sizeof result->message, "%s", sr.message);
-			snprintf(result->file, sizeof result->file, "%s", name);
-		}
 		protobuf_c_registry_result_clear(&sr);
+		if (!ok) {
+			for (i = 0; i < il.n; i++)
+				free(il.v[i].name);
+			free(il.v);
+			il.v = NULL;
+			il.n = 0;
+			ok = 1;
+		}
 		for (i = 0; ok && i < il.n; i++) {
 			const char *imp = plain_name(il.v[i].name);
 			size_t k, ilen;
@@ -1537,10 +1537,10 @@ parse_text(ProtobufCRegistry *registry, size_t len, const char *str, const char 
 }
 
 protobuf_c_boolean
-protobuf_c_registry_parse_proto_string_ex(ProtobufCRegistry *registry,
-					  size_t str_len, const char *str,
-					  const ProtobufCRegistryParseOptions *options,
-					  ProtobufCRegistryResult *result)
+protobuf_c_registry_parse_proto_string(ProtobufCRegistry *registry,
+				       size_t str_len, const char *str,
+				       const ProtobufCRegistryParseOptions *options,
+				       ProtobufCRegistryResult *result)
 {
 	ProtobufCRegistryResult local;
 	LoadCtx ctx;
@@ -1557,14 +1557,6 @@ protobuf_c_registry_parse_proto_string_ex(ProtobufCRegistry *registry,
 	if (result == &local)
 		protobuf_c_registry_result_clear(&local);
 	return ok;
-}
-
-protobuf_c_boolean
-protobuf_c_registry_parse_proto_string(ProtobufCRegistry *registry,
-				       size_t str_len, const char *str,
-				       ProtobufCRegistryResult *result)
-{
-	return protobuf_c_registry_parse_proto_string_ex(registry, str_len, str, NULL, result);
 }
 
 protobuf_c_boolean

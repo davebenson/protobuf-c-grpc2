@@ -253,7 +253,7 @@ compare_with_generated(ProtobufCRegistry *gen, ProtobufCRegistry *dyn, const cha
 	ProtobufCRegistryResult r;
 	size_t i;
 
-	if (!protobuf_c_registry_parse_proto_string(dyn, len, text, &r))
+	if (!protobuf_c_registry_parse_proto_string(dyn, len, text, NULL, &r))
 		fprintf(stderr, "parse error %d at %zu:%zu: %s\n", (int) r.code, r.line, r.column, r.message);
 	test_assert(r.code == PROTOBUF_C_REGISTRY_OK && r.line == 0 && r.message[0] == '\0');
 	test_assert(r.n_messages == n_messages && r.n_enums == n_enums);
@@ -611,6 +611,10 @@ count_free(void *data, void *p)
 	free(p);
 }
 
+static const ProtobufCRegistryParseOptions ignore_imports = {
+	sizeof(ProtobufCRegistryParseOptions), 0, NULL, 1, NULL
+};
+
 /* Parse `text`; it must work. */
 static void
 parse_ok(ProtobufCRegistry *reg, const char *text, ProtobufCRegistryResult *r)
@@ -622,7 +626,8 @@ parse_ok(ProtobufCRegistry *reg, const char *text, ProtobufCRegistryResult *r)
 		protobuf_c_registry_result_clear(&local);
 		return;
 	}
-	if (!protobuf_c_registry_parse_proto_string(reg, strlen(text), text, r))
+	/* some texts have imports that are not there, which is fine here */
+	if (!protobuf_c_registry_parse_proto_string(reg, strlen(text), text, &ignore_imports, r))
 		fprintf(stderr, "unexpected error %d at %zu:%zu: %s\ntext: %s\n", (int) r->code,
 			r->line, r->column, r->message, text);
 	test_assert(r->code == PROTOBUF_C_REGISTRY_OK && r->message[0] == '\0');
@@ -648,7 +653,7 @@ parse_error(const char *text, ProtobufCRegistryErrorCode code, const char *where
 			col++;
 		}
 	}
-	test_assert(!protobuf_c_registry_parse_proto_string(reg, strlen(text), text, &r) ||
+	test_assert(!protobuf_c_registry_parse_proto_string(reg, strlen(text), text, NULL, &r) ||
 	       (fprintf(stderr, "no error for: %s\n", text), 0));
 	if (r.code != code || r.byte_offset != off || r.line != line || r.column != col)
 		fprintf(stderr, "for: %s\n got error %d at %zu:%zu (offset %zu): %s\nwant error %d at %zu:%zu (offset %zu)\n",
@@ -759,7 +764,7 @@ test_errors(void)
 
 		for (i = 0; i < 70; i++)
 			q += snprintf(q, 13, "message M { ");
-		test_assert(!protobuf_c_registry_parse_proto_string(NULL, strlen(deep), deep, &r));
+		test_assert(!protobuf_c_registry_parse_proto_string(NULL, strlen(deep), deep, NULL, &r));
 		test_assert(r.code == SYN && r.byte_offset == 65 * 12 && strstr(r.message, "deeply") != NULL);
 		protobuf_c_registry_result_clear(&r);
 		free(deep);
@@ -849,7 +854,7 @@ test_scoping(void)
 	{
 		const char *text = "package q; message A { optional a.b.X.Nope n = 1; }";
 
-		test_assert(!protobuf_c_registry_parse_proto_string(reg, strlen(text), text, &r));
+		test_assert(!protobuf_c_registry_parse_proto_string(reg, strlen(text), text, NULL, &r));
 		test_assert(r.code == PROTOBUF_C_REGISTRY_ERROR_UNRESOLVED);
 		protobuf_c_registry_result_clear(&r);
 	}
@@ -881,14 +886,14 @@ test_registry_behavior(void)
 	test_assert(protobuf_c_registry_find_namespace(reg, "lib") != NULL);
 
 	/* an error: nothing from the text is added, not even what was good */
-	test_assert(!protobuf_c_registry_parse_proto_string(reg, sizeof bad_text - 1, bad_text, &r));
+	test_assert(!protobuf_c_registry_parse_proto_string(reg, sizeof bad_text - 1, bad_text, NULL, &r));
 	test_assert(r.code == PROTOBUF_C_REGISTRY_ERROR_UNRESOLVED && r.line == 3);
 	test_assert(protobuf_c_registry_find_message(reg, "lib2.Fine") == NULL);
 	test_assert(protobuf_c_registry_find_namespace(reg, "lib2") == NULL);
 	protobuf_c_registry_result_clear(&r);
 
 	/* a conflict: the descriptors are there to look at, not in the registry */
-	test_assert(!protobuf_c_registry_parse_proto_string(reg, sizeof ok_text - 1, ok_text, &r));
+	test_assert(!protobuf_c_registry_parse_proto_string(reg, sizeof ok_text - 1, ok_text, NULL, &r));
 	test_assert(r.code == PROTOBUF_C_REGISTRY_ERROR_CONFLICT && r.line == 2 && r.column == 9);
 	test_assert(r.n_messages == 1 && r.n_enums == 1);
 	test_assert(strcmp(r.messages[0]->name, "lib.One") == 0 && r.messages[0] != one);
@@ -899,7 +904,7 @@ test_registry_behavior(void)
 	{
 		const char *mixed = "package lib; message Fresh {} message One {}";
 
-		test_assert(!protobuf_c_registry_parse_proto_string(reg, strlen(mixed), mixed, &r));
+		test_assert(!protobuf_c_registry_parse_proto_string(reg, strlen(mixed), mixed, NULL, &r));
 		test_assert(r.code == PROTOBUF_C_REGISTRY_ERROR_CONFLICT);
 		test_assert(protobuf_c_registry_find_message(reg, "lib.Fresh") == NULL);
 		protobuf_c_registry_result_clear(&r);
@@ -908,7 +913,7 @@ test_registry_behavior(void)
 	{
 		const char *clash = "package lib; enum One { O = 0; }";
 
-		test_assert(!protobuf_c_registry_parse_proto_string(reg, strlen(clash), clash, &r));
+		test_assert(!protobuf_c_registry_parse_proto_string(reg, strlen(clash), clash, NULL, &r));
 		test_assert(r.code == PROTOBUF_C_REGISTRY_ERROR_CONFLICT);
 		protobuf_c_registry_result_clear(&r);
 	}
@@ -923,18 +928,18 @@ test_registry_behavior(void)
 
 	/* a result is not needed */
 	test_assert(protobuf_c_registry_parse_proto_string(reg, sizeof "package n; message A {}" - 1,
-						      "package n; message A {}", NULL));
+						      "package n; message A {}", NULL, NULL));
 	test_assert(protobuf_c_registry_find_message(reg, "n.A") != NULL);
-	test_assert(!protobuf_c_registry_parse_proto_string(reg, 8, "message{", NULL));
-	test_assert(protobuf_c_registry_parse_proto_string(reg, 0, "", NULL));	/* nothing */
-	test_assert(protobuf_c_registry_parse_proto_string(reg, 4, "// x", NULL));
-	test_assert(protobuf_c_registry_parse_proto_string(reg, 0, NULL, NULL));
+	test_assert(!protobuf_c_registry_parse_proto_string(reg, 8, "message{", NULL, NULL));
+	test_assert(protobuf_c_registry_parse_proto_string(reg, 0, "", NULL, NULL));	/* nothing */
+	test_assert(protobuf_c_registry_parse_proto_string(reg, 4, "// x", NULL, NULL));
+	test_assert(protobuf_c_registry_parse_proto_string(reg, 0, NULL, NULL, NULL));
 
 	/* the text need not end in a NUL: only str_len bytes are read */
 	{
 		char tail[] = "message Cut {} message Other {}";
 
-		test_assert(protobuf_c_registry_parse_proto_string(reg, 14, tail, &r));
+		test_assert(protobuf_c_registry_parse_proto_string(reg, 14, tail, NULL, &r));
 		test_assert(r.n_messages == 1 && strcmp(r.messages[0]->name, "Cut") == 0);
 		protobuf_c_registry_result_clear(&r);
 	}
@@ -943,13 +948,13 @@ test_registry_behavior(void)
 	{
 		const char *t = "package nr; message A { optional B b = 1; } message B { repeated A a = 1; }";
 
-		test_assert(protobuf_c_registry_parse_proto_string(NULL, strlen(t), t, &r));
+		test_assert(protobuf_c_registry_parse_proto_string(NULL, strlen(t), t, NULL, &r));
 		test_assert(r.n_messages == 2 && r.messages[0]->fields[0].descriptor == r.messages[1]);
 		test_assert(r.messages[1]->fields[0].descriptor == r.messages[0]);
 		protobuf_c_registry_result_clear(&r);
 		/* a name of another text cannot be resolved */
 		t = "package nr; message A { optional lib.One b = 1; }";
-		test_assert(!protobuf_c_registry_parse_proto_string(NULL, strlen(t), t, &r));
+		test_assert(!protobuf_c_registry_parse_proto_string(NULL, strlen(t), t, NULL, &r));
 		test_assert(r.code == PROTOBUF_C_REGISTRY_ERROR_UNRESOLVED);
 		protobuf_c_registry_result_clear(&r);
 	}
@@ -1107,7 +1112,7 @@ test_memory(void)
 	/* and for a result of a failed text, a conflict, and no registry */
 	reg = protobuf_c_registry_new(&a);
 	parse_ok(reg, oom_text, NULL);
-	test_assert(!protobuf_c_registry_parse_proto_string(reg, sizeof oom_text - 1, oom_text, &r));
+	test_assert(!protobuf_c_registry_parse_proto_string(reg, sizeof oom_text - 1, oom_text, NULL, &r));
 	test_assert(r.code == PROTOBUF_C_REGISTRY_ERROR_CONFLICT && r.n_messages == 3);
 	protobuf_c_registry_result_clear(&r);
 	protobuf_c_registry_free(reg);
@@ -1120,7 +1125,7 @@ test_memory(void)
 		reg = protobuf_c_registry_new(&a);
 		if (reg != NULL) {
 			int ok = protobuf_c_registry_parse_proto_string(reg, sizeof oom_text - 1,
-									oom_text, &r);
+									oom_text, NULL, &r);
 
 			if (ok) {
 				n_ok++;
@@ -1147,7 +1152,7 @@ test_memory(void)
 		if (reg != NULL) {
 			c.fail_after = fail;
 			(void) protobuf_c_registry_parse_proto_string(reg, sizeof "message A { optional " - 1,
-							      "message A { optional ", NULL);
+							      "message A { optional ", NULL, NULL);
 			protobuf_c_registry_free(reg);
 		}
 		test_assert(c.live == 0);
@@ -1196,7 +1201,7 @@ test_fuzz(void)
 			default: if (pos > 0) { memmove(t + pos - 1, t + pos, n - pos); n--; } break;
 			}
 		}
-		ok = protobuf_c_registry_parse_proto_string(reg, n, t, &r);
+		ok = protobuf_c_registry_parse_proto_string(reg, n, t, NULL, &r);
 		if (ok) {
 			size_t i;
 
@@ -1284,7 +1289,7 @@ test_imports(void)
 
 	/* a text with imports: followed, once each, in two directories */
 	reg = protobuf_c_registry_new(NULL);
-	test_assert(protobuf_c_registry_parse_proto_string_ex(reg, strlen(main_text), main_text, &o, &r));
+	test_assert(protobuf_c_registry_parse_proto_string(reg, strlen(main_text), main_text, &o, &r));
 	protobuf_c_registry_result_clear(&r);
 	{
 		const ProtobufCMessageDescriptor *top = protobuf_c_registry_find_message(reg, "app.Top");
@@ -1307,11 +1312,24 @@ test_imports(void)
 	protobuf_c_registry_result_clear(&r);
 	protobuf_c_registry_free(reg);
 
-	/* without directories imports are ignored, as before: the types must be there */
+	/* by default there are no directories, so an import is not found: an error */
 	reg = protobuf_c_registry_new(NULL);
-	test_assert(!protobuf_c_registry_parse_proto_string(reg, strlen(main_text), main_text, &r));
-	test_assert(r.code == PROTOBUF_C_REGISTRY_ERROR_UNRESOLVED);
+	test_assert(!protobuf_c_registry_parse_proto_string(reg, strlen(main_text), main_text, NULL, &r));
+	test_assert(r.code == PROTOBUF_C_REGISTRY_ERROR_IMPORT && r.line == 3 &&
+		    strstr(r.message, "lib/base.proto") != NULL);
 	protobuf_c_registry_result_clear(&r);
+	/* ignoring them, the types must be there */
+	{
+		ProtobufCRegistryParseOptions ig = PROTOBUF_C_REGISTRY_PARSE_OPTIONS_INIT;
+
+		ig.ignore_imports = 1;
+		ig.import_dirs = dirs;		/* not looked at */
+		ig.n_import_dirs = 2;
+		test_assert(!protobuf_c_registry_parse_proto_string(reg, strlen(main_text), main_text, &ig, &r));
+		test_assert(r.code == PROTOBUF_C_REGISTRY_ERROR_UNRESOLVED);
+		protobuf_c_registry_result_clear(&r);
+		test_assert(protobuf_c_registry_find_message(reg, "lib.Base") == NULL);
+	}
 	protobuf_c_registry_free(reg);
 
 	/* a file asked for with a relative-to-directory name that is not there */
@@ -1339,7 +1357,7 @@ test_imports(void)
 	{
 		const char *t = "import \"google/protobuf/timestamp.proto\"; message G { optional int32 n = 1; }";
 
-		if (!protobuf_c_registry_parse_proto_string_ex(reg, strlen(t), t, &o, &r))
+		if (!protobuf_c_registry_parse_proto_string(reg, strlen(t), t, &o, &r))
 			fprintf(stderr, "%d %s: %s\n", r.code, r.file, r.message);
 		test_assert(r.code == 0);
 		protobuf_c_registry_result_clear(&r);

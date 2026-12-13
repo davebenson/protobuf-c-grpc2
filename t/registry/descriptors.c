@@ -123,7 +123,12 @@ test_parser_services(const uint8_t *data, size_t len)
 	uint8_t *text = read_all(SRCDIR "/t/registry/svc.proto", &tlen);
 
 	test_assert(protobuf_c_registry_add_message_deep(r, &pt2__defaults__descriptor));
-	protobuf_c_registry_parse_proto_string(r, tlen, (const char *) text, &res);
+	{	/* its types are in the registry already */
+		ProtobufCRegistryParseOptions po = PROTOBUF_C_REGISTRY_PARSE_OPTIONS_INIT;
+
+		po.ignore_imports = 1;
+		protobuf_c_registry_parse_proto_string(r, tlen, (const char *) text, &po, &res);
+	}
 	show(&res);
 	test_assert(res.code == PROTOBUF_C_REGISTRY_OK);
 	test_assert(res.n_services == 1 && res.services[0]->n_methods == 4);

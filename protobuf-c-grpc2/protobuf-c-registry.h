@@ -328,7 +328,7 @@ protobuf_c_registry_namespace_foreach_service(const ProtobufCRegistryNamespace *
 ~~~{.c}
 ProtobufCRegistryResult result;
 
-if (!protobuf_c_registry_parse_proto_string(reg, strlen(text), text, &result))
+if (!protobuf_c_registry_parse_proto_string(reg, strlen(text), text, NULL, &result))
         fprintf(stderr, "line %zu, column %zu: %s\n", result.line, result.column,
                 result.message);
 else
@@ -340,9 +340,9 @@ protobuf_c_registry_result_clear(&result);
  * The descriptors are added to the registry only if the whole text is good
  * (all or nothing); the registry then owns them, and they live as long as it
  * does. The names the text uses that it does not define are looked up in the
- * registry, so a text can build on what was added before. `import` is followed
- * only if the options (see ::ProtobufCRegistryParseOptions) list directories
- * to look for the files in: by default it is accepted and ignored.
+ * registry, so a text can build on what was added before. `import` is followed,
+ * through the directories of the options (see ::ProtobufCRegistryParseOptions);
+ * one that is not found is an error, unless the options say to ignore imports.
  *
  * **Supported**: `syntax = "proto2"` and `"proto3"` (the default is proto2),
  * `package`, messages (nested too), enums (with `allow_alias`), fields of all
@@ -436,73 +436,70 @@ typedef struct ProtobufCRegistryResult {
 } ProtobufCRegistryResult;
 
 /**
- * Parse the `str_len` bytes at `str` as a .proto file and, if it is good,
- * add the messages and enums it defines to `registry` (see above). Returns
- * true if that worked. If not, it returns false, nothing is added, and
- * `result` says why (and, if it is a conflict with the registry, what was
- * parsed). A refused text leaves the registry as it was, except that, if
- * memory runs out while it is being added, some of its descriptors may be
- * there (they are then owned by the registry, and stay valid).
+ * Options of protobuf_c_registry_parse_proto_string() and
+ * protobuf_c_registry_parse_proto_file() (NULL: all defaults).
  *
- * `registry` may be NULL, to check a text: names that it does not define
- * cannot then be resolved, and the descriptors belong to `result`. `result`
- * may be NULL if you do not want it.
- */
-PROTOBUF_C__API
-protobuf_c_boolean
-protobuf_c_registry_parse_proto_string(ProtobufCRegistry *registry,
-				       size_t str_len, const char *str,
-				       ProtobufCRegistryResult *result);
-
-/**
- * Options of protobuf_c_registry_parse_proto_string_ex() and
- * protobuf_c_registry_parse_proto_file().
+ * Each `import "a/b.proto"` is looked for as `<dir>/a/b.proto` in the
+ * directories `import_dirs`, in order, as protoc's `-I` and grpcurl's
+ * `-import-path` do, and is parsed into the same registry before the file that
+ * imports it. Each file is parsed only once: the registry remembers the
+ * names, so a file that two others import, or that an earlier call parsed, is
+ * not read again. The imports of the imports are followed; `public` and `weak`
+ * are treated as plain imports, and every type of the registry is visible to
+ * every file, whatever it imports.
  *
- * With `n_import_dirs` 0 (the default) `import` is not followed: the types
- * that a file uses from others must be in the registry already. With
- * directories, as protoc's `-I` or grpcurl's `-import-path`, each `import
- * "a/b.proto"` is looked for as `<dir>/a/b.proto`, in the order of the list,
- * parsed into the same registry before the file that imports it, and only
- * once: a file that was already parsed into the registry (by that name) is not
- * read again, which is also how two files that import the same one both
- * work. The imports of the imports are followed. `public` and `weak` are
- * treated as plain imports; every type of the registry is visible to every
- * file, whatever it imports.
+ * An import that is not found (and by default there are no directories, so
+ * none is) is a ::PROTOBUF_C_REGISTRY_ERROR_IMPORT, as are import cycles. Two
+ * exceptions: with `ignore_imports` set, imports are not looked at, and the
+ * types that a file uses must be in the registry already; and `google/protobuf/`
+ * imports that are not found in the directories are taken to be provided by the
+ * registry (as the well-known types of generated code are), a type missing
+ * from it being an ::PROTOBUF_C_REGISTRY_ERROR_UNRESOLVED as usual. A registry
+ * of NULL cannot follow imports, and ignores them.
  *
  * Files that are imported and good stay in the registry when the file that
- * imports them is refused (they are what they are). An import that is not
- * found is ::PROTOBUF_C_REGISTRY_ERROR_IMPORT, except for `google/protobuf/`
- * files not found in the directories: those are taken to be in the registry
- * already (as the well-known types of generated code are), and a type missing
- * from it is then an ::PROTOBUF_C_REGISTRY_ERROR_UNRESOLVED as usual. Import
- * cycles are an error. A registry of NULL cannot follow imports.
+ * imports them is refused (they are what they are).
  */
 typedef struct ProtobufCRegistryParseOptions {
 	/** sizeof(ProtobufCRegistryParseOptions). */
 	size_t struct_size;
-	/** Directories to look for imported files in (copied, not retained). */
+	/** Directories to look for imported files in (not retained). */
 	size_t n_import_dirs;
 	const char *const *import_dirs;
-	/** protobuf_c_registry_parse_proto_string_ex() only: how the text is
+	/** Do not follow imports, and do not complain of them. */
+	protobuf_c_boolean ignore_imports;
+	/** protobuf_c_registry_parse_proto_string() only: how the text is
 	 *  named in ::ProtobufCRegistryResult::file and in import cycles
-	 *  (NULL: "" ). */
+	 *  (NULL: ""). */
 	const char *file_name;
 } ProtobufCRegistryParseOptions;
 
 #define PROTOBUF_C_REGISTRY_PARSE_OPTIONS_INIT \
 	{ sizeof(ProtobufCRegistryParseOptions) }
 
-/** As protobuf_c_registry_parse_proto_string(), with options (NULL: the
- *  defaults). */
+/**
+ * Parse the `str_len` bytes at `str` as a .proto file and, if it is good,
+ * add the messages, enums and services it defines to `registry` (see above),
+ * after those of the files it imports. Returns true if that worked. If not, it
+ * returns false, nothing of this text is added, and `result` says why (and, if
+ * it is a conflict with the registry, what was parsed). A refused text
+ * leaves the registry as it was (but for the imports, see above), except that,
+ * if memory runs out while it is being added, some of its descriptors may be
+ * there (they are then owned by the registry, and stay valid).
+ *
+ * `registry` may be NULL, to check a text: names that it does not define
+ * cannot then be resolved, imports are ignored, and the descriptors belong to
+ * `result`. `result` may be NULL if you do not want it.
+ */
 PROTOBUF_C__API
 protobuf_c_boolean
-protobuf_c_registry_parse_proto_string_ex(ProtobufCRegistry *registry,
-					  size_t str_len, const char *str,
-					  const ProtobufCRegistryParseOptions *options,
-					  ProtobufCRegistryResult *result);
+protobuf_c_registry_parse_proto_string(ProtobufCRegistry *registry,
+				       size_t str_len, const char *str,
+				       const ProtobufCRegistryParseOptions *options,
+				       ProtobufCRegistryResult *result);
 
 /**
- * Read the .proto file `name` and parse it as protobuf_c_registry_parse_proto_string_ex()
+ * Read the .proto file `name` and parse it as protobuf_c_registry_parse_proto_string()
  * does, following its imports as the options say. The file is looked for as
  * `<dir>/<name>` in each import directory and then as `name` itself (a path
  * under an import directory is turned into the name relative to it, so that
