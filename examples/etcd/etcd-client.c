@@ -3,7 +3,23 @@
  * client API is gRPC. One operation per run, on the poll adapter, over a
  * cleartext connection (etcd's default):
  *
- *   etcd-client [-p PORT] [-h HOST] COMMAND ARGS...
+ *   etcd-client [OPTIONS] COMMAND ARGS...
+ *
+ * Options:
+ *   -h HOST, -p PORT   the server (default 127.0.0.1:2379)
+ *   --ca FILE          use TLS, and verify the server against these CA
+ *                      certificates (the name checked is HOST)
+ *   --cert FILE --key FILE
+ *                      with --ca: present this client certificate (mutual TLS,
+ *                      as etcd with --client-cert-auth wants)
+ *   -t MS              give every call a deadline of MS milliseconds (default:
+ *                      none, which a watch needs)
+ *   -u USER            log in as an etcd user, with the password in the
+ *                      environment variable ETCD_PASSWORD (not on the command
+ *                      line, where others can see it): the token that etcd's
+ *                      Authenticate call gives is sent with every other call
+ *                      (call credentials). The library only sends credentials
+ *                      over TLS, so this needs --ca.
  *
  *   put KEY VALUE [LEASE_ID]   store a value, optionally tied to a lease
  *   get KEY [--prefix]         print KEY=VALUE for the key, or those with the prefix
@@ -16,6 +32,10 @@
  *                              happen, until N events (default 1) have come: a
  *                              bidirectional stream, canceled when it is done
  *
+ *   user-add NAME PASSWORD | role-add NAME | user-grant-role USER ROLE
+ *   role-grant-permission ROLE read|write|readwrite KEY [--prefix]
+ *   auth-enable        make etcd require a login (the user "root" must exist)
+ *
  * The exit status is 0 if the operation succeeded. Defaults: 127.0.0.1:2379.
  * examples/etcd/smoke-test.sh runs it against etcd in a container.
  */
@@ -25,6 +45,9 @@
 #include <string.h>
 
 #include <protobuf-c-grpc2/protobuf-c-grpc2-poll.h>
+#ifdef HAVE_OPENSSL
+#include <protobuf-c-grpc2/protobuf-c-grpc2-openssl.h>
+#endif
 
 #include "etcd.svc.pb-c.h"
 
@@ -32,6 +55,8 @@ static ProtobufCGrpc2Client *client;
 static ProtobufCGrpc2IoSystem *io;
 static ProtobufCGrpc2PollLoop *loop;
 static int failed = 1;
+static ProtobufCAsyncSvc *auth_svc;
+static uint64_t deadline_ms;
 static bool finished;
 
 static void
@@ -62,6 +87,107 @@ report(const ProtobufCError *error)
 		protobuf_c_grpc2_status_name(error->code),
 		error->message ? ": " : "", error->message ? error->message : "");
 	return 1;
+}
+
+/* ---- login: call credentials that get etcd's token ---- */
+
+typedef struct Waiter Waiter;
+struct Waiter {
+	Waiter *next;
+	ProtobufCGrpc2CredentialsDone done;
+	void *done_data;
+};
+
+typedef struct {
+	ProtobufCGrpc2CallCredentials base;	/* must be first */
+	const char *user, *password;
+	char *token;
+	bool fetching;
+	Waiter *waiters;
+	ProtobufCAsyncSvc *auth;		/* to call Authenticate on */
+} EtcdLogin;
+
+static void
+login_answer_all(EtcdLogin *l, ProtobufCErrorCode status, const char *message)
+{
+	ProtobufCGrpc2Header h = { "token", l->token };
+	Waiter *w = l->waiters;
+
+	l->waiters = NULL;
+	while (w != NULL) {
+		Waiter *next = w->next;
+
+		if (status == PROTOBUF_C_ERROR_OK)
+			w->done(w->done_data, status, NULL, &h, 1);
+		else
+			w->done(w->done_data, status, message, NULL, 0);
+		free(w);
+		w = next;
+	}
+}
+
+static void
+on_authenticated(const Etcdserverpb__AuthenticateResponse *r,
+		 const ProtobufCError *error, void *data)
+{
+	EtcdLogin *l = data;
+
+	l->fetching = false;
+	if (r != NULL && r->token != NULL && r->token[0] != '\0') {
+		l->token = strdup(r->token);
+		login_answer_all(l, PROTOBUF_C_ERROR_OK, NULL);
+	} else {
+		/* the message never has the password in it */
+		login_answer_all(l, PROTOBUF_C_ERROR_UNAUTHENTICATED,
+				 error != NULL && error->message != NULL
+				 ? error->message : "login failed");
+	}
+}
+
+static void
+login_get(ProtobufCGrpc2CallCredentials *self, ProtobufCGrpc2IoSystem *io_,
+	  const ProtobufCGrpc2AuthCallInfo *info, ProtobufCGrpc2CredentialsDone done,
+	  void *done_data)
+{
+	EtcdLogin *l = (EtcdLogin *) self;
+	Waiter *w;
+
+	(void) io_;
+	/* the login call itself carries no token */
+	if (info != NULL && info->method != NULL &&
+	    strcmp(info->method->name, "Authenticate") == 0) {
+		done(done_data, PROTOBUF_C_ERROR_OK, NULL, NULL, 0);
+		return;
+	}
+	if (l->token != NULL) {
+		ProtobufCGrpc2Header h = { "token", l->token };
+
+		done(done_data, PROTOBUF_C_ERROR_OK, NULL, &h, 1);
+		return;
+	}
+	w = malloc(sizeof *w);
+	w->done = done;
+	w->done_data = done_data;
+	w->next = l->waiters;		/* the order does not matter */
+	l->waiters = w;
+	if (!l->fetching) {
+		Etcdserverpb__AuthenticateRequest req = ETCDSERVERPB__AUTHENTICATE_REQUEST__INIT;
+
+		l->fetching = true;
+		req.name = (char *) l->user;
+		req.password = (char *) l->password;
+		etcdserverpb__auth__async_svc__authenticate(l->auth, &req,
+							    on_authenticated, l);
+	}
+}
+
+static void
+login_destroy(ProtobufCGrpc2CallCredentials *self)
+{
+	EtcdLogin *l = (EtcdLogin *) self;
+
+	free(l->token);		/* (a real program would wipe it) */
+	free(l);
 }
 
 static ProtobufCBinaryData
@@ -141,6 +267,22 @@ on_grant(const Etcdserverpb__LeaseGrantResponse *r, const ProtobufCError *error,
 		printf("lease %" PRId64 " ttl %" PRId64 "\n", r->id, r->ttl);
 	finish(report(error));
 }
+
+/* The admin calls answer with a header only: one callback for each type. */
+#define ADMIN_CALLBACK(name, type)					\
+	static void							\
+	name(const type *response, const ProtobufCError *error, void *d)\
+	{								\
+		(void) d;						\
+		if (response != NULL)					\
+			puts("OK");					\
+		finish(report(error));					\
+	}
+ADMIN_CALLBACK(on_auth_enable, Etcdserverpb__AuthEnableResponse)
+ADMIN_CALLBACK(on_user_add, Etcdserverpb__AuthUserAddResponse)
+ADMIN_CALLBACK(on_role_add, Etcdserverpb__AuthRoleAddResponse)
+ADMIN_CALLBACK(on_grant_role, Etcdserverpb__AuthUserGrantRoleResponse)
+ADMIN_CALLBACK(on_grant_permission, Etcdserverpb__AuthRoleGrantPermissionResponse)
 
 /* ---- the streams ---- */
 
@@ -251,9 +393,12 @@ static void
 usage(void)
 {
 	fprintf(stderr,
-		"usage: etcd-client [-h HOST] [-p PORT] COMMAND\n"
+		"usage: etcd-client [-h HOST] [-p PORT] [-t MS] [--ca FILE [--cert FILE --key FILE]]\n"
+		"                   [-u USER (password in ETCD_PASSWORD)] COMMAND\n"
 		"  put KEY VALUE [LEASE_ID] | get KEY [--prefix] | del KEY [--prefix]\n"
-		"  lease-grant TTL | keepalive LEASE_ID [N] | watch KEY [--prefix] [N]\n");
+		"  lease-grant TTL | keepalive LEASE_ID [N] | watch KEY [--prefix] [N]\n"
+		"  user-add NAME PASSWORD | role-add NAME | user-grant-role USER ROLE\n"
+		"  role-grant-permission ROLE read|write|readwrite KEY [--prefix] | auth-enable\n");
 	exit(2);
 }
 
@@ -266,6 +411,14 @@ run(const char *cmd, int argc, char **argv)
 		client, &etcdserverpb__watch__svc_descriptor);
 	ProtobufCAsyncSvc *lease = protobuf_c_grpc2_client_get_service(
 		client, &etcdserverpb__lease__svc_descriptor);
+	ProtobufCAsyncSvc *auth = auth_svc;
+
+	if (deadline_ms != 0) {
+		protobuf_c_grpc2_client_service_set_timeout_ms(kv, deadline_ms);
+		protobuf_c_grpc2_client_service_set_timeout_ms(watch, deadline_ms);
+		protobuf_c_grpc2_client_service_set_timeout_ms(lease, deadline_ms);
+		protobuf_c_grpc2_client_service_set_timeout_ms(auth, deadline_ms);
+	}
 	bool prefix = argc > 1 && strcmp(argv[argc - 1], "--prefix") == 0;
 
 	if (strcmp(cmd, "put") == 0 && (argc == 2 || argc == 3)) {
@@ -329,30 +482,112 @@ run(const char *cmd, int argc, char **argv)
 		req.request_union_case = ETCDSERVERPB__WATCH_REQUEST__REQUEST_UNION_CREATE_REQUEST;
 		req.create_request = &create;
 		protobuf_c_push_stream_message(requests, &req.base);
+	} else if (strcmp(cmd, "user-add") == 0 && argc == 2) {
+		Etcdserverpb__AuthUserAddRequest req = ETCDSERVERPB__AUTH_USER_ADD_REQUEST__INIT;
+
+		req.name = argv[0];
+		req.password = argv[1];
+		etcdserverpb__auth__async_svc__user_add(auth, &req, on_user_add, NULL);
+	} else if (strcmp(cmd, "role-add") == 0 && argc == 1) {
+		Etcdserverpb__AuthRoleAddRequest req = ETCDSERVERPB__AUTH_ROLE_ADD_REQUEST__INIT;
+
+		req.name = argv[0];
+		etcdserverpb__auth__async_svc__role_add(auth, &req, on_role_add, NULL);
+	} else if (strcmp(cmd, "user-grant-role") == 0 && argc == 2) {
+		Etcdserverpb__AuthUserGrantRoleRequest req = ETCDSERVERPB__AUTH_USER_GRANT_ROLE_REQUEST__INIT;
+
+		req.user = argv[0];
+		req.role = argv[1];
+		etcdserverpb__auth__async_svc__user_grant_role(auth, &req, on_grant_role, NULL);
+	} else if (strcmp(cmd, "role-grant-permission") == 0 && argc >= 3 && argc <= 4) {
+		Etcdserverpb__AuthRoleGrantPermissionRequest req =
+			ETCDSERVERPB__AUTH_ROLE_GRANT_PERMISSION_REQUEST__INIT;
+		Etcdserverpb__Permission perm = ETCDSERVERPB__PERMISSION__INIT;
+
+		req.name = argv[0];
+		if (strcmp(argv[1], "read") == 0)
+			perm.permtype = ETCDSERVERPB__PERMISSION__TYPE__READ;
+		else if (strcmp(argv[1], "write") == 0)
+			perm.permtype = ETCDSERVERPB__PERMISSION__TYPE__WRITE;
+		else if (strcmp(argv[1], "readwrite") == 0)
+			perm.permtype = ETCDSERVERPB__PERMISSION__TYPE__READWRITE;
+		else
+			usage();
+		perm.key = bin(argv[2]);
+		if (prefix)
+			perm.range_end = prefix_end(argv[2]);
+		req.perm = &perm;
+		etcdserverpb__auth__async_svc__role_grant_permission(auth, &req, on_grant_permission, NULL);
+	} else if (strcmp(cmd, "auth-enable") == 0 && argc == 0) {
+		Etcdserverpb__AuthEnableRequest req = ETCDSERVERPB__AUTH_ENABLE_REQUEST__INIT;
+
+		etcdserverpb__auth__async_svc__auth_enable(auth, &req, on_auth_enable, NULL);
 	} else {
 		usage();
 	}
 }
+
+#ifdef HAVE_OPENSSL
+/* TLS: verify the server against `ca`, and present a client certificate if
+ * `cert` is given. */
+static ProtobufCGrpc2SecureTransportSystem *
+make_tls(const char *ca, const char *cert, const char *key)
+{
+	ProtobufCGrpc2OpensslOptions so = PROTOBUF_C_GRPC2_OPENSSL_OPTIONS_INIT;
+	ProtobufCGrpc2SecureTransportSystem *sts;
+	SSL_CTX *ctx = SSL_CTX_new(TLS_client_method());
+
+	if (ctx == NULL || SSL_CTX_load_verify_locations(ctx, ca, NULL) != 1) {
+		fprintf(stderr, "etcd-client: cannot load the CA file %s\n", ca);
+		exit(2);
+	}
+	SSL_CTX_set_verify(ctx, SSL_VERIFY_PEER, NULL);
+	if (cert != NULL &&
+	    (SSL_CTX_use_certificate_chain_file(ctx, cert) != 1 ||
+	     SSL_CTX_use_PrivateKey_file(ctx, key, SSL_FILETYPE_PEM) != 1)) {
+		fprintf(stderr, "etcd-client: cannot load the client certificate and key\n");
+		exit(2);
+	}
+	so.ctx = ctx;
+	sts = protobuf_c_grpc2_secure_transport_system_new_openssl(&so);
+	SSL_CTX_free(ctx);	/* the transport has its own reference */
+	return sts;
+}
+#endif
 
 int
 main(int argc, char **argv)
 {
 	ProtobufCGrpc2ClientOptions o = PROTOBUF_C_GRPC2_CLIENT_OPTIONS_INIT;
 	ProtobufCGrpc2PollOptions po = PROTOBUF_C_GRPC2_POLL_OPTIONS_INIT;
-	const char *host = "127.0.0.1";
+	const char *host = "127.0.0.1", *ca = NULL, *cert = NULL, *key = NULL, *user = NULL;
 	unsigned port = 2379;
+	uint64_t timeout_ms = 0;
+	EtcdLogin *login = NULL;
 
-	while (argc > 2 && argv[1][0] == '-' && argv[1][1] != '\0' && argv[1][2] == '\0') {
-		if (argv[1][1] == 'p')
-			port = (unsigned) atoi(argv[2]);
-		else if (argv[1][1] == 'h')
-			host = argv[2];
+	while (argc > 2 && argv[1][0] == '-') {
+		const char *opt = argv[1], *val = argv[2];
+
+		if (strcmp(opt, "-p") == 0)
+			port = (unsigned) atoi(val);
+		else if (strcmp(opt, "-h") == 0)
+			host = val;
+		else if (strcmp(opt, "-u") == 0)
+			user = val;
+		else if (strcmp(opt, "-t") == 0)
+			timeout_ms = (uint64_t) atoll(val);
+		else if (strcmp(opt, "--ca") == 0)
+			ca = val;
+		else if (strcmp(opt, "--cert") == 0)
+			cert = val;
+		else if (strcmp(opt, "--key") == 0)
+			key = val;
 		else
 			usage();
 		argc -= 2;
 		argv += 2;
 	}
-	if (argc < 2)
+	if (argc < 2 || (cert != NULL) != (key != NULL) || (cert != NULL && ca == NULL))
 		usage();
 	loop = protobuf_c_grpc2_poll_loop_new();
 	po.loop = loop;
@@ -361,9 +596,37 @@ main(int argc, char **argv)
 	o.host = host;
 	o.port = port;
 	o.io = io;
+	if (ca != NULL) {
+#ifdef HAVE_OPENSSL
+		o.secure_transport = make_tls(ca, cert, key);
+#else
+		fprintf(stderr, "etcd-client: built without OpenSSL: no TLS\n");
+		return 2;
+#endif
+	}
+	if (user != NULL) {
+		const char *pw = getenv("ETCD_PASSWORD");
+
+		if (pw == NULL || ca == NULL) {
+			fprintf(stderr, "etcd-client: -u needs --ca (credentials are only sent "
+				"over TLS) and the password in ETCD_PASSWORD\n");
+			return 2;
+		}
+		login = calloc(1, sizeof *login);
+		login->base.get = login_get;
+		login->base.destroy = login_destroy;
+		login->user = user;
+		login->password = pw;
+		o.credentials = &login->base;
+	}
 	client = protobuf_c_grpc2_client_new(&o);
 	if (client == NULL)
 		return 1;
+	auth_svc = protobuf_c_grpc2_client_get_service(
+		client, &etcdserverpb__auth__svc_descriptor);
+	if (login != NULL)
+		login->auth = auth_svc;
+	deadline_ms = timeout_ms;
 	run(argv[1], argc - 2, argv + 2);
 	protobuf_c_grpc2_poll_loop_run(loop);
 	io->destroy(io);

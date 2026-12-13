@@ -146,3 +146,80 @@ service Lease {
   rpc LeaseGrant(LeaseGrantRequest) returns (LeaseGrantResponse);
   rpc LeaseKeepAlive(stream LeaseKeepAliveRequest) returns (stream LeaseKeepAliveResponse);
 }
+
+// ---- Auth: users, roles and the token that authenticates a call ----
+//
+// With auth enabled every call must carry the token that Authenticate gave, in
+// the "token" request header.
+
+message AuthEnableRequest {
+}
+
+message AuthEnableResponse {
+  ResponseHeader header = 1;
+}
+
+message AuthenticateRequest {
+  string name = 1;
+  string password = 2;
+}
+
+message AuthenticateResponse {
+  ResponseHeader header = 1;
+  string token = 2;
+}
+
+message AuthUserAddRequest {
+  string name = 1;
+  string password = 2;
+}
+
+message AuthUserAddResponse {
+  ResponseHeader header = 1;
+}
+
+message AuthRoleAddRequest {
+  string name = 1;
+}
+
+message AuthRoleAddResponse {
+  ResponseHeader header = 1;
+}
+
+message AuthUserGrantRoleRequest {
+  string user = 1;
+  string role = 2;
+}
+
+message AuthUserGrantRoleResponse {
+  ResponseHeader header = 1;
+}
+
+message Permission {
+  enum Type {
+    READ = 0;
+    WRITE = 1;
+    READWRITE = 2;
+  }
+  Type permType = 1;
+  bytes key = 2;
+  bytes range_end = 3;
+}
+
+message AuthRoleGrantPermissionRequest {
+  string name = 1;
+  Permission perm = 2;
+}
+
+message AuthRoleGrantPermissionResponse {
+  ResponseHeader header = 1;
+}
+
+service Auth {
+  rpc AuthEnable(AuthEnableRequest) returns (AuthEnableResponse);
+  rpc Authenticate(AuthenticateRequest) returns (AuthenticateResponse);
+  rpc UserAdd(AuthUserAddRequest) returns (AuthUserAddResponse);
+  rpc RoleAdd(AuthRoleAddRequest) returns (AuthRoleAddResponse);
+  rpc UserGrantRole(AuthUserGrantRoleRequest) returns (AuthUserGrantRoleResponse);
+  rpc RoleGrantPermission(AuthRoleGrantPermissionRequest) returns (AuthRoleGrantPermissionResponse);
+}

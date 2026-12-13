@@ -1018,6 +1018,10 @@ if(BUILD_EXAMPLES AND POLL_FOUND AND PROTOC AND PROTOC_GEN_C)
   target_include_directories(etcd-client PRIVATE
     ${CMAKE_CURRENT_BINARY_DIR}/examples/etcd)
   target_link_libraries(etcd-client protobuf-c-grpc2-poll)
+  if(OPENSSL_FOUND)
+    target_link_libraries(etcd-client protobuf-c-grpc2-openssl)
+    target_compile_definitions(etcd-client PRIVATE HAVE_OPENSSL=1)
+  endif()
   # runs etcd in a container: skipped (exit 77) where there is no docker
   add_test(NAME examples-etcd
     COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/examples/etcd/smoke-test.sh

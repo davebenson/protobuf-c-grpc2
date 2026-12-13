@@ -1118,6 +1118,10 @@ examples_etcd_etcd_client_SOURCES = examples/etcd/etcd-client.c
 nodist_examples_etcd_etcd_client_SOURCES = examples/etcd/etcd.pb-c.c examples/etcd/etcd.svc.pb-c.c examples/etcd/etcd.pb-c.h examples/etcd/etcd.svc.pb-c.h
 examples_etcd_etcd_client_CPPFLAGS = $(AM_CPPFLAGS) -I$(srcdir)/examples/etcd -I$(builddir)/examples/etcd
 examples_etcd_etcd_client_LDADD = libprotobuf-c-grpc2.la $(PROTOBUF_C_LIBS)
+if EXAMPLES_OPENSSL
+examples_etcd_etcd_client_CPPFLAGS += -DHAVE_OPENSSL=1 $(OPENSSL_CFLAGS)
+examples_etcd_etcd_client_LDADD += libprotobuf-c-grpc2-openssl.la $(OPENSSL_LIBS)
+endif
 TESTS += examples/etcd/smoke-test.sh
 BUILT_SOURCES += examples/etcd/etcd.pb-c.c examples/etcd/etcd.svc.pb-c.c examples/etcd/etcd.pb-c.h examples/etcd/etcd.svc.pb-c.h
 CLEANFILES += examples/etcd/etcd.pb-c.c examples/etcd/etcd.svc.pb-c.c examples/etcd/etcd.pb-c.h examples/etcd/etcd.svc.pb-c.h
