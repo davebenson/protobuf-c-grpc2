@@ -1135,6 +1135,14 @@ poll_run_in_background(ProtobufCGrpc2IoSystem *io, void *(*run)(void *),
 							 done, done_data);
 }
 
+static void
+poll_describe_error(ProtobufCGrpc2IoSystem *io, int error,
+		  ProtobufCGrpc2IoFailure *out, char *buf, size_t size)
+{
+	(void) io;
+	protobuf_c_grpc2_io_describe_posix_error("poll", error, out, buf, size);
+}
+
 ProtobufCGrpc2IoSystem *
 protobuf_c_grpc2_io_system_new_poll(const ProtobufCGrpc2PollOptions *options)
 {
@@ -1168,6 +1176,7 @@ protobuf_c_grpc2_io_system_new_poll(const ProtobufCGrpc2PollOptions *options)
 	io->base.ref = poll_ref;
 	io->base.post = poll_post;
 	io->base.run_in_background = poll_run_in_background;
+	io->base.describe_error = poll_describe_error;
 	io->pool_size = o.thread_pool_size;
 	io->base.run_once = poll_io_run_once;
 	io->refs = 1;

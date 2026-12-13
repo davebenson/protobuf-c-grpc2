@@ -1326,6 +1326,14 @@ uring_run_in_background(ProtobufCGrpc2IoSystem *io, void *(*run)(void *),
 							 done, done_data);
 }
 
+static void
+uring_describe_error(ProtobufCGrpc2IoSystem *io, int error,
+		  ProtobufCGrpc2IoFailure *out, char *buf, size_t size)
+{
+	(void) io;
+	protobuf_c_grpc2_io_describe_posix_error("uring", error, out, buf, size);
+}
+
 ProtobufCGrpc2IoSystem *
 protobuf_c_grpc2_io_system_new_uring(const ProtobufCGrpc2UringOptions *options)
 {
@@ -1356,6 +1364,7 @@ protobuf_c_grpc2_io_system_new_uring(const ProtobufCGrpc2UringOptions *options)
 	io->base.ref = uring_ref;
 	io->base.post = uring_post;
 	io->base.run_in_background = uring_run_in_background;
+	io->base.describe_error = uring_describe_error;
 	io->pool_size = o.thread_pool_size;
 	io->refs = 1;
 	io->floating = true;

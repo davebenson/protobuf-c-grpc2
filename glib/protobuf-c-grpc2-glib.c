@@ -1050,6 +1050,30 @@ glib_destroy(ProtobufCGrpc2IoSystem *io)
 	free(p);
 }
 
+static void
+glib_describe_error(ProtobufCGrpc2IoSystem *io, int error,
+		    ProtobufCGrpc2IoFailure *out, char *buf, size_t size)
+{
+	(void) io;
+	if (error <= -1000) {		/* -1000 - G_RESOLVER_ERROR_* */
+		static const char *const names[] = {
+			"host not found", "temporary failure in name resolution",
+			"internal resolver error"
+		};
+		int code = -(error + 1000);
+
+		out->adapter = "glib";
+		out->operation = PROTOBUF_C_GRPC2_IO_RESOLVE;
+		out->code = error;
+		out->os_errno = 0;
+		out->message = buf;
+		snprintf(buf, size, "%s", code >= 0 && code < 3 ? names[code]
+			 : "name resolution failed");
+		return;
+	}
+	protobuf_c_grpc2_io_describe_posix_error("glib", error, out, buf, size);
+}
+
 ProtobufCGrpc2IoSystem *
 protobuf_c_grpc2_io_system_new_glib(const ProtobufCGrpc2GlibOptions *options)
 {
@@ -1081,6 +1105,7 @@ protobuf_c_grpc2_io_system_new_glib(const ProtobufCGrpc2GlibOptions *options)
 	io->base.ref = glib_ref;
 	io->base.post = glib_post;
 	io->base.run_in_background = glib_run_in_background;
+	io->base.describe_error = glib_describe_error;
 	io->refs = 1;
 	io->floating = true;
 	return &io->base;

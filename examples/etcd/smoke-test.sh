@@ -125,6 +125,11 @@ if $c keepalive 1 1 >"$dir/bad.out" 2>"$dir/bad.err"; then
 fi
 echo "etcd smoke-test: plain etcd ok"
 
+# nothing listens there: the error says the connection was refused, and where
+expect_fail "refused" "Connection refused" $client -p 1 -t 3000 get x
+expect_fail "refused, with details" "I/O (poll)" $client -p 1 -t 3000 get x
+echo "etcd smoke-test: refused connection ok"
+
 # ======== TLS ========
 if ! "$client" 2>&1 </dev/null | grep -q -e --ca; then
 	echo "etcd smoke-test: ok (without TLS: etcd-client does not know --ca)"

@@ -5,6 +5,9 @@
  */
 #include "t/test-assert.h"
 #include <stdio.h>
+#include <errno.h>
+#include <netdb.h>
+#include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -81,6 +84,37 @@ start_server(void)
 	test_assert(protobuf_c_grpc2_server_listen(server, "127.0.0.1", port) == 0);
 }
 
+/* what the last failed call said about the connection that failed it */
+static struct {
+	bool seen;
+	int os_errno, operation;
+	unsigned port;
+	char adapter[16], host[64], message[160], call_message[300];
+} last_io;
+
+static void
+note_io_failure(const ProtobufCGrpc2CallStatus *call_status)
+{
+	const ProtobufCGrpc2IoFailure *f;
+
+	memset(&last_io, 0, sizeof last_io);
+	if (call_status->error == NULL)
+		return;
+	f = protobuf_c_error_get_detail(call_status->error,
+					&protobuf_c_grpc2_io_failure_key);
+	if (f == NULL)
+		return;
+	last_io.seen = true;
+	last_io.os_errno = f->os_errno;
+	last_io.operation = f->operation;
+	last_io.port = f->port;
+	snprintf(last_io.adapter, sizeof last_io.adapter, "%s", f->adapter);
+	snprintf(last_io.host, sizeof last_io.host, "%s", f->host);
+	snprintf(last_io.message, sizeof last_io.message, "%s", f->message);
+	snprintf(last_io.call_message, sizeof last_io.call_message, "%s",
+		 call_status->message);
+}
+
 static void
 on_call_done(const ProtobufCSvcMethodDescriptor *m,
 	const ProtobufCGrpc2CallStatus *call_status, void *ud)
@@ -89,6 +123,7 @@ on_call_done(const ProtobufCSvcMethodDescriptor *m,
 	const char *msg = call_status->message;
 
 	(void) m; (void) msg; (void) ud;
+	note_io_failure(call_status);
 	if (probing) {
 		sync_status = status;
 		return;
@@ -127,6 +162,14 @@ step_cb(void *unused)
 	case 0:
 		/* A: nobody is listening, so connecting fails */
 		test_assert(n_done == 1 && last_status[0] == PROTOBUF_C_ERROR_UNAVAILABLE);
+		/* the call that was queued behind the failed attempt says why:
+		 * refused, by the server at this address */
+		test_assert(last_io.seen && last_io.os_errno == ECONNREFUSED);
+		test_assert(last_io.operation == PROTOBUF_C_GRPC2_IO_CONNECT);
+		test_assert(last_io.port == port && strcmp(last_io.host, "127.0.0.1") == 0);
+		test_assert(last_io.adapter[0] != '\0' && last_io.message[0] != '\0');
+		test_assert(strstr(last_io.call_message, last_io.message) != NULL);
+		printf("client: %s: %s\n", last_io.adapter, last_io.call_message);
 		{
 			/* B: the client is now backing off: this fails at once */
 			Example__HelloRequest req = EXAMPLE__HELLO_REQUEST__INIT;
@@ -136,6 +179,9 @@ step_cb(void *unused)
 			example__greeter__async_svc__say_hello(svc, &req, on_reply, NULL);
 			probing = 0;
 			test_assert(sync_status == PROTOBUF_C_ERROR_UNAVAILABLE);
+			/* and so does a call made while it backs off */
+			test_assert(last_io.seen && last_io.os_errno == ECONNREFUSED);
+			test_assert(strstr(last_io.call_message, "backing off") != NULL);
 		}
 		puts("client: connect failure and backoff ok");
 		start_server();
@@ -234,6 +280,32 @@ test_free_while_connecting(void)
 	puts("client: free while connecting ok");
 }
 
+/* The adapter's own description of its error codes: an errno, and a resolver
+ * error (which each adapter has its own code for). */
+static void
+check_describe_error(ProtobufCGrpc2IoSystem *io)
+{
+	ProtobufCGrpc2IoFailure f;
+	char buf[160];
+	const char *name = test_backend_name();
+	int resolver = strcmp(name, "uv") == 0 ? -3008		/* UV_EAI_NONAME */
+		     : strcmp(name, "glib") == 0 ? -1000	/* G_RESOLVER_ERROR_NOT_FOUND */
+		     : -1000 - (EAI_NONAME < 0 ? -EAI_NONAME : EAI_NONAME);
+
+	test_assert(io->describe_error != NULL);
+	memset(&f, 0, sizeof f);
+	f.struct_size = sizeof f;
+	io->describe_error(io, strcmp(name, "uv") == 0 ? -ECONNRESET : ECONNRESET, &f,
+			   buf, sizeof buf);
+	test_assert(f.adapter != NULL && f.operation == 0);
+	test_assert(f.os_errno == ECONNRESET && f.message[0] != '\0');
+	memset(&f, 0, sizeof f);
+	f.struct_size = sizeof f;
+	io->describe_error(io, resolver, &f, buf, sizeof buf);
+	test_assert(f.operation == PROTOBUF_C_GRPC2_IO_RESOLVE && f.os_errno == 0);
+	test_assert(f.message[0] != '\0' && f.code == resolver);
+}
+
 int
 main(void)
 {
@@ -260,6 +332,7 @@ main(void)
 	timer_io = test_loop_new_io(loop);
 	timer_io->ref(timer_io);	/* claims the creation ref */
 	test_assert(timer_io != NULL);
+	check_describe_error(timer_io);
 	step_timer = timer_io->timer_new(timer_io, step_cb, NULL);
 	test_assert(step_timer != NULL);
 	say("a");			/* starts connecting, which will fail */

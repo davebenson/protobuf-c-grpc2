@@ -568,6 +568,25 @@ uv_destroy_(ProtobufCGrpc2IoSystem *io)
 		uv_close((uv_handle_t *) &u->async, io_closed);
 }
 
+static void
+uv_describe_error_(ProtobufCGrpc2IoSystem *io, int error,
+		   ProtobufCGrpc2IoFailure *out, char *buf, size_t size)
+{
+	(void) io;
+	out->adapter = "uv";
+	out->code = error;
+	out->message = buf;
+	uv_strerror_r(error, buf, size);
+	if (error <= -3000 && error > -4000) {
+		/* the UV_EAI_* family (-3000 and down): libuv's resolver errors */
+		out->operation = PROTOBUF_C_GRPC2_IO_RESOLVE;
+		out->os_errno = 0;
+	} else {
+		/* on Unix a UV_E* code is -errno, apart from libuv's own */
+		out->os_errno = error < 0 && error > -1000 ? -error : 0;
+	}
+}
+
 ProtobufCGrpc2IoSystem *
 protobuf_c_grpc2_io_system_new_uv(const ProtobufCGrpc2UvOptions *options)
 {
@@ -611,6 +630,7 @@ protobuf_c_grpc2_io_system_new_uv(const ProtobufCGrpc2UvOptions *options)
 	io->base.ref = uv_ref_;
 	io->base.post = uv_post_;
 	io->base.run_in_background = uv_run_in_background_;
+	io->base.describe_error = uv_describe_error_;
 	io->refs = 1;
 	io->floating = true;
 	return &io->base;

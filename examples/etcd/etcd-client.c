@@ -86,8 +86,18 @@ report(const ProtobufCError *error)
 	fprintf(stderr, "etcd-client: %s%s%s\n",
 		protobuf_c_grpc2_status_name(error->code),
 		error->message ? ": " : "", error->message ? error->message : "");
-	/* if the connection died of a TLS failure, the error says why: the
-	 * library's own code and, if the server turned us away, its alert */
+	/* if the connection could not be made or broke, the error says why:
+	 * the adapter's code and the errno it stands for */
+	{
+		const ProtobufCGrpc2IoFailure *io_ = protobuf_c_error_get_detail(
+			error, &protobuf_c_grpc2_io_failure_key);
+
+		if (io_ != NULL)
+			fprintf(stderr, "etcd-client:   I/O (%s): %s [code %d, errno %d]\n",
+				io_->adapter, io_->message, io_->code, io_->os_errno);
+	}
+	/* if it died of a TLS failure, the error says why: the library's own
+	 * code and, if the server turned us away, its alert */
 	{
 		const ProtobufCGrpc2TlsFailure *tls = protobuf_c_error_get_detail(
 			error, &protobuf_c_grpc2_tls_failure_key);

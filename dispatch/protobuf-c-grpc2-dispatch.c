@@ -779,6 +779,14 @@ disp_destroy(ProtobufCGrpc2IoSystem *io)
 	free(p);
 }
 
+static void
+dispatch_describe_error(ProtobufCGrpc2IoSystem *io, int error,
+		  ProtobufCGrpc2IoFailure *out, char *buf, size_t size)
+{
+	(void) io;
+	protobuf_c_grpc2_io_describe_posix_error("dispatch", error, out, buf, size);
+}
+
 ProtobufCGrpc2IoSystem *
 protobuf_c_grpc2_io_system_new_dispatch(const ProtobufCGrpc2DispatchOptions *options)
 {
@@ -808,6 +816,7 @@ protobuf_c_grpc2_io_system_new_dispatch(const ProtobufCGrpc2DispatchOptions *opt
 	io->base.remove_iteration_hook = disp_remove_hook;
 	io->base.destroy = disp_destroy;
 	io->base.ref = disp_ref;
+	io->base.describe_error = dispatch_describe_error;
 	io->refs = 1;
 	io->floating = true;
 	return &io->base;

@@ -92,6 +92,22 @@ reports its server's identity the same way (through the transport's
 transport supports this with the optional `peer_identity` member of its
 session vtable.
 
+### Why a connection failed
+
+A call that ends because its connection could not be made or broke says why in
+the same way: its error carries a `ProtobufCGrpc2IoFailure`
+(`protobuf_c_grpc2_io_failure_key`) with the adapter ("poll", "uv"...), what it
+was doing (`PROTOBUF_C_GRPC2_IO_RESOLVE`, `_CONNECT` or `_READ`), the adapter's
+`code`, the `os_errno` it stands for (ECONNREFUSED, ECONNRESET...; 0 for a
+resolver failure), a `message` and the server's `host` and `port`; and the
+call's message says it too: "could not connect to 127.0.0.1:2379: Connection
+refused". That holds for the calls queued behind a connection attempt and for
+those made while the client backs off after a failure (their message ends
+"(backing off)"). An adapter describes its own codes with the optional
+`describe_error` member of its `ProtobufCGrpc2IoSystem`, which is how the core
+gets this from every event loop without knowing their conventions; one that
+has none is reported without details.
+
 ### Why a TLS connection failed
 
 A call that ends because its connection failed in TLS is told so: its error is

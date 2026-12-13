@@ -29,6 +29,7 @@
 
 /* ProtobufCError: see protobuf-c-grpc2-error.h. */
 
+#include <stdio.h>
 #include <stdlib.h>
 
 #include "protobuf-c-grpc2-error.h"
@@ -119,3 +120,192 @@ tls_failure_to_string(const ProtobufCErrorDetailKey *key, const void *data,
 const ProtobufCErrorDetailKey protobuf_c_grpc2_tls_failure_key = {
 	"tls-failure", NULL, tls_failure_to_string, 0, NULL
 };
+
+/* ---- the detail of an I/O failure ---- */
+
+#include <errno.h>
+#include <netdb.h>
+#include <string.h>
+
+static const char *
+io_operation_name(int op)
+{
+	switch (op) {
+	case PROTOBUF_C_GRPC2_IO_RESOLVE: return "resolving";
+	case PROTOBUF_C_GRPC2_IO_CONNECT: return "connecting";
+	case PROTOBUF_C_GRPC2_IO_READ: return "reading";
+	default: return "?";
+	}
+}
+
+static void
+io_failure_to_string(const ProtobufCErrorDetailKey *key, const void *data,
+		     ProtobufCBuffer *out)
+{
+	const ProtobufCGrpc2IoFailure *f = data;
+	char text[512];
+	int n;
+
+	(void) key;
+	n = snprintf(text, sizeof text, "%s: %s %s%s%.0u: %s (code %d, errno %d)",
+		     f->adapter != NULL ? f->adapter : "io", io_operation_name(f->operation),
+		     f->host != NULL ? f->host : "?", f->port != 0 ? ":" : "", f->port,
+		     f->message != NULL ? f->message : "?", f->code, f->os_errno);
+	if (n > 0)
+		out->append(out, (size_t) n < sizeof text ? (size_t) n : sizeof text - 1,
+			    (const uint8_t *) text);
+}
+
+const ProtobufCErrorDetailKey protobuf_c_grpc2_io_failure_key = {
+	"io-failure", NULL, io_failure_to_string, 0, NULL
+};
+
+void
+protobuf_c_grpc2_io_describe_posix_error(const char *adapter, int error,
+					 ProtobufCGrpc2IoFailure *out, char *buf,
+					 size_t size)
+{
+	out->adapter = adapter;
+	out->code = error;
+	out->message = buf;
+	if (error <= -1000) {
+		/* a resolver error: the sign of EAI_* differs between systems */
+		int mag = -(error + 1000);
+
+		out->operation = PROTOBUF_C_GRPC2_IO_RESOLVE;
+		out->os_errno = 0;
+		snprintf(buf, size, "%s", gai_strerror(EAI_NONAME < 0 ? -mag : mag));
+	} else {
+		out->os_errno = error;
+		snprintf(buf, size, "%s", strerror(error));
+	}
+}
+
+/* ---- why a connection failed, for the calls it ends ---- */
+
+#include "protobuf-c-grpc2-internal.h"
+
+static void
+failure_update_text(ProtobufCGrpc2__Failure *f)
+{
+	if (f->has_tls)
+		snprintf(f->text, sizeof f->text, "connection closed: TLS %s: %s",
+			 f->tls.during_handshake ? "handshake failed" : "failed",
+			 f->tls_message);
+	else if (f->has_io && f->io.operation == PROTOBUF_C_GRPC2_IO_READ)
+		snprintf(f->text, sizeof f->text, "connection closed: %s", f->io_message);
+	else if (f->has_io && f->io.port != 0)
+		snprintf(f->text, sizeof f->text, "could not connect to %s:%u: %s",
+			 f->io_host, f->io.port, f->io_message);
+	else if (f->has_io)
+		snprintf(f->text, sizeof f->text, "could not connect to %s: %s",
+			 f->io_host, f->io_message);
+}
+
+void
+protobuf_c_grpc2__failure_set_tls(ProtobufCGrpc2__Failure *f,
+				  const ProtobufCGrpc2TlsFailure *tls)
+{
+	if (f->has_tls)
+		return;
+	f->has_tls = true;
+	snprintf(f->tls_library, sizeof f->tls_library, "%s",
+		 tls->library != NULL ? tls->library : "tls");
+	snprintf(f->tls_message, sizeof f->tls_message, "%s",
+		 tls->message != NULL ? tls->message : "failed");
+	f->tls = *tls;
+	f->tls.struct_size = sizeof f->tls;
+	f->tls.library = f->tls_library;
+	f->tls.message = f->tls_message;
+	failure_update_text(f);
+}
+
+void
+protobuf_c_grpc2__failure_set_io(ProtobufCGrpc2__Failure *f,
+				 const ProtobufCGrpc2IoFailure *io)
+{
+	if (f->has_io)
+		return;
+	f->has_io = true;
+	snprintf(f->io_adapter, sizeof f->io_adapter, "%s",
+		 io->adapter != NULL ? io->adapter : "io");
+	snprintf(f->io_message, sizeof f->io_message, "%s",
+		 io->message != NULL ? io->message : "failed");
+	snprintf(f->io_host, sizeof f->io_host, "%s", io->host != NULL ? io->host : "");
+	f->io = *io;
+	f->io.struct_size = sizeof f->io;
+	f->io.adapter = f->io_adapter;
+	f->io.message = f->io_message;
+	f->io.host = f->io_host;
+	failure_update_text(f);
+}
+
+void
+protobuf_c_grpc2__failure_describe_io(ProtobufCGrpc2__Failure *f,
+				      ProtobufCGrpc2IoSystem *io, int error,
+				      ProtobufCGrpc2IoOperation operation,
+				      const char *host, unsigned port)
+{
+	ProtobufCGrpc2IoFailure d;
+	char buf[160];
+
+	if (f->has_io || error == 0)
+		return;
+	memset(&d, 0, sizeof d);
+	d.struct_size = sizeof d;
+	if (io != NULL && io->describe_error != NULL) {
+		io->describe_error(io, error, &d, buf, sizeof buf);
+	} else {
+		d.adapter = "io";
+		d.code = error;
+		d.os_errno = error > 0 ? error : 0;
+		snprintf(buf, sizeof buf, "error %d", error);
+		d.message = buf;
+	}
+	if (d.operation == 0)
+		d.operation = operation;
+	d.host = host;
+	d.port = port;
+	protobuf_c_grpc2__failure_set_io(f, &d);
+}
+
+void
+protobuf_c_grpc2__failure_set_connect_timeout(ProtobufCGrpc2__Failure *f,
+					      const char *host, unsigned port)
+{
+	ProtobufCGrpc2IoFailure d;
+
+	memset(&d, 0, sizeof d);
+	d.struct_size = sizeof d;
+	d.adapter = "client";
+	d.operation = PROTOBUF_C_GRPC2_IO_CONNECT;
+	d.os_errno = ETIMEDOUT;
+	d.message = "the connection attempt timed out";
+	d.host = host;
+	d.port = port;
+	protobuf_c_grpc2__failure_set_io(f, &d);
+}
+
+void
+protobuf_c_grpc2__failure_copy(ProtobufCGrpc2__Failure *to,
+			       const ProtobufCGrpc2__Failure *from)
+{
+	memset(to, 0, sizeof *to);
+	if (from->has_tls)
+		protobuf_c_grpc2__failure_set_tls(to, &from->tls);
+	if (from->has_io)
+		protobuf_c_grpc2__failure_set_io(to, &from->io);
+}
+
+void
+protobuf_c_grpc2__error_add_failure(ProtobufCError *error,
+				    const ProtobufCGrpc2__Failure *f)
+{
+	/* the data is the failure's own: the keys have no destroy */
+	if (f->has_io)
+		protobuf_c_error_add_detail(error, &protobuf_c_grpc2_io_failure_key,
+					    (void *) &f->io);
+	if (f->has_tls)
+		protobuf_c_error_add_detail(error, &protobuf_c_grpc2_tls_failure_key,
+					    (void *) &f->tls);
+}

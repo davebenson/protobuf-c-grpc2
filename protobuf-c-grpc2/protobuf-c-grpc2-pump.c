@@ -144,7 +144,10 @@ pump_eof(void *data, int error)
 {
 	ConnPump *p = data;
 
-	(void) error;
+	/* the connection broke (and not just ended): the calls are told how */
+	if (error != 0 && !p->closing)
+		protobuf_c_grpc2__conn_describe_io_failure(
+			p->conn, p->io, error, PROTOBUF_C_GRPC2_IO_READ, NULL, 0);
 	/* the peer gave up in the middle of the TLS handshake, which was not
 	 * ours to fail: say so, unless the session has its own reason */
 	if (p->tls != NULL && !p->closing &&

@@ -64,6 +64,60 @@ typedef struct ProtobufCGrpc2SecureTransportSystem
 /* ------------------------------------------------------------------ */
 /* IO system */
 
+/** What an I/O failure was in the middle of. */
+typedef enum ProtobufCGrpc2IoOperation {
+	/** Looking up the server's address. */
+	PROTOBUF_C_GRPC2_IO_RESOLVE = 1,
+	/** Connecting to it (or, for a connection attempt that gave up, waiting
+	 *  for it: `os_errno` is then ETIMEDOUT). */
+	PROTOBUF_C_GRPC2_IO_CONNECT = 2,
+	/** Reading from a connection that was up: it broke. */
+	PROTOBUF_C_GRPC2_IO_READ = 3
+} ProtobufCGrpc2IoOperation;
+
+/**
+ * Why a connection could not be made or broke, as the event loop's adapter
+ * says. A call that this ended carries it as a detail of its error, under
+ * protobuf_c_grpc2_io_failure_key (like ProtobufCGrpc2TlsFailure), so a
+ * program can tell "connection refused" from "no such host" or "connection
+ * reset" without parsing a message, whichever adapter it runs on.
+ */
+typedef struct ProtobufCGrpc2IoFailure {
+	/** sizeof(ProtobufCGrpc2IoFailure). */
+	size_t struct_size;
+	/** The adapter: "poll", "epoll", "uring", "dispatch", "uv", "glib"; or
+	 *  "client" for what the client itself gave up on (a timeout). */
+	const char *adapter;
+	ProtobufCGrpc2IoOperation operation;
+	/** The adapter's own code, as passed to `connected` or `eof`. */
+	int code;
+	/** The errno value (ECONNREFUSED, ECONNRESET, ETIMEDOUT...) if the
+	 *  failure was one, else 0: a resolver failure, say. */
+	int os_errno;
+	/** What the failure was, in words ("Connection refused", "Name or service
+	 *  not known"). */
+	const char *message;
+	/** The server that was being connected to (or was connected to). */
+	const char *host;
+	unsigned port;
+} ProtobufCGrpc2IoFailure;
+
+/**
+ * Names the ProtobufCGrpc2IoFailure detail of a ProtobufCError. The data is
+ * valid only during the callback the error is passed to.
+ */
+extern const ProtobufCErrorDetailKey protobuf_c_grpc2_io_failure_key;
+
+/**
+ * For adapters whose error codes are errnos (positive) and, for resolver
+ * errors, -1000 - (the magnitude of the getaddrinfo() error): fills `out`
+ * (adapter, operation if it is a resolver error else 0, code, os_errno and
+ * message, in `buf` of `size` bytes) for `describe_error` below.
+ */
+void protobuf_c_grpc2_io_describe_posix_error(const char *adapter, int error,
+					      ProtobufCGrpc2IoFailure *out,
+					      char *buf, size_t size);
+
 /**
  * Events the core wants from one TCP stream. The core fills this in and
  * passes it to `stream_start`; the adapter copies it.
@@ -238,6 +292,17 @@ struct ProtobufCGrpc2IoSystem {
 				 void *(*run)(void *data), void *data,
 				 void (*done)(void *output, void *done_data),
 				 void *done_data);
+	/**
+	 * Optional (NULL: failures are reported without details). Describe an
+	 * `error` that was passed to `connected` or `eof`: fill `out->adapter`,
+	 * `out->operation` (only to say RESOLVE: left 0 otherwise), `out->os_errno`
+	 * and `out->message` (written in `buf`, of `size` bytes, and valid as long
+	 * as it is). Called from the loop's thread. Added after the members above:
+	 * an implementation that predates it must have this zeroed.
+	 */
+	void (*describe_error)(ProtobufCGrpc2IoSystem *io, int error,
+			       ProtobufCGrpc2IoFailure *out, char *buf,
+			       size_t size);
 };
 
 /**

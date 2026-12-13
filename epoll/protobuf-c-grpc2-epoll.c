@@ -1153,6 +1153,14 @@ epoll_run_in_background(ProtobufCGrpc2IoSystem *io, void *(*run)(void *),
 							 done, done_data);
 }
 
+static void
+epoll_describe_error(ProtobufCGrpc2IoSystem *io, int error,
+		  ProtobufCGrpc2IoFailure *out, char *buf, size_t size)
+{
+	(void) io;
+	protobuf_c_grpc2_io_describe_posix_error("epoll", error, out, buf, size);
+}
+
 ProtobufCGrpc2IoSystem *
 protobuf_c_grpc2_io_system_new_epoll(const ProtobufCGrpc2EpollOptions *options)
 {
@@ -1186,6 +1194,7 @@ protobuf_c_grpc2_io_system_new_epoll(const ProtobufCGrpc2EpollOptions *options)
 	io->base.ref = epoll_ref;
 	io->base.post = epoll_post;
 	io->base.run_in_background = epoll_run_in_background;
+	io->base.describe_error = epoll_describe_error;
 	io->pool_size = o.thread_pool_size;
 	io->base.run_once = epoll_io_run_once;
 	io->refs = 1;

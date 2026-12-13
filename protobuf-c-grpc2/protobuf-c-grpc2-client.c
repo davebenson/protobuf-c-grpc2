@@ -4,6 +4,7 @@
  */
 #include <stdbool.h>
 #include <pthread.h>
+#include <errno.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -54,6 +55,7 @@ struct ProtobufCGrpc2Client {
 	ProtobufCGrpc2ConnOptions options;	/* authority/scheme filled in */
 	uint64_t backoff_initial_ms, backoff_max_ms, connect_timeout_ms;
 	uint64_t backoff_ms;			/* the current backoff delay */
+	ProtobufCGrpc2__Failure last_failure;	/* what the last attempt died of */
 
 	int state;
 	ProtobufCGrpc2Conn *conn;		/* while CONNECTING or READY */
@@ -355,12 +357,23 @@ client_backoff_done(void *arg)
 		c->state = C_IDLE;
 }
 
+const ProtobufCGrpc2__Failure *
+protobuf_c_grpc2__client_last_failure(const ProtobufCGrpc2Client *c)
+{
+	return c->last_failure.has_tls || c->last_failure.has_io ? &c->last_failure : NULL;
+}
+
 /* A connection attempt failed before a pump existed. */
 static void
 client_attempt_failed(ProtobufCGrpc2Client *c)
 {
 	ProtobufCGrpc2Conn *conn = c->conn;
 
+	/* the calls queued behind it, and those made while backing off, are told
+	 * why (what the adapter said was set on the connection) */
+	if (conn != NULL)
+		protobuf_c_grpc2__failure_copy(&c->last_failure,
+					       protobuf_c_grpc2__conn_failure(conn));
 	if (!c->shutting_down)
 		c->stats->connect_failed(c->stats);
 	c->conn = NULL;
@@ -382,6 +395,8 @@ client_connect_timeout(void *arg)
 		return;
 	c->io->cancel_connect(c->io, c->connect_handle);
 	c->connect_handle = NULL;
+	if (c->conn != NULL)
+		protobuf_c_grpc2__conn_set_connect_timeout(c->conn, c->host, c->port);
 	client_attempt_failed(c);
 	client_finalize_if_done(c);
 }
@@ -400,6 +415,9 @@ client_pump_closing(ConnPump *p, void *arg)
 		return;
 	}
 	c->pump = NULL;
+	if (p->conn != NULL)		/* kept for the calls made from now on */
+		protobuf_c_grpc2__failure_copy(&c->last_failure,
+					       protobuf_c_grpc2__conn_failure(p->conn));
 	c->conn = NULL;
 	if (c->shutting_down) {
 		c->state = C_IDLE;
@@ -460,6 +478,10 @@ client_connected(void *arg, void *stream, int error)
 		return;
 	}
 	if (error != 0 || stream == NULL) {
+		if (c->conn != NULL)
+			protobuf_c_grpc2__conn_describe_io_failure(
+				c->conn, c->io, error != 0 ? error : EIO,
+				PROTOBUF_C_GRPC2_IO_CONNECT, c->host, c->port);
 		client_attempt_failed(c);
 		return;
 	}
@@ -480,6 +502,7 @@ client_connected(void *arg, void *stream, int error)
 		return;
 	}
 	c->pump = p;
+	memset(&c->last_failure, 0, sizeof c->last_failure);
 	protobuf_c_grpc2__conn_set_goaway(c->conn, client_goaway, c);
 	c->pending_closes++;
 	c->stats->connection_opened(c->stats);

@@ -33,10 +33,53 @@ protobuf_c_grpc2__copy_options(void *dst, size_t dst_size, const void *src,
 
 /* The identity of the TLS peer, once the handshake is done (NULL: none). */
 void protobuf_c_grpc2__conn_set_peer(ProtobufCGrpc2Conn *conn, const char *peer);
-/* The TLS session failed: calls that end with the connection carry this as a
- * detail of their error (the first failure set is kept; it is copied). */
+/* Why a connection failed, for the calls that end with it: the TLS failure
+ * and/or the I/O failure, copied with their strings, and the message those
+ * calls are given. The first of each kind that is set is kept. */
+typedef struct ProtobufCGrpc2__Failure {
+	bool has_tls, has_io;
+	ProtobufCGrpc2TlsFailure tls;
+	ProtobufCGrpc2IoFailure io;
+	char tls_library[16], tls_message[256];
+	char io_adapter[16], io_message[160], io_host[256];
+	char text[640];
+} ProtobufCGrpc2__Failure;
+
+void protobuf_c_grpc2__failure_set_tls(ProtobufCGrpc2__Failure *f,
+				       const ProtobufCGrpc2TlsFailure *tls);
+void protobuf_c_grpc2__failure_set_io(ProtobufCGrpc2__Failure *f,
+				      const ProtobufCGrpc2IoFailure *io);
+/* Describe `error`, which `io` passed to `connected` or `eof`, as an I/O
+ * failure of `operation` (unless the adapter says it was resolving): `host`
+ * and `port` are what was being connected to (port 0: `host` has it). */
+void protobuf_c_grpc2__failure_describe_io(ProtobufCGrpc2__Failure *f,
+					   ProtobufCGrpc2IoSystem *io, int error,
+					   ProtobufCGrpc2IoOperation operation,
+					   const char *host, unsigned port);
+/* A connection attempt that took too long. */
+void protobuf_c_grpc2__failure_set_connect_timeout(ProtobufCGrpc2__Failure *f,
+						   const char *host, unsigned port);
+void protobuf_c_grpc2__failure_copy(ProtobufCGrpc2__Failure *to,
+				    const ProtobufCGrpc2__Failure *from);
+/* The details of a failure, as they are added to errors. */
+void protobuf_c_grpc2__error_add_failure(ProtobufCError *error,
+					 const ProtobufCGrpc2__Failure *f);
+
+/* The TLS session failed, or the connection did (see above): calls that end
+ * with the connection carry this as details of their error. */
 void protobuf_c_grpc2__conn_set_tls_failure(ProtobufCGrpc2Conn *conn,
 					    const ProtobufCGrpc2TlsFailure *failure);
+void protobuf_c_grpc2__conn_describe_io_failure(ProtobufCGrpc2Conn *conn,
+						ProtobufCGrpc2IoSystem *io, int error,
+						ProtobufCGrpc2IoOperation operation,
+						const char *host, unsigned port);
+void protobuf_c_grpc2__conn_set_connect_timeout(ProtobufCGrpc2Conn *conn,
+						const char *host, unsigned port);
+const ProtobufCGrpc2__Failure *protobuf_c_grpc2__conn_failure(const ProtobufCGrpc2Conn *conn);
+/* What the client last failed at, for calls made while it backs off: NULL if
+ * it has not. */
+const ProtobufCGrpc2__Failure *protobuf_c_grpc2__client_last_failure(
+	const ProtobufCGrpc2Client *client);
 
 /* ---- connection pump (pump.c): moves bytes between an I/O stream, an
  * optional TLS session and a ProtobufCGrpc2Conn. Used by servers and by
@@ -270,6 +313,14 @@ void protobuf_c_grpc2__fail_unstarted(
 	ProtobufCGrpc2CallDoneFn on_call_done, void *user_data,
 	const ProtobufCSvcMethodDescriptor *method,
 	const ProtobufCAsyncInvokeData *data, int code, const char *message);
+/* The same, with the failure that made it so (a connection that could not be
+ * made, say), which the error carries as details. `why` may be NULL. */
+void protobuf_c_grpc2__fail_unstarted_why(
+	const ProtobufCGrpc2__Target *target,
+	ProtobufCGrpc2CallDoneFn on_call_done, void *user_data,
+	const ProtobufCSvcMethodDescriptor *method,
+	const ProtobufCAsyncInvokeData *data, int code, const char *message,
+	const ProtobufCGrpc2__Failure *why);
 /* A stream of requests of a call that will not happen: whatever is written to
  * it is dropped. NULL is ignored. */
 void protobuf_c_grpc2__refuse_requests(ProtobufCPushStream *requests);
