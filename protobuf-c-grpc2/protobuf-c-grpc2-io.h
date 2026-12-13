@@ -366,6 +366,16 @@ struct ProtobufCGrpc2SecureTransportSystem {
 	 * client it is given to, which calls `destroy` on it.
 	 */
 	void (*ref)(ProtobufCGrpc2SecureTransportSystem *sts);
+	/**
+	 * Optional. Like `new_client`, but offering the one ALPN protocol
+	 * `alpn` ("http/1.1", say) instead of "h2", for clients of other
+	 * protocols than gRPC (such as protobuf-c-grpc2-http1). Added after the
+	 * members above: an implementation that predates it must have this
+	 * zeroed.
+	 */
+	ProtobufCGrpc2SecureTransport *(*new_client_alpn)(
+		ProtobufCGrpc2SecureTransportSystem *sts,
+		const char *server_name, const char *alpn);
 };
 
 #ifdef __cplusplus

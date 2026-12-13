@@ -378,10 +378,19 @@ static const ProtobufCGrpc2SecureTransportVTable sess_vtable = {
 };
 
 static GtlsSession *
-session_new(GtlsSystem *sys, int server)
+session_new(GtlsSystem *sys, int server, const char *alpn)
 {
-	static const gnutls_datum_t h2 = { (unsigned char *) "h2", 2 };
+	gnutls_datum_t protos[2];
+	unsigned n_protos = 1;
 	GtlsSession *s = calloc(1, sizeof(*s));
+
+	protos[0].data = (unsigned char *) alpn;
+	protos[0].size = (unsigned) strlen(alpn);
+	if (server) {		/* h2, or what other protocols' clients offer */
+		protos[1].data = (unsigned char *) "http/1.1";
+		protos[1].size = 8;
+		n_protos = 2;
+	}
 
 	if (s == NULL)
 		return NULL;
@@ -398,7 +407,7 @@ session_new(GtlsSystem *sys, int server)
 				   sys->cred) != GNUTLS_E_SUCCESS ||
 	    /* the server insists on h2; the client only offers it and the
 	     * core checks what was chosen */
-	    gnutls_alpn_set_protocols(s->session, &h2, 1,
+	    gnutls_alpn_set_protocols(s->session, protos, n_protos,
 				      server ? GNUTLS_ALPN_MANDATORY : 0) !=
 	    GNUTLS_E_SUCCESS) {
 		gnutls_deinit(s->session);
@@ -434,7 +443,7 @@ static ProtobufCGrpc2SecureTransport *
 sys_new_server(ProtobufCGrpc2SecureTransportSystem *base)
 {
 	GtlsSystem *sys = (GtlsSystem *) base;
-	GtlsSession *s = session_new(sys, 1);
+	GtlsSession *s = session_new(sys, 1, "h2");
 
 	if (s == NULL)
 		return NULL;
@@ -457,10 +466,10 @@ is_ip_literal(const char *name)
 }
 
 static ProtobufCGrpc2SecureTransport *
-sys_new_client(ProtobufCGrpc2SecureTransportSystem *base,
-	       const char *server_name)
+sys_new_client_alpn(ProtobufCGrpc2SecureTransportSystem *base,
+		    const char *server_name, const char *alpn)
 {
-	GtlsSession *s = session_new((GtlsSystem *) base, 0);
+	GtlsSession *s = session_new((GtlsSystem *) base, 0, alpn);
 
 	if (s == NULL)
 		return NULL;
@@ -476,6 +485,12 @@ sys_new_client(ProtobufCGrpc2SecureTransportSystem *base,
 fail:
 	sess_destroy(&s->base);
 	return NULL;
+}
+
+static ProtobufCGrpc2SecureTransport *
+sys_new_client(ProtobufCGrpc2SecureTransportSystem *base, const char *server_name)
+{
+	return sys_new_client_alpn(base, server_name, "h2");
 }
 
 /* Like g_object_ref_sink(): the first reference taken claims the creation
@@ -553,6 +568,7 @@ protobuf_c_grpc2_secure_transport_system_new_gnutls(
 	}
 	sys->base.new_server = sys_new_server;
 	sys->base.new_client = sys_new_client;
+	sys->base.new_client_alpn = sys_new_client_alpn;
 	sys->base.destroy = sys_destroy;
 	sys->base.ref = sys_ref;
 	sys->refs = 1;

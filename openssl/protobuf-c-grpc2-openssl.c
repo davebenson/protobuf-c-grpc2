@@ -29,15 +29,18 @@ typedef struct {
 	char *identity;		/* of the verified peer, or NULL */
 } OsslSession;
 
-/* Server: choose "h2" from the client's offer. */
+/* Server: choose "h2" from the client's offer; failing that "http/1.1", which
+ * clients of other protocols (protobuf-c-grpc2-http1) offer: the gRPC code
+ * closes a connection that did not get h2. */
 static int
 alpn_select(SSL *ssl, const unsigned char **out, unsigned char *outlen,
 	    const unsigned char *in, unsigned inlen, void *arg)
 {
-	static const unsigned char h2[] = { 2, 'h', '2' };
+	static const unsigned char ours[] = { 2, 'h', '2',
+					      8, 'h', 't', 't', 'p', '/', '1', '.', '1' };
 	(void) ssl; (void) arg;
 
-	if (SSL_select_next_proto((unsigned char **) out, outlen, h2, sizeof h2,
+	if (SSL_select_next_proto((unsigned char **) out, outlen, ours, sizeof ours,
 				  in, inlen) == OPENSSL_NPN_NEGOTIATED)
 		return SSL_TLSEXT_ERR_OK;
 	return SSL_TLSEXT_ERR_ALERT_FATAL;
@@ -317,22 +320,34 @@ sys_new_server(ProtobufCGrpc2SecureTransportSystem *base)
 }
 
 static ProtobufCGrpc2SecureTransport *
-sys_new_client(ProtobufCGrpc2SecureTransportSystem *base,
-	       const char *server_name)
+sys_new_client_alpn(ProtobufCGrpc2SecureTransportSystem *base,
+		    const char *server_name, const char *alpn)
 {
-	static const unsigned char h2[] = { 2, 'h', '2' };
-	OsslSession *s = session_new((OsslSystem *) base);
+	unsigned char protos[256];
+	size_t n = strlen(alpn);
+	OsslSession *s;
 
+	if (n == 0 || n > 255)
+		return NULL;
+	protos[0] = (unsigned char) n;
+	memcpy(protos + 1, alpn, n);
+	s = session_new((OsslSystem *) base);
 	if (s == NULL)
 		return NULL;
 	SSL_set_connect_state(s->ssl);
-	SSL_set_alpn_protos(s->ssl, h2, sizeof h2);
+	SSL_set_alpn_protos(s->ssl, protos, (unsigned) n + 1);
 	if (server_name != NULL) {
 		SSL_set_tlsext_host_name(s->ssl, server_name);
 		SSL_set1_host(s->ssl, server_name);	/* hostname check */
 	}
 	advance(s);		/* produces the ClientHello */
 	return &s->base;
+}
+
+static ProtobufCGrpc2SecureTransport *
+sys_new_client(ProtobufCGrpc2SecureTransportSystem *base, const char *server_name)
+{
+	return sys_new_client_alpn(base, server_name, "h2");
 }
 
 /* Like g_object_ref_sink(): the first reference taken claims the creation
@@ -384,6 +399,7 @@ protobuf_c_grpc2_secure_transport_system_new_openssl(
 	sys->ctx = ctx;
 	sys->base.new_server = sys_new_server;
 	sys->base.new_client = sys_new_client;
+	sys->base.new_client_alpn = sys_new_client_alpn;
 	sys->base.destroy = sys_destroy;
 	sys->base.ref = sys_ref;
 	sys->refs = 1;

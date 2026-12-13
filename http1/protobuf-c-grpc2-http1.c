@@ -291,8 +291,16 @@ call_received(void *data, const uint8_t *bytes, size_t len)
 			call_fail(c, "the TLS handshake failed");
 			return;
 		}
-		if (st == 1 && !c->request_sent && !call_send_request(c))
-			return;
+		if (st == 1 && !c->request_sent) {
+			const char *alpn = c->tls->vtable->alpn(c->tls);
+
+			if (alpn != NULL && strcmp(alpn, "http/1.1") != 0) {
+				call_fail(c, "the server did not choose HTTP/1.1");
+				return;
+			}
+			if (!call_send_request(c))
+				return;
+		}
 	}
 	for (;;) {
 		ssize_t n;
@@ -535,8 +543,10 @@ protobuf_c_grpc2_http1_request(const ProtobufCGrpc2Http1Options *options,
 	method = r.method != NULL ? r.method : "GET";
 	if (!valid_method(method) || !parse_url(r.url, &url, &path))
 		return -1;
+	/* the server must be asked for HTTP/1.1: a session that can only offer
+	 * "h2" would be answered in HTTP/2 */
 	if (url.https && (o.secure_transport == NULL ||
-			  o.secure_transport->new_client == NULL))
+			  o.secure_transport->new_client_alpn == NULL))
 		goto fail;
 	for (i = 0; i < r.n_headers; i++)
 		if (!valid_header(&r.headers[i]) || is_reserved(r.headers[i].name))
@@ -583,7 +593,8 @@ protobuf_c_grpc2_http1_request(const ProtobufCGrpc2Http1Options *options,
 	c->head = strcmp(method, "HEAD") == 0;
 
 	if (c->tls == NULL && url.https) {
-		c->tls = o.secure_transport->new_client(o.secure_transport, url.host);
+		c->tls = o.secure_transport->new_client_alpn(o.secure_transport,
+							     url.host, "http/1.1");
 		if (c->tls == NULL)
 			goto fail;
 	}
