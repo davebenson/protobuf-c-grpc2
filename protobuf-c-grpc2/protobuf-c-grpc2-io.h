@@ -22,6 +22,8 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include <netdb.h>
+#include <sys/socket.h>
 #include <sys/types.h>
 
 #include "protobuf-c-grpc2-error.h"
@@ -107,6 +109,29 @@ typedef struct ProtobufCGrpc2IoFailure {
  * valid only during the callback the error is passed to.
  */
 extern const ProtobufCErrorDetailKey protobuf_c_grpc2_io_failure_key;
+
+/*
+ * Unix-domain sockets. The `host` of ProtobufCGrpc2IoSystem::connect and
+ * ::listen may be "unix:/path/to/socket" (also "unix:///path", and "unix:path"
+ * for a relative one) instead of a network address; the port is then ignored.
+ * A server removes a socket file that an earlier run left (only a socket) and
+ * its own when it stops listening. The functions here are for the adapters.
+ */
+
+/** The path of a "unix:" host, or NULL if `host` is not one. */
+const char *protobuf_c_grpc2_io_unix_path(const char *host);
+/** A sockaddr_un for `path` in `addr`, and its length; -1 if it is too long. */
+int protobuf_c_grpc2_io_unix_sockaddr(const char *path, struct sockaddr_storage *addr,
+				      socklen_t *len);
+/** Remove `path` if it is a socket, so that a server can bind to it again. */
+void protobuf_c_grpc2_io_unix_unlink_stale(const char *path);
+/** Unlink `path` and free it: for a listener that stops (NULL is fine). */
+void protobuf_c_grpc2_io_unix_remove(char *path);
+/** getaddrinfo() that also resolves a "unix:" host, to one AF_UNIX address.
+ *  Free the result with protobuf_c_grpc2_io_freeaddrinfo(). */
+int protobuf_c_grpc2_io_getaddrinfo(const char *host, const char *service,
+				    const struct addrinfo *hints, struct addrinfo **res);
+void protobuf_c_grpc2_io_freeaddrinfo(struct addrinfo *ai);
 
 /**
  * For adapters whose error codes are errnos (positive) and, for resolver

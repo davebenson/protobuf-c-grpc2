@@ -36,10 +36,10 @@ most is [the gaps](#gaps) below.
 | `-v` | says what it resolved; the headers and trailers it should show are gap 2 |
 | `-version`, `-help` | yes |
 | `-proto`, `-protoset`, `-import-path` | no: gap 1 |
-| `-unix` | no: gap 5 |
+| `-unix` | yes (the address is a socket path) |
 | `-format text` | no: gap 4 |
 | `-user-agent` | yes (`ProtobufCGrpc2ClientOptions::user_agent`) |
-| `-use-compression`, `-expand-headers` | no: gap 6 (and `-expand-headers` is not done) |
+| `-use-compression`, `-expand-headers` | no: gap 5 (and `-expand-headers` is not done) |
 
 ## Gaps
 
@@ -66,10 +66,8 @@ important first:
    `Any` details), which grpcurl prints.
 4. **Text format.** `-format text` has no counterpart: this library has JSON
    only.
-5. **Unix sockets.** `ProtobufCGrpc2IoSystem::connect` takes a host and a port;
-   `-unix` needs a path.
-6. **Compression.** No `grpc-encoding`.
-7. **Not gaps of the library, but simplifications:** the requests are all read
+5. **Compression.** No `grpc-encoding`.
+6. **Not gaps of the library, but simplifications:** the requests are all read
    before the first is sent (a stream could be fed from standard input as it
    arrives, with either API); only `grpc.reflection.v1` is asked for, not
    `v1alpha` (a server with only the old one fails); a message template has

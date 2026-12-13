@@ -32,12 +32,13 @@ lines() {
 	[ "$(wc -l <"$dir/out" | tr -d ' ')" -eq "$n" ] || fail "$label: wanted $n lines"
 }
 
-start_server() {	# start_server PORT [CERT KEY]
+start_server() {	# start_server PORT-OR-unix:PATH [CERT KEY]
 	"$server" "$@" 2>"$dir/server.log" &
 	spid=$!
+	case $1 in unix:*) probe="-unix ${1#unix:}";; *) probe="localhost:$1";; esac
 	i=0
-	until "$clone" -plaintext "localhost:$1" list >/dev/null 2>&1 ||
-	      "$clone" -cacert "$dir/cert.pem" "localhost:$1" list >/dev/null 2>&1; do
+	until "$clone" -plaintext $probe list >/dev/null 2>&1 ||
+	      "$clone" -cacert "$dir/cert.pem" $probe list >/dev/null 2>&1; do
 		i=$((i + 1))
 		[ $i -le 30 ] && kill -0 $spid 2>/dev/null || fail "the server did not start: $(cat "$dir/server.log")"
 		sleep 0.2
@@ -91,6 +92,18 @@ if command -v curl >/dev/null 2>&1; then
 fi
 $clone -plaintext -user-agent myapp/1 -d '{"name":"ua"}' $p example.Greeter/SayHello >/dev/null 2>&1 || fail "-user-agent"
 echo "grpcurl-clone smoke-test: cleartext ok"
+kill $spid; wait $spid 2>/dev/null; spid=
+
+# ---- a unix-domain socket ----
+sock=$dir/s.sock
+start_server "unix:$sock"
+for api in async sync; do
+	c="$clone -plaintext -unix -api $api"
+	check "$api: unix, list" 0 "example.Greeter" $c "$sock" list
+	check "$api: unix, call" 0 "Hello, sock!" $c -d '{"name":"sock"}' "$sock" example.Greeter/SayHello
+	check "$api: unix, missing socket" 78 "No such file" $c -d '{}' "$dir/nope.sock" example.Greeter/SayHello
+done
+echo "grpcurl-clone smoke-test: unix-domain socket ok"
 kill $spid; wait $spid 2>/dev/null; spid=
 
 # ---- TLS ----

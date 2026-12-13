@@ -146,6 +146,7 @@ find_package(Threads REQUIRED)
 add_library(protobuf-c-grpc2
   protobuf-c-grpc2/protobuf-c-grpc2.c
   protobuf-c-grpc2/protobuf-c-grpc2-error.c
+  protobuf-c-grpc2/protobuf-c-grpc2-unix.c
   protobuf-c-grpc2/protobuf-c-grpc2-streams.c
   protobuf-c-grpc2/protobuf-c-grpc2-svc.c
   protobuf-c-grpc2/protobuf-c-grpc2-copy.c

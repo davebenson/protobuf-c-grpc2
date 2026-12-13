@@ -173,10 +173,15 @@ protobuf_c_grpc2_client_new(const ProtobufCGrpc2ClientOptions *options)
 	c->accepting = true;
 	c->host = dup_or_null(o.host);
 	c->port = o.port;
-	c->server_name = dup_or_null(o.server_name != NULL ? o.server_name : o.host);
+	/* a socket has no name to verify or to say: "localhost", as gRPC does */
+	c->server_name = dup_or_null(o.server_name != NULL ? o.server_name
+				     : protobuf_c_grpc2_io_unix_path(o.host) != NULL
+				       ? "localhost" : o.host);
 	c->scheme = dup_or_null(o.secure_transport != NULL ? "https" : "http");
 	if (o.authority != NULL) {
 		c->authority = dup_or_null(o.authority);
+	} else if (protobuf_c_grpc2_io_unix_path(o.host) != NULL) {
+		c->authority = dup_or_null("localhost");
 	} else {
 		snprintf(text, sizeof text, "%s:%u", o.host, o.port);
 		c->authority = dup_or_null(text);

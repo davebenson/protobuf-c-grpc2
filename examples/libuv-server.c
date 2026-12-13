@@ -200,7 +200,9 @@ main(int argc, char **argv)
 	Example__Greeter_AsyncSvc greeter = EXAMPLE__GREETER__ASYNC_SVC_INIT(greeter_);
 	ProtobufCAsyncSvc *services[] = { &greeter.base };
 	uv_loop_t *loop = uv_default_loop();
-	int port = argc > 1 ? atoi(argv[1]) : 50051;
+	/* the first argument is a port, or "unix:/path" for a unix-domain socket */
+	const char *listen_host = argc > 1 && strncmp(argv[1], "unix:", 5) == 0 ? argv[1] : "127.0.0.1";
+	int port = argc > 1 && strncmp(argv[1], "unix:", 5) != 0 ? atoi(argv[1]) : argc > 1 ? 0 : 50051;
 	ProtobufCGrpc2ServerOptions opts = PROTOBUF_C_GRPC2_SERVER_OPTIONS_INIT;
 	ProtobufCGrpc2UvOptions uvo = PROTOBUF_C_GRPC2_UV_OPTIONS_INIT;
 	ProtobufCGrpc2Server *server;
@@ -235,12 +237,15 @@ main(int argc, char **argv)
 
 	server = protobuf_c_grpc2_server_new(&opts);
 	if (server == NULL ||
-	    protobuf_c_grpc2_server_listen(server, "127.0.0.1", (unsigned) port) != 0) {
+	    protobuf_c_grpc2_server_listen(server, listen_host, (unsigned) port) != 0) {
 		fprintf(stderr, "cannot listen on port %d\n", port);
 		return 1;
 	}
-	fprintf(stderr, "server: listening on 127.0.0.1:%d%s\n", port,
-		argc > 3 ? " (TLS)" : "");
+	if (port == 0)
+		fprintf(stderr, "server: listening on %s%s\n", listen_host, argc > 3 ? " (TLS)" : "");
+	else
+		fprintf(stderr, "server: listening on 127.0.0.1:%d%s\n", port,
+			argc > 3 ? " (TLS)" : "");
 	uv_run(loop, UV_RUN_DEFAULT);
 	protobuf_c_grpc2_server_free(server);
 	uv_run(loop, UV_RUN_DEFAULT);	/* let the shutdown complete */

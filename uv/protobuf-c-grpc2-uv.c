@@ -25,17 +25,18 @@ typedef struct {
 } UvIo;
 
 typedef struct {
-	uv_tcp_t tcp;			/* must be first */
+	union { uv_tcp_t tcp; uv_pipe_t pipe; };	/* must be first */
 	ProtobufCGrpc2IoHandler handler;
 	bool started;
 	char rbuf[16384];
 } UvStream;
 
 typedef struct {
-	uv_tcp_t tcp;			/* must be first */
+	union { uv_tcp_t tcp; uv_pipe_t pipe; };	/* must be first */
 	UvIo *io;
 	void (*accepted)(void *data, void *stream);
 	void *accepted_data;
+	bool is_pipe;			/* a unix-domain socket, not TCP */
 } UvListener;
 
 typedef struct {
@@ -158,7 +159,10 @@ on_connection(uv_stream_t *server, int status)
 	s = calloc(1, sizeof(*s));
 	if (s == NULL)
 		return;
-	uv_tcp_init(l->io->loop, &s->tcp);
+	if (l->is_pipe)
+		uv_pipe_init(l->io->loop, &s->pipe, 0);
+	else
+		uv_tcp_init(l->io->loop, &s->tcp);
 	if (uv_accept(server, (uv_stream_t *) &s->tcp) != 0) {
 		uv_close((uv_handle_t *) &s->tcp, stream_closed);
 		return;
@@ -175,7 +179,10 @@ uv_listen_(ProtobufCGrpc2IoSystem *io, const char *host, unsigned port,
 	struct sockaddr_storage addr;
 	int rv;
 
-	if (uv_ip4_addr(host, (int) port, (struct sockaddr_in *) &addr) != 0 &&
+	const char *upath = protobuf_c_grpc2_io_unix_path(host);
+
+	if (upath == NULL &&
+	    uv_ip4_addr(host, (int) port, (struct sockaddr_in *) &addr) != 0 &&
 	    uv_ip6_addr(host, (int) port, (struct sockaddr_in6 *) &addr) != 0)
 		return -1;
 	l = calloc(1, sizeof(*l));
@@ -184,8 +191,16 @@ uv_listen_(ProtobufCGrpc2IoSystem *io, const char *host, unsigned port,
 	l->io = uvio;
 	l->accepted = accepted;
 	l->accepted_data = accepted_data;
-	uv_tcp_init(uvio->loop, &l->tcp);
-	rv = uv_tcp_bind(&l->tcp, (const struct sockaddr *) &addr, 0);
+	if (upath != NULL) {
+		/* libuv unlinks the socket file when the pipe is closed */
+		protobuf_c_grpc2_io_unix_unlink_stale(upath);
+		l->is_pipe = true;
+		uv_pipe_init(uvio->loop, &l->pipe, 0);
+		rv = uv_pipe_bind(&l->pipe, upath);
+	} else {
+		uv_tcp_init(uvio->loop, &l->tcp);
+		rv = uv_tcp_bind(&l->tcp, (const struct sockaddr *) &addr, 0);
+	}
 	if (rv == 0)
 		rv = uv_listen((uv_stream_t *) &l->tcp, 128, on_connection);
 	if (rv != 0) {
@@ -329,6 +344,23 @@ uv_connect_(ProtobufCGrpc2IoSystem *io, const char *host, unsigned port,
 	uc->io = (UvIo *) io;
 	uc->connected = connected;
 	uc->data = data;
+	if (protobuf_c_grpc2_io_unix_path(host) != NULL) {
+		/* no lookup: the connection is made, and reported, from the loop */
+		UvStream *s = calloc(1, sizeof(*s));
+
+		if (s == NULL) {
+			free(uc);
+			return -1;
+		}
+		uv_pipe_init(uc->io->loop, &s->pipe, 0);
+		uc->stream = s;
+		uc->creq.data = uc;
+		uc->outstanding = 1;
+		uv_pipe_connect(&uc->creq, &s->pipe, protobuf_c_grpc2_io_unix_path(host),
+				on_connect_done);
+		*handle = uc;
+		return 0;
+	}
 	snprintf(portstr, sizeof portstr, "%u", port);
 	memset(&hints, 0, sizeof hints);
 	hints.ai_family = AF_UNSPEC;

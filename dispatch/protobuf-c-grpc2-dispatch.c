@@ -77,6 +77,7 @@ typedef struct {
 	Entry e;			/* must be first */
 	void (*accepted)(void *, void *);
 	void *accepted_data;
+	char *unix_path;		/* of a socket file to remove when it stops */
 } Listener;
 
 typedef struct {
@@ -380,11 +381,17 @@ disp_listen(ProtobufCGrpc2IoSystem *io, const char *host, unsigned port,
 	socklen_t alen;
 	Listener *l;
 	int fd, one = 1;
+	const char *upath;
 
 	memset(&addr, 0, sizeof addr);
 	if (port > 65535)
 		return -1;
-	if (inet_pton(AF_INET, host, &((struct sockaddr_in *) &addr)->sin_addr) == 1) {
+	upath = protobuf_c_grpc2_io_unix_path(host);
+	if (upath != NULL) {
+		if (protobuf_c_grpc2_io_unix_sockaddr(upath, &addr, &alen) != 0)
+			return -1;
+		protobuf_c_grpc2_io_unix_unlink_stale(upath);
+	} else if (inet_pton(AF_INET, host, &((struct sockaddr_in *) &addr)->sin_addr) == 1) {
 		struct sockaddr_in *a = (struct sockaddr_in *) &addr;
 
 		a->sin_family = AF_INET;
@@ -417,6 +424,7 @@ disp_listen(ProtobufCGrpc2IoSystem *io, const char *host, unsigned port,
 	}
 	l->accepted = accepted;
 	l->accepted_data = accepted_data;
+	l->unix_path = upath != NULL ? strdup(upath) : NULL;
 	entry_init(&l->e, d, K_LISTENER, fd);
 	entry_watch(&l->e, EV_READ);
 	*out = l;
@@ -426,7 +434,10 @@ disp_listen(ProtobufCGrpc2IoSystem *io, const char *host, unsigned port,
 static void
 listener_free_task(void *arg)
 {
-	free(arg);
+	Listener *l = arg;
+
+	protobuf_c_grpc2_io_unix_remove(l->unix_path);
+	free(l);
 }
 
 static void
@@ -469,7 +480,7 @@ static void
 connect_free(Connect *c)
 {
 	if (c->res != NULL)
-		freeaddrinfo(c->res);
+		protobuf_c_grpc2_io_freeaddrinfo(c->res);
 	free(c);
 }
 
@@ -560,7 +571,7 @@ disp_connect(ProtobufCGrpc2IoSystem *io, const char *host, unsigned port,
 	memset(&hints, 0, sizeof hints);
 	hints.ai_family = AF_UNSPEC;
 	hints.ai_socktype = SOCK_STREAM;
-	rv = getaddrinfo(host, portstr, &hints, &c->res);	/* may block */
+	rv = protobuf_c_grpc2_io_getaddrinfo(host, portstr, &hints, &c->res);	/* may block */
 	c->cur = c->res;
 	if (rv != 0 || c->res == NULL) {
 		/* resolver errors are reported as -1000 - EAI_*, apart from

@@ -78,6 +78,7 @@ libprotobuf_c_grpc2_la_SOURCES = \
 	protobuf-c-grpc2/protobuf-c-grpc2-auth.c \
 	protobuf-c-grpc2/protobuf-c-grpc2-stats.c \
 	protobuf-c-grpc2/protobuf-c-grpc2-error.c \
+	protobuf-c-grpc2/protobuf-c-grpc2-unix.c \
 	protobuf-c-grpc2/protobuf-c-grpc2-streams.c \
 	protobuf-c-grpc2/protobuf-c-grpc2-svc.c \
 	protobuf-c-grpc2/protobuf-c-grpc2-copy.c \

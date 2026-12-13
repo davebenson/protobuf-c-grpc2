@@ -142,6 +142,7 @@ typedef struct {
 	Op op;
 	bool pending;
 	Timer *retry;			/* after a failure that will not go away at once */
+	char *unix_path;		/* of a socket file to remove when it stops */
 } Listener;
 
 typedef struct {
@@ -707,6 +708,7 @@ listener_closed_task(void *arg)
 	if (l->retry != NULL)
 		timer_destroy(l->loop, l->retry);
 	l->loop->n_objects--;
+	protobuf_c_grpc2_io_unix_remove(l->unix_path);
 	free(l);
 }
 
@@ -803,11 +805,17 @@ uring_listen(ProtobufCGrpc2IoSystem *io, const char *host, unsigned port,
 	socklen_t alen;
 	Listener *l;
 	int fd, one = 1;
+	const char *upath;
 
 	memset(&addr, 0, sizeof addr);
 	if (port > 65535)
 		return -1;
-	if (inet_pton(AF_INET, host, &((struct sockaddr_in *) &addr)->sin_addr) == 1) {
+	upath = protobuf_c_grpc2_io_unix_path(host);
+	if (upath != NULL) {
+		if (protobuf_c_grpc2_io_unix_sockaddr(upath, &addr, &alen) != 0)
+			return -1;
+		protobuf_c_grpc2_io_unix_unlink_stale(upath);
+	} else if (inet_pton(AF_INET, host, &((struct sockaddr_in *) &addr)->sin_addr) == 1) {
 		struct sockaddr_in *a = (struct sockaddr_in *) &addr;
 
 		a->sin_family = AF_INET;
@@ -840,6 +848,7 @@ uring_listen(ProtobufCGrpc2IoSystem *io, const char *host, unsigned port,
 	}
 	l->loop = loop;
 	l->fd = fd;
+	l->unix_path = upath != NULL ? strdup(upath) : NULL;
 	l->accepted = accepted;
 	l->accepted_data = accepted_data;
 	l->op.done = listener_done;
@@ -849,6 +858,7 @@ uring_listen(ProtobufCGrpc2IoSystem *io, const char *host, unsigned port,
 	if (l->retry == NULL) {
 		loop->n_objects--;
 		close(fd);
+		protobuf_c_grpc2_io_unix_remove(l->unix_path);
 		free(l);
 		return -1;
 	}
@@ -857,6 +867,7 @@ uring_listen(ProtobufCGrpc2IoSystem *io, const char *host, unsigned port,
 		timer_destroy(loop, l->retry);
 		loop->n_objects--;
 		close(fd);
+		protobuf_c_grpc2_io_unix_remove(l->unix_path);
 		free(l);
 		return -1;
 	}
@@ -886,7 +897,7 @@ static void
 connect_free(Connect *c)
 {
 	if (c->res != NULL)
-		freeaddrinfo(c->res);
+		protobuf_c_grpc2_io_freeaddrinfo(c->res);
 	c->loop->n_objects--;
 	free(c);
 }
@@ -1012,7 +1023,7 @@ uring_connect(ProtobufCGrpc2IoSystem *io, const char *host, unsigned port,
 	memset(&hints, 0, sizeof hints);
 	hints.ai_family = AF_UNSPEC;
 	hints.ai_socktype = SOCK_STREAM;
-	rv = getaddrinfo(host, portstr, &hints, &c->res);	/* may block */
+	rv = protobuf_c_grpc2_io_getaddrinfo(host, portstr, &hints, &c->res);	/* may block */
 	loop->n_objects++;
 	c->cur = c->res;
 	if (rv != 0 || c->res == NULL) {

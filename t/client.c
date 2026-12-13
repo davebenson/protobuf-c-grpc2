@@ -10,6 +10,9 @@
 #include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/un.h>
 #include <unistd.h>
 
 #include "protobuf-c-grpc2/protobuf-c-grpc2.h"
@@ -332,6 +335,138 @@ check_describe_error(ProtobufCGrpc2IoSystem *io)
 	test_assert(f.message[0] != '\0' && f.code == resolver);
 }
 
+/* ---- a unix-domain socket: "unix:<path>" as the host of server and client ---- */
+
+typedef struct {
+	TestLoop *loop;
+	ProtobufCGrpc2Server *server;
+	ProtobufCGrpc2Client *good, *missing;
+	ProtobufCGrpc2IoSystem *tio;
+	void *finish_timer;
+	int done, replies;
+	char reply[2][64];
+	int missing_errno;
+	bool missing_failed;
+} UnixTest;
+
+static void
+unix_finish(void *p)
+{
+	UnixTest *u = p;
+
+	protobuf_c_grpc2_client_free(u->good);
+	protobuf_c_grpc2_client_free(u->missing);
+	protobuf_c_grpc2_server_free(u->server);
+	u->tio->timer_free(u->tio, u->finish_timer);
+	u->tio->destroy(u->tio);
+}
+
+static void
+unix_done(const ProtobufCSvcMethodDescriptor *m, const ProtobufCGrpc2CallStatus *st, void *ud)
+{
+	UnixTest *u = ud;
+
+	(void) m;
+	if (st->code != PROTOBUF_C_ERROR_OK && st->error != NULL) {
+		const ProtobufCGrpc2IoFailure *f = protobuf_c_error_get_detail(
+			st->error, &protobuf_c_grpc2_io_failure_key);
+
+		u->missing_failed = true;
+		if (f != NULL)
+			u->missing_errno = f->os_errno;
+	}
+	if (++u->done == 3)
+		u->tio->timer_start(u->tio, u->finish_timer, 0);
+}
+
+static void
+unix_reply(const Example__HelloReply *r, const ProtobufCError *error, void *d)
+{
+	UnixTest *u = ((void **) d)[0];
+	int which = (int) (intptr_t) ((void **) d)[1];
+
+	(void) error;
+	if (r != NULL) {
+		snprintf(u->reply[which], sizeof u->reply[which], "%s", r->message);
+		u->replies++;
+	}
+}
+
+static void
+test_unix_socket(void)
+{
+	ProtobufCAsyncSvc *services[] = { &greeter.base };
+	ProtobufCGrpc2ServerOptions so = PROTOBUF_C_GRPC2_SERVER_OPTIONS_INIT;
+	ProtobufCGrpc2ClientOptions co = PROTOBUF_C_GRPC2_CLIENT_OPTIONS_INIT;
+	UnixTest u;
+	Example__HelloRequest req = EXAMPLE__HELLO_REQUEST__INIT;
+	char host[160], missing[160];
+	const char *path = host + 5;
+	struct sockaddr_un sa;
+	struct stat st;
+	void *tag0[2], *tag1[2];
+	int fd;
+
+	memset(&u, 0, sizeof u);
+	snprintf(host, sizeof host, "unix:/tmp/grpc2-unix-test-%d.sock", (int) getpid());
+	snprintf(missing, sizeof missing, "unix:/tmp/grpc2-unix-test-%d.missing", (int) getpid());
+	/* a socket that an earlier run left behind does not stop the server */
+	fd = socket(AF_UNIX, SOCK_STREAM, 0);
+	memset(&sa, 0, sizeof sa);
+	sa.sun_family = AF_UNIX;
+	snprintf(sa.sun_path, sizeof sa.sun_path, "%s", path);
+	unlink(path);
+	test_assert(fd >= 0 && bind(fd, (struct sockaddr *) &sa, sizeof sa) == 0);
+	close(fd);
+	test_assert(stat(path, &st) == 0 && S_ISSOCK(st.st_mode));
+
+	u.loop = test_loop_new();
+	so.services = services;
+	so.n_services = 1;
+	so.io = test_loop_new_io(u.loop);
+	u.server = protobuf_c_grpc2_server_new(&so);
+	test_assert(u.server != NULL);
+	test_assert(protobuf_c_grpc2_server_listen(u.server, host, 0) == 0);
+
+	co.host = host;
+	co.io = test_loop_new_io(u.loop);
+	co.on_call_done = unix_done;
+	co.user_data = &u;
+	u.good = protobuf_c_grpc2_client_new(&co);
+	co.host = missing;
+	co.io = test_loop_new_io(u.loop);
+	u.missing = protobuf_c_grpc2_client_new(&co);
+	test_assert(u.good != NULL && u.missing != NULL);
+
+	u.tio = test_loop_new_io(u.loop);
+	u.tio->ref(u.tio);
+	u.finish_timer = u.tio->timer_new(u.tio, unix_finish, &u);
+	tag0[0] = tag1[0] = &u;
+	tag0[1] = (void *) (intptr_t) 0;
+	tag1[1] = (void *) (intptr_t) 1;
+	req.name = "unix";
+	example__greeter__async_svc__say_hello(
+		protobuf_c_grpc2_client_get_service(u.good, &example__greeter__svc_descriptor),
+		&req, unix_reply, tag0);
+	req.name = "again";
+	example__greeter__async_svc__say_hello(
+		protobuf_c_grpc2_client_get_service(u.good, &example__greeter__svc_descriptor),
+		&req, unix_reply, tag1);
+	example__greeter__async_svc__say_hello(
+		protobuf_c_grpc2_client_get_service(u.missing, &example__greeter__svc_descriptor),
+		&req, unix_reply, tag1);
+	test_loop_run(u.loop);
+
+	test_assert(u.replies == 2);
+	test_assert(strcmp(u.reply[0], "Hello, unix!") == 0 && strcmp(u.reply[1], "Hello, again!") == 0);
+	/* a socket that is not there: ENOENT, as the connection's failure says */
+	test_assert(u.missing_failed && u.missing_errno == ENOENT);
+	test_assert(test_loop_close(u.loop) == 0);
+	/* the server removed its socket file */
+	test_assert(stat(path, &st) != 0 && errno == ENOENT);
+	printf("client[%s]: unix-domain socket ok\n", test_backend_name());
+}
+
 int
 main(void)
 {
@@ -339,6 +474,7 @@ main(void)
 	int rv;
 
 	greeter = (Example__Greeter_AsyncSvc) EXAMPLE__GREETER__ASYNC_SVC_INIT(greeter_);
+	test_unix_socket();
 	test_free_while_connecting();
 	port = test_free_port();
 	loop = test_loop_new();

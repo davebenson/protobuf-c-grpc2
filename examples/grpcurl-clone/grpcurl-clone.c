@@ -72,7 +72,7 @@ typedef struct Header { const char *name, *value; } Header;
 
 typedef struct {
 	bool plaintext, insecure, emit_defaults, allow_unknown, verbose, msg_template;
-	bool use_sync;
+	bool use_sync, unix_socket;
 	const char *cacert, *cert, *key, *servername, *authority, *data, *user_agent;
 	double max_time, connect_timeout, keepalive_time;
 	long max_msg_sz;
@@ -105,6 +105,7 @@ static const char *help_text =
 "  -cert FILE -key FILE     client certificate and key (mutual TLS)\n"
 "  -servername NAME         the name the certificate is verified against\n"
 "  -authority NAME          the :authority header\n"
+"  -unix                    the address is the path of a unix-domain socket\n"
 "  -user-agent NAME         the user-agent, put in front of the library's own\n"
 "  -d DATA                  request data, JSON; \"@\" reads standard input\n"
 "  -H 'name: value'         a header, for calls and reflection\n"
@@ -120,7 +121,7 @@ static const char *help_text =
 "  -api sync|async          which client API to use (default async)\n"
 "  -v                       say what is being done\n"
 "  -version, -help\n"
-"Not supported (see README.md): -proto, -protoset, -import-path, -unix,\n"
+"Not supported (see README.md): -proto, -protoset, -import-path,\n"
 "-format text, -use-compression.\n";
 
 /* "name: value" into a header, lower-casing the name as HTTP/2 wants */
@@ -184,6 +185,7 @@ parse_flags(int argc, char **argv, Opts *o)
 			val = argv[++i]; } } while (0)
 		if (IS("plaintext")) o->plaintext = true;
 		else if (IS("insecure")) o->insecure = true;
+		else if (IS("unix")) o->unix_socket = true;
 		else if (IS("emit-defaults")) o->emit_defaults = true;
 		else if (IS("allow-unknown-fields")) o->allow_unknown = true;
 		else if (IS("msg-template")) o->msg_template = true;
@@ -215,7 +217,7 @@ parse_flags(int argc, char **argv, Opts *o)
 			NEED();
 			if (strcmp(val, "json") != 0)
 				die(2, "-format %s is not supported (only json): protobuf-c-grpc2 has no text format", val);
-		} else if (IS("proto") || IS("protoset") || IS("import-path") || IS("unix") ||
+		} else if (IS("proto") || IS("protoset") || IS("import-path") ||
 			   IS("use-compression") || IS("expand-headers")) {
 			die(2, "-%s is not supported: see the gaps in README.md", name);
 		} else {
@@ -410,9 +412,18 @@ make_tls(const Opts *o)
 }
 
 static void
-split_address(const char *address, char **host, unsigned *port)
+split_address(const Opts *o, const char *address, char **host, unsigned *port)
 {
 	const char *colon = strrchr(address, ':');
+
+	if (o->unix_socket) {		/* a path: the library's "unix:" host */
+		size_t n = strlen(address) + 6;
+
+		*host = malloc(n);
+		snprintf(*host, n, "unix:%s", address);
+		*port = 0;
+		return;
+	}
 
 	if (colon == NULL || colon == address || colon[1] == '\0')
 		die(2, "the address is host:port, not \"%s\"", address);
@@ -1318,7 +1329,7 @@ main(int argc, char **argv)
 			cmd_describe(&o, NULL, 0, n_args > 1 ? args[1] : NULL);
 		return 0;
 	}
-	split_address(args[0], &host, &port);
+	split_address(&o, args[0], &host, &port);
 	if (n_args == 1)
 		die(2, "what to do with %s? (list, describe, or service/method)", args[0]);
 	if (strcmp(args[1], "list") == 0) {

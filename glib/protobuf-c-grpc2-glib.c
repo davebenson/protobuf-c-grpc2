@@ -95,6 +95,7 @@ typedef struct {
 	Entry e;			/* must be first */
 	void (*accepted)(void *, void *);
 	void *accepted_data;
+	char *unix_path;		/* a socket file to remove when it stops */
 } Listener;
 
 typedef struct {
@@ -108,6 +109,7 @@ typedef struct {
 	void *data;
 	bool cancelled;
 	int last_error;
+	char *unix_path;		/* connecting to a socket, not resolving */
 } Connect;
 
 /* A timer is its own source: asleep (no deadline) until it is started. */
@@ -470,11 +472,17 @@ glib_listen(ProtobufCGrpc2IoSystem *io, const char *host, unsigned port,
 	socklen_t alen;
 	Listener *l;
 	int fd, one = 1;
+	const char *upath;
 
 	memset(&addr, 0, sizeof addr);
 	if (port > 65535)
 		return -1;
-	if (inet_pton(AF_INET, host, &((struct sockaddr_in *) &addr)->sin_addr) == 1) {
+	upath = protobuf_c_grpc2_io_unix_path(host);
+	if (upath != NULL) {
+		if (protobuf_c_grpc2_io_unix_sockaddr(upath, &addr, &alen) != 0)
+			return -1;
+		protobuf_c_grpc2_io_unix_unlink_stale(upath);
+	} else if (inet_pton(AF_INET, host, &((struct sockaddr_in *) &addr)->sin_addr) == 1) {
 		struct sockaddr_in *a = (struct sockaddr_in *) &addr;
 
 		a->sin_family = AF_INET;
@@ -507,6 +515,7 @@ glib_listen(ProtobufCGrpc2IoSystem *io, const char *host, unsigned port,
 	}
 	l->accepted = accepted;
 	l->accepted_data = accepted_data;
+	l->unix_path = upath != NULL ? strdup(upath) : NULL;
 	entry_init(&l->e, ctx, K_LISTENER, fd);
 	entry_watch(&l->e, EV_READ);
 	*out = l;
@@ -516,7 +525,10 @@ glib_listen(ProtobufCGrpc2IoSystem *io, const char *host, unsigned port,
 static void
 listener_free_task(void *arg)
 {
-	free(arg);
+	Listener *l = arg;
+
+	protobuf_c_grpc2_io_unix_remove(l->unix_path);
+	free(l);
 }
 
 static void
@@ -559,6 +571,7 @@ static void
 connect_free(Connect *c)
 {
 	g_list_free_full(c->addrs, g_object_unref);
+	free(c->unix_path);
 	if (c->cancellable != NULL)
 		g_object_unref(c->cancellable);
 	free(c);
@@ -694,6 +707,39 @@ resolved(GObject *source, GAsyncResult *result, gpointer user_data)
 	connect_try_next(c);
 }
 
+/* Connecting to a socket: no lookup, one attempt, reported from the loop. */
+static void
+connect_unix(Connect *c)
+{
+	struct sockaddr_storage ss;
+	socklen_t len;
+	int fd;
+
+	if (protobuf_c_grpc2_io_unix_sockaddr(c->unix_path, &ss, &len) != 0) {
+		c->last_error = ENAMETOOLONG;
+		connect_fail(c);
+		return;
+	}
+	fd = socket(AF_UNIX, SOCK_STREAM, 0);
+	if (fd < 0 || set_nonblock(fd) != 0) {
+		c->last_error = errno;
+		if (fd >= 0)
+			close(fd);
+		connect_fail(c);
+		return;
+	}
+	socket_setup(fd);
+	if (connect(fd, (struct sockaddr *) &ss, len) == 0 || errno == EINPROGRESS ||
+	    errno == EINTR) {
+		entry_init(&c->e, c->e.ctx, K_CONNECT, fd);
+		entry_watch(&c->e, EV_WRITE | EV_READ);
+		return;
+	}
+	c->last_error = errno;
+	close(fd);
+	connect_fail(c);
+}
+
 static int
 glib_connect(ProtobufCGrpc2IoSystem *io, const char *host, unsigned port,
 	     void (*connected)(void *, void *, int), void *data, void **handle)
@@ -710,6 +756,16 @@ glib_connect(ProtobufCGrpc2IoSystem *io, const char *host, unsigned port,
 	c->connected = connected;
 	c->data = data;
 	entry_init(&c->e, ctx, K_CONNECT, -1);
+	if (protobuf_c_grpc2_io_unix_path(host) != NULL) {
+		c->unix_path = strdup(protobuf_c_grpc2_io_unix_path(host));
+		if (c->unix_path == NULL) {
+			free(c);
+			return -1;
+		}
+		connect_unix(c);
+		*handle = c;
+		return 0;
+	}
 	c->cancellable = g_cancellable_new();
 	c->guard = g_source_new(&guard_funcs, sizeof(GSource));
 	g_source_attach(c->guard, ctx);
@@ -763,7 +819,7 @@ connect_dispatch(Connect *c)
 	if (err != 0) {
 		c->last_error = err;
 		entry_close(&c->e);
-		c->cur = c->cur->next;
+		c->cur = c->cur != NULL ? c->cur->next : NULL;
 		connect_try_next(c);	/* re-initialises the entry */
 		return;
 	}
