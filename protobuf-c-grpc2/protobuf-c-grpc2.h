@@ -47,6 +47,11 @@ typedef struct ProtobufCGrpc2CallStatus {
 	size_t struct_size;
 	ProtobufCErrorCode code;
 	const char *message;		/* may be NULL */
+	/** The error the call ended with, with its details (see
+	 *  protobuf_c_error_get_detail()), or NULL if it has none: only a
+	 *  struct_size that covers this member says there is one. Valid only
+	 *  during the callback. */
+	const ProtobufCError *error;
 } ProtobufCGrpc2CallStatus;
 
 /** Upper-case name of a status code, e.g. "NOT_FOUND". */

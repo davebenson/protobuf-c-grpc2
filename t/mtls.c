@@ -74,22 +74,24 @@ typedef struct {
 	int server;		/* 0: certificate required, 1: optional */
 	int cert;		/* the client's: 0 none, 1 A, 2 B, 3 C */
 	int want_status;
+	int want_tls_failure;	/* the call's error says the TLS session failed */
 	const char *want_reply;
 	ProtobufCGrpc2Client *client;
 	int status, done;
+	bool tls_failure;	/* what the call's error said */
 	char reply[160];
 } Case;
 
 static Case cases[] = {
-	{ "required, certificate A",  0, 1, PROTOBUF_C_ERROR_OK,
+	{ "required, certificate A",  0, 1, PROTOBUF_C_ERROR_OK, 0,
 	  "Hello, c0 as " TEST_CLIENT_A_IDENTITY },
-	{ "required, certificate B",  0, 2, PROTOBUF_C_ERROR_OK,
+	{ "required, certificate B",  0, 2, PROTOBUF_C_ERROR_OK, 0,
 	  "Hello, c1 as " TEST_CLIENT_B_IDENTITY },
-	{ "required, none",           0, 0, PROTOBUF_C_ERROR_UNAVAILABLE, NULL },
-	{ "required, untrusted",      0, 3, PROTOBUF_C_ERROR_UNAVAILABLE, NULL },
-	{ "optional, certificate A",  1, 1, PROTOBUF_C_ERROR_OK,
+	{ "required, none",           0, 0, PROTOBUF_C_ERROR_UNAVAILABLE, 1, NULL },
+	{ "required, untrusted",      0, 3, PROTOBUF_C_ERROR_UNAVAILABLE, 1, NULL },
+	{ "optional, certificate A",  1, 1, PROTOBUF_C_ERROR_OK, 0,
 	  "Hello, c4 as " TEST_CLIENT_A_IDENTITY },
-	{ "optional, none: auth says no", 1, 0, PROTOBUF_C_ERROR_UNAUTHENTICATED, NULL },
+	{ "optional, none: auth says no", 1, 0, PROTOBUF_C_ERROR_UNAUTHENTICATED, 0, NULL },
 };
 #define N_CASES (sizeof cases / sizeof cases[0])
 
@@ -133,6 +135,21 @@ on_done(const ProtobufCSvcMethodDescriptor *m,
 	(void) m; (void) msg;
 	cs->done = 1;
 	cs->status = status;
+	{
+		const ProtobufCGrpc2TlsFailure *f = call_status->error == NULL ? NULL :
+			protobuf_c_error_get_detail(call_status->error,
+						    &protobuf_c_grpc2_tls_failure_key);
+
+		cs->tls_failure = f != NULL;
+		if (f != NULL) {
+			test_assert(strcmp(f->library, test_tls_name()) == 0);
+			test_assert(f->message != NULL && f->message[0] != '\0');
+			test_assert(f->library_code != 0);
+			/* what the server sent for turning us away, if it did */
+			printf("mtls: %s: %s: %s (code %ld, alert %d)\n", cs->what,
+			       f->library, f->message, f->library_code, f->alert);
+		}
+	}
 	if (++n_done == N_CASES)
 		tio->timer_start(tio, finish_timer, 0);
 }
@@ -218,6 +235,9 @@ main(void)
 				cs->what, protobuf_c_grpc2_status_name(cs->status),
 				cs->reply);
 		test_assert(cs->done && cs->status == cs->want_status);
+		if (cs->tls_failure != (cs->want_tls_failure != 0))
+			fprintf(stderr, "mtls: case '%s': tls_failure %d, wanted %d\n", cs->what, cs->tls_failure, cs->want_tls_failure);
+		test_assert(cs->tls_failure == (cs->want_tls_failure != 0));
 		if (cs->want_reply != NULL)
 			test_assert(strcmp(cs->reply, cs->want_reply) == 0);
 		else

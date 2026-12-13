@@ -52,7 +52,14 @@ them still passes.
 
     examples/etcd/smoke-test.sh build/examples/etcd/etcd-client
 
-Notes from writing it: a failed TLS handshake shows up as `UNAVAILABLE:
-connection closed`, since the TLS adapters do not report why; and etcd does not end a watch stream when the client half-closes
+Notes from writing it: etcd does not end a watch stream when the client half-closes
 it (it waits for the call to be dropped), unlike the lease stream, which it ends
 at once; so `watch` finishes when its cancel request has been answered.
+
+A call that a TLS failure ended says why, as a `ProtobufCGrpc2TlsFailure`
+detail of its error (`protobuf_c_grpc2_tls_failure_key`), which `etcd-client`
+prints: for example `certificate verify failed: unable to get local issuer
+certificate` when the CA is wrong, or `tlsv13 alert certificate required` (peer
+alert 116) when etcd wanted a client certificate and there was none. A client
+that does not speak TLS to a TLS server gets only `connection closed`: the
+server just closes on it.

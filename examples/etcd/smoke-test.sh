@@ -175,8 +175,8 @@ wpid=
 expect "watch over mTLS" "created
 PUT tls/k=v" "$(cat "$dir/tlswatch.out")"
 expect_fail "no TLS at all" "UNAVAILABLE" $m get tls-key
-expect_fail "no client certificate" "UNAVAILABLE" $m $tls get tls-key
-expect_fail "the wrong CA" "UNAVAILABLE" $m --ca "$certs/other-ca.pem" --cert "$certs/client.pem" \
+expect_fail "no client certificate" "certificate required" $m $tls get tls-key
+expect_fail "the wrong CA" "unable to get local issuer certificate" $m --ca "$certs/other-ca.pem" --cert "$certs/client.pem" \
 	--key "$certs/client.key" get tls-key
 echo "etcd smoke-test: mutual TLS ok"
 

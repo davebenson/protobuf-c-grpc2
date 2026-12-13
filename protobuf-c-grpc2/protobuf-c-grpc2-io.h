@@ -18,10 +18,13 @@
 #ifndef PROTOBUF_C_GRPC2_IO_H
 #define PROTOBUF_C_GRPC2_IO_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
 #include <sys/types.h>
+
+#include "protobuf-c-grpc2-error.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -292,6 +295,51 @@ typedef enum ProtobufCGrpc2PeerIdentity {
 } ProtobufCGrpc2PeerIdentity;
 
 /**
+ * Why a TLS session failed, as its TLS library says. A session that fails
+ * reports this through ProtobufCGrpc2SecureTransportVTable::failure(), and a
+ * call that the failure ended carries it as a detail of its error, under
+ * protobuf_c_grpc2_tls_failure_key. All adapters use this one type, so a
+ * program can tell what happened without knowing which library is under it:
+ * `message` is for people, and `library` with `library_code` and `alert` are
+ * for programs that know them.
+ */
+typedef struct ProtobufCGrpc2TlsFailure {
+	/** sizeof(ProtobufCGrpc2TlsFailure). */
+	size_t struct_size;
+	/** The library: "openssl" or "gnutls". */
+	const char *library;
+	/**
+	 * The library's own code: for OpenSSL the value of ERR_get_error() (which
+	 * ERR_GET_LIB() and ERR_GET_REASON() take apart), for GnuTLS the negative
+	 * GNUTLS_E_* return value. 0 if there is none.
+	 */
+	long library_code;
+	/** What went wrong, in words: "certificate verify failed: self-signed
+	 *  certificate in certificate chain", "tlsv1 alert unknown ca"... Never
+	 *  holds keys or certificate contents. */
+	const char *message;
+	/** The number of the TLS alert that the peer sent to say why it ended the
+	 *  session (RFC 8446 section 6: 42 bad_certificate, 48 unknown_ca, 116
+	 *  certificate_required...), or -1 if it sent none. A peer that turns
+	 *  our certificate down shows up here, since our own handshake may have
+	 *  finished before it did. */
+	int alert;
+	/** True if the failure was in the handshake, false once it was done. */
+	bool during_handshake;
+} ProtobufCGrpc2TlsFailure;
+
+/**
+ * Names the ProtobufCGrpc2TlsFailure detail of a ProtobufCError:
+ *
+ *     const ProtobufCGrpc2TlsFailure *f = protobuf_c_error_get_detail(
+ *         error, &protobuf_c_grpc2_tls_failure_key);
+ *
+ * The data belongs to the connection, and is valid only while the error is,
+ * that is, during the callback it is passed to: copy what you keep.
+ */
+extern const ProtobufCErrorDetailKey protobuf_c_grpc2_tls_failure_key;
+
+/**
  * One TLS session, driven "sans-I/O" like the HTTP/2 engine: the core moves
  * bytes between the network and the session, and between the session and
  * HTTP/2. Derive from this struct; `vtable` must be the first member.
@@ -332,6 +380,14 @@ struct ProtobufCGrpc2SecureTransportVTable {
 	 * ProtobufCGrpc2PeerIdentity for what the identity is.
 	 */
 	const char *(*peer_identity)(ProtobufCGrpc2SecureTransport *t);
+	/**
+	 * Optional (NULL: no details). Why the session failed, once
+	 * feed_ciphertext, read_plaintext, write_plaintext or handshake_state has
+	 * said so; NULL if it has not failed, or only ended (the peer closed it
+	 * properly). Valid until `destroy`. Added after the members above: an
+	 * implementation that predates it must have this zeroed.
+	 */
+	const ProtobufCGrpc2TlsFailure *(*failure)(ProtobufCGrpc2SecureTransport *t);
 };
 
 struct ProtobufCGrpc2SecureTransport {

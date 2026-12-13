@@ -144,6 +144,8 @@ static int fast_fail_status;
 
 static void finish_cb(void *unused);
 
+static int n_tls_failures;
+
 static void
 on_call_done(const ProtobufCSvcMethodDescriptor *m,
 	const ProtobufCGrpc2CallStatus *call_status, void *ud)
@@ -160,6 +162,20 @@ on_call_done(const ProtobufCSvcMethodDescriptor *m,
 		n_ok++;
 	else
 		n_failed++;
+	/* a connection that failed in TLS says why: here, that the certificate
+	 * was not trusted */
+	if (call_status->error != NULL) {
+		const ProtobufCGrpc2TlsFailure *f = protobuf_c_error_get_detail(
+			call_status->error, &protobuf_c_grpc2_tls_failure_key);
+
+		if (f != NULL) {
+			n_tls_failures++;
+			test_assert(strcmp(f->library, test_tls_name()) == 0);
+			test_assert(f->message != NULL && strcasestr(f->message, "certificate") != NULL);
+			test_assert(f->during_handshake && f->library_code != 0);
+			test_assert(strstr(call_status->message, f->message) != NULL);
+		}
+	}
 	if (status == PROTOBUF_C_ERROR_DEADLINE_EXCEEDED)
 		n_deadline++;
 	if (--pending == 0)
@@ -315,7 +331,7 @@ run(int mode)
 	int rv;
 
 	mode_ = mode;
-	n_ok = n_failed = n_deadline = reply_count = 0;
+	n_ok = n_failed = n_deadline = reply_count = n_tls_failures = 0;
 	slow_responses = NULL;
 	slow_cancels = 0;
 	loop = test_loop_new();
@@ -382,6 +398,7 @@ run(int mode)
 	/* ---- results ---- */
 	if (mode == 2) {
 		test_assert(n_ok == 0 && n_failed == 4 && reply_count == 0);
+		test_assert(n_tls_failures == 4);	/* each says why */
 	} else {
 		int i, found_hello = 0, found_total = 0, found_2 = 0;
 		test_assert(n_ok == 3 && n_failed == 1 && n_deadline == 1);

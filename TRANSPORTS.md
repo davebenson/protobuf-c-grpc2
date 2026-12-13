@@ -92,6 +92,35 @@ reports its server's identity the same way (through the transport's
 transport supports this with the optional `peer_identity` member of its
 session vtable.
 
+### Why a TLS connection failed
+
+A call that ends because its connection failed in TLS is told so: its error is
+`UNAVAILABLE`, its message says "connection closed: TLS handshake failed:
+certificate verify failed: unable to get local issuer certificate" (or
+similar), and the error carries a `ProtobufCGrpc2TlsFailure` as a detail, which
+the call's callbacks (`on_call_done` through `ProtobufCGrpc2CallStatus::error`,
+a unary call's closure, a stream's `error`) read with
+
+    const ProtobufCGrpc2TlsFailure *f = protobuf_c_error_get_detail(
+        error, &protobuf_c_grpc2_tls_failure_key);
+    if (f != NULL)
+        fprintf(stderr, "%s: %s (code %ld, alert %d)\n",
+                f->library, f->message, f->library_code, f->alert);
+
+All adapters fill in the same struct: `library` ("openssl" or "gnutls"),
+`library_code` (OpenSSL's `ERR_get_error()` value, GnuTLS's negative
+`GNUTLS_E_*`), `message`, the TLS `alert` the peer sent to say why it ended the
+session (RFC 8446: 42 bad certificate, 48 unknown CA, 116 certificate
+required, or -1) and whether it happened `during_handshake`. A TLS 1.3 client
+whose certificate the server refuses finishes its own handshake first, so
+this shows up as an alert after it. The data is valid only during the callback.
+A session that only ended (close_notify) is no failure, a peer that just closes
+the connection in the middle of the handshake is reported as library "tls"
+with no code, and a client without TLS talking to a TLS server learns nothing
+more than "connection closed". A custom TLS transport reports a failure with
+the optional `failure` member of its session vtable (see
+`protobuf-c-grpc2-io.h`).
+
 ## Without an event loop: the poll adapter
 
 `protobuf-c-grpc2-poll.h` provides a single-threaded loop that you run

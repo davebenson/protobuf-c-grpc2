@@ -89,3 +89,33 @@ protobuf_c_error_get_detail(const ProtobufCError *error,
 			return detail->data;
 	return NULL;
 }
+
+/* ---- the detail of a TLS failure ---- */
+
+#include <stdio.h>
+#include "protobuf-c-grpc2-io.h"
+
+static void
+tls_failure_to_string(const ProtobufCErrorDetailKey *key, const void *data,
+		      ProtobufCBuffer *out)
+{
+	const ProtobufCGrpc2TlsFailure *f = data;
+	char text[512];
+	int n;
+
+	(void) key;
+	n = snprintf(text, sizeof text, "%s: %s (code %ld", f->library,
+		     f->message != NULL ? f->message : "?", f->library_code);
+	if (f->alert >= 0 && n > 0 && (size_t) n < sizeof text)
+		n += snprintf(text + n, sizeof text - (size_t) n, ", peer alert %d", f->alert);
+	if (n > 0 && (size_t) n < sizeof text)
+		n += snprintf(text + n, sizeof text - (size_t) n, "%s)",
+			      f->during_handshake ? ", in the handshake" : "");
+	if (n > 0)
+		out->append(out, (size_t) n < sizeof text ? (size_t) n : sizeof text - 1,
+			    (const uint8_t *) text);
+}
+
+const ProtobufCErrorDetailKey protobuf_c_grpc2_tls_failure_key = {
+	"tls-failure", NULL, tls_failure_to_string, 0, NULL
+};

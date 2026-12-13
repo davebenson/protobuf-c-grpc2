@@ -33,6 +33,10 @@ protobuf_c_grpc2__copy_options(void *dst, size_t dst_size, const void *src,
 
 /* The identity of the TLS peer, once the handshake is done (NULL: none). */
 void protobuf_c_grpc2__conn_set_peer(ProtobufCGrpc2Conn *conn, const char *peer);
+/* The TLS session failed: calls that end with the connection carry this as a
+ * detail of their error (the first failure set is kept; it is copied). */
+void protobuf_c_grpc2__conn_set_tls_failure(ProtobufCGrpc2Conn *conn,
+					    const ProtobufCGrpc2TlsFailure *failure);
 
 /* ---- connection pump (pump.c): moves bytes between an I/O stream, an
  * optional TLS session and a ProtobufCGrpc2Conn. Used by servers and by

@@ -86,6 +86,18 @@ report(const ProtobufCError *error)
 	fprintf(stderr, "etcd-client: %s%s%s\n",
 		protobuf_c_grpc2_status_name(error->code),
 		error->message ? ": " : "", error->message ? error->message : "");
+	/* if the connection died of a TLS failure, the error says why: the
+	 * library's own code and, if the server turned us away, its alert */
+	{
+		const ProtobufCGrpc2TlsFailure *tls = protobuf_c_error_get_detail(
+			error, &protobuf_c_grpc2_tls_failure_key);
+
+		if (tls != NULL)
+			fprintf(stderr, "etcd-client:   TLS (%s): %s [code %ld%s%.0d]\n",
+				tls->library, tls->message, tls->library_code,
+				tls->alert >= 0 ? ", peer alert " : "",
+				tls->alert >= 0 ? tls->alert : 0);
+	}
 	return 1;
 }
 

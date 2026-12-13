@@ -33,6 +33,10 @@ struct ProtobufCGrpc2Conn {
 	char *scheme;
 	size_t max_message_size;
 	char *peer;			/* TLS peer identity, or NULL */
+	bool has_tls_failure;		/* why the TLS session failed: */
+	ProtobufCGrpc2TlsFailure tls_failure;
+	char tls_library[16], tls_message[256];
+	char close_message[320];	/* what calls ended by it are told */
 	Call *calls;			/* all live calls, doubly linked */
 	ClientService *client_services;
 	int64_t last_call_id;		/* of a connection used by itself */
@@ -394,10 +398,11 @@ nv_lit(const char *name, const char *value)
 
 void
 protobuf_c_grpc2__tell_status(ProtobufCGrpc2StatusFn fn, int code,
-			      const char *message, void *data)
+			      const char *message, const ProtobufCError *error,
+			      void *data)
 {
 	ProtobufCGrpc2CallStatus st = {
-		sizeof st, (ProtobufCErrorCode) code, message
+		sizeof st, (ProtobufCErrorCode) code, message, error
 	};
 
 	fn(&st, data);
@@ -406,10 +411,11 @@ protobuf_c_grpc2__tell_status(ProtobufCGrpc2StatusFn fn, int code,
 void
 protobuf_c_grpc2__call_done(ProtobufCGrpc2CallDoneFn fn,
 			    const ProtobufCSvcMethodDescriptor *method, int code,
-			    const char *message, void *user_data)
+			    const char *message, const ProtobufCError *error,
+			    void *user_data)
 {
 	ProtobufCGrpc2CallStatus st = {
-		sizeof st, (ProtobufCErrorCode) code, message
+		sizeof st, (ProtobufCErrorCode) code, message, error
 	};
 
 	fn(method, &st, user_data);
@@ -800,12 +806,19 @@ server_reply_headers(Call *c)
 }
 
 static void
-call_report_done(Call *c, int status, const char *message)
+call_report_done_error(Call *c, int status, const char *message,
+		       const ProtobufCError *error)
 {
 	if (c->conn != NULL && c->conn->options.on_call_done != NULL)
 		protobuf_c_grpc2__call_done(c->conn->options.on_call_done,
-					    c->method, status, message,
+					    c->method, status, message, error,
 					    c->conn->options.user_data);
+}
+
+static void
+call_report_done(Call *c, int status, const char *message)
+{
+	call_report_done_error(c, status, message, NULL);
 }
 
 static void
@@ -1436,9 +1449,14 @@ status_from_http2_error(uint32_t error_code)
 	}
 }
 
+/* `tls` is why the connection failed, if that is the reason: it becomes a
+ * detail of the error that the call's consumers are given. */
 static void
-client_complete(Call *c, int status, const char *message)
+client_complete_tls(Call *c, int status, const char *message,
+		    const ProtobufCGrpc2TlsFailure *tls)
 {
+	ProtobufCError error;
+
 	if (c->done)
 		return;
 	if (c->conn != NULL)	/* no longer to be cancelled */
@@ -1452,8 +1470,14 @@ client_complete(Call *c, int status, const char *message)
 		status = PROTOBUF_C_ERROR_INTERNAL;
 		message = "no response";
 	}
+	protobuf_c_error_init(&error);
+	error.code = (ProtobufCErrorCode) status;
+	error.message = message;
+	if (tls != NULL)	/* the data is the connection's: no destroy */
+		protobuf_c_error_add_detail(&error, &protobuf_c_grpc2_tls_failure_key,
+					    (void *) tls);
 	call_mark_done(c, status);
-	call_report_done(c, status, message);
+	call_report_done_error(c, status, message, &error);
 	c->refs++;		/* `message` may be the call's */
 	call_drained(c);
 	/* the producer of the requests is told that no more are wanted... */
@@ -1463,10 +1487,6 @@ client_complete(Call *c, int status, const char *message)
 	}
 	/* ...and then the outcome is delivered */
 	{
-		ProtobufCError error =
-			PROTOBUF_C_ERROR_MAKE((ProtobufCErrorCode) status,
-					      message);
-
 		if (c->responses != NULL) {
 			ProtobufCPushStream *s = c->responses;
 
@@ -1487,8 +1507,15 @@ client_complete(Call *c, int status, const char *message)
 	}
 	if (c->status_fn != NULL)	/* the very last thing */
 		protobuf_c_grpc2__tell_status(c->status_fn, status, message,
-					      c->status_data);
+					      &error, c->status_data);
+	protobuf_c_error_clear(&error);	/* the details' list: the data is not ours */
 	call_unref(c);
+}
+
+static void
+client_complete(Call *c, int status, const char *message)
+{
+	client_complete_tls(c, status, message, NULL);
 }
 
 static int
@@ -1831,7 +1858,7 @@ protobuf_c_grpc2__fail_unstarted(const ProtobufCGrpc2__Target *t,
 	}
 	if (on_call_done != NULL)
 		protobuf_c_grpc2__call_done(on_call_done, method, code, message,
-					    user_data);
+					    NULL, user_data);
 	{
 		ProtobufCError error =
 			PROTOBUF_C_ERROR_MAKE((ProtobufCErrorCode) code,
@@ -1843,7 +1870,7 @@ protobuf_c_grpc2__fail_unstarted(const ProtobufCGrpc2__Target *t,
 			data->closure(NULL, &error, data->closure_data);
 	}
 	if (t->status_fn != NULL)
-		protobuf_c_grpc2__tell_status(t->status_fn, code, message,
+		protobuf_c_grpc2__tell_status(t->status_fn, code, message, NULL,
 					      t->status_data);
 }
 
@@ -2762,6 +2789,26 @@ protobuf_c_grpc2_conn_client_new(const ProtobufCGrpc2ConnOptions *options)
 }
 
 void
+protobuf_c_grpc2__conn_set_tls_failure(ProtobufCGrpc2Conn *conn,
+				       const ProtobufCGrpc2TlsFailure *f)
+{
+	if (conn->has_tls_failure)
+		return;			/* the first reason is the one */
+	conn->has_tls_failure = true;
+	snprintf(conn->tls_library, sizeof conn->tls_library, "%s",
+		 f->library != NULL ? f->library : "tls");
+	snprintf(conn->tls_message, sizeof conn->tls_message, "%s",
+		 f->message != NULL ? f->message : "failed");
+	conn->tls_failure = *f;
+	conn->tls_failure.struct_size = sizeof conn->tls_failure;
+	conn->tls_failure.library = conn->tls_library;
+	conn->tls_failure.message = conn->tls_message;
+	snprintf(conn->close_message, sizeof conn->close_message,
+		 "connection closed: TLS %s: %s",
+		 f->during_handshake ? "handshake failed" : "failed", conn->tls_message);
+}
+
+void
 protobuf_c_grpc2_conn_free(ProtobufCGrpc2Conn *conn)
 {
 	ClientService *cs, *next;
@@ -2782,7 +2829,13 @@ protobuf_c_grpc2_conn_free(ProtobufCGrpc2Conn *conn)
 			server_abort(c, PROTOBUF_C_ERROR_CANCELLED,
 				     "connection closed");
 		} else {
-			client_complete(c, PROTOBUF_C_ERROR_UNAVAILABLE, "connection closed");
+			if (conn->has_tls_failure)
+				client_complete_tls(c, PROTOBUF_C_ERROR_UNAVAILABLE,
+						    conn->close_message,
+						    &conn->tls_failure);
+			else
+				client_complete(c, PROTOBUF_C_ERROR_UNAVAILABLE,
+						"connection closed");
 		}
 		call_unlink(c);
 		/* A server handler may still call its response closure later;

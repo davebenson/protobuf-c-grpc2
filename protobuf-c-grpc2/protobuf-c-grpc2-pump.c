@@ -43,6 +43,30 @@ pump_timer_cb(void *data)
 		protobuf_c_grpc2__pump_close(p);
 }
 
+/* The TLS session has failed: keep its reason for the calls that this ends,
+ * and close. (A session that only ended has no failure to report.) */
+static void
+pump_tls_failed(ConnPump *p)
+{
+	if (p->tls != NULL && p->tls->vtable->failure != NULL) {
+		const ProtobufCGrpc2TlsFailure *f = p->tls->vtable->failure(p->tls);
+
+		if (f != NULL)
+			protobuf_c_grpc2__conn_set_tls_failure(p->conn, f);
+	}
+	/* the alert that says why goes out before the connection closes, as
+	 * the peer is entitled to know */
+	if (p->tls != NULL && !p->closing) {
+		uint8_t buf[IO_CHUNK];
+		ssize_t n;
+
+		while ((n = p->tls->vtable->read_ciphertext(p->tls, buf, sizeof buf)) > 0)
+			if (p->io->stream_write(p->io, p->stream, buf, (size_t) n) != 0)
+				break;
+	}
+	protobuf_c_grpc2__pump_close(p);
+}
+
 /* 1 when application data may flow; closes the connection on failure. */
 static int
 pump_tls_ready(ConnPump *p)
@@ -50,7 +74,7 @@ pump_tls_ready(ConnPump *p)
 	int st = p->tls->vtable->handshake_state(p->tls);
 
 	if (st < 0) {
-		protobuf_c_grpc2__pump_close(p);
+		pump_tls_failed(p);
 		return 0;
 	}
 	if (st == 0)
@@ -95,7 +119,7 @@ pump_received(void *data, const uint8_t *bytes, size_t len)
 		return;
 	}
 	if (p->tls->vtable->feed_ciphertext(p->tls, bytes, len) < 0) {
-		protobuf_c_grpc2__pump_close(p);
+		pump_tls_failed(p);
 		return;
 	}
 	if (!pump_tls_ready(p))
@@ -103,7 +127,7 @@ pump_received(void *data, const uint8_t *bytes, size_t len)
 	for (;;) {
 		ssize_t n = p->tls->vtable->read_plaintext(p->tls, buf, sizeof buf);
 		if (n < 0) {
-			protobuf_c_grpc2__pump_close(p);
+			pump_tls_failed(p);
 			return;
 		}
 		if (n == 0)
@@ -118,8 +142,24 @@ pump_received(void *data, const uint8_t *bytes, size_t len)
 static void
 pump_eof(void *data, int error)
 {
+	ConnPump *p = data;
+
 	(void) error;
-	protobuf_c_grpc2__pump_close(data);
+	/* the peer gave up in the middle of the TLS handshake, which was not
+	 * ours to fail: say so, unless the session has its own reason */
+	if (p->tls != NULL && !p->closing &&
+	    p->tls->vtable->handshake_state(p->tls) == 0) {
+		ProtobufCGrpc2TlsFailure f;
+
+		memset(&f, 0, sizeof f);
+		f.struct_size = sizeof f;
+		f.library = "tls";
+		f.message = "the peer closed the connection during the TLS handshake";
+		f.alert = -1;
+		f.during_handshake = true;
+		protobuf_c_grpc2__conn_set_tls_failure(p->conn, &f);
+	}
+	protobuf_c_grpc2__pump_close(p);
 }
 
 void
@@ -147,7 +187,7 @@ protobuf_c_grpc2__pump_flush(ConnPump *p)
 			while ((n = protobuf_c_grpc2_conn_write(p->conn, buf, sizeof buf)) > 0)
 				if (p->tls->vtable->write_plaintext(p->tls, buf,
 								    (size_t) n) < 0) {
-					protobuf_c_grpc2__pump_close(p);
+					pump_tls_failed(p);
 					return;
 				}
 			if (n < 0) {

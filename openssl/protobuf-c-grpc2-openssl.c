@@ -27,6 +27,9 @@ typedef struct {
 	int identity_kind;
 	bool identity_done;	/* `identity` has been worked out */
 	char *identity;		/* of the verified peer, or NULL */
+	bool has_failure;
+	ProtobufCGrpc2TlsFailure failure;
+	char failure_message[256];
 } OsslSession;
 
 /* Server: choose "h2" from the client's offer; failing that "http/1.1", which
@@ -46,6 +49,40 @@ alpn_select(SSL *ssl, const unsigned char **out, unsigned char *outlen,
 	return SSL_TLSEXT_ERR_ALERT_FATAL;
 }
 
+/* Remember why the session failed, from the error queue (which the caller
+ * clears) and the verify result: `ssl_err` is SSL_get_error()'s verdict, or 0
+ * if it is not known. A session that only ended (close_notify) is no failure. */
+static void
+record_failure(OsslSession *s, int ssl_err, bool handshake)
+{
+	unsigned long e = ERR_peek_error();
+	long verify = SSL_get_verify_result(s->ssl);
+	const char *reason = e != 0 ? ERR_reason_error_string(e) : NULL;
+	int alert = -1;
+
+	if (s->has_failure || ssl_err == SSL_ERROR_ZERO_RETURN)
+		return;
+	if (e != 0 && ERR_GET_LIB(e) == ERR_LIB_SSL &&
+	    ERR_GET_REASON(e) >= SSL_AD_REASON_OFFSET &&
+	    ERR_GET_REASON(e) < SSL_AD_REASON_OFFSET + 256)
+		alert = ERR_GET_REASON(e) - SSL_AD_REASON_OFFSET;
+	if (reason == NULL)
+		reason = ssl_err == SSL_ERROR_SYSCALL
+			? "the connection ended without a TLS close" : "TLS error";
+	if (verify != X509_V_OK && handshake)	/* why the certificate was refused */
+		snprintf(s->failure_message, sizeof s->failure_message, "%s: %s",
+			 reason, X509_verify_cert_error_string(verify));
+	else
+		snprintf(s->failure_message, sizeof s->failure_message, "%s", reason);
+	s->has_failure = true;
+	s->failure.struct_size = sizeof s->failure;
+	s->failure.library = "openssl";
+	s->failure.library_code = (long) e;
+	s->failure.message = s->failure_message;
+	s->failure.alert = alert;
+	s->failure.during_handshake = handshake;
+}
+
 /* Run the handshake as far as the data available allows. */
 static void
 advance(OsslSession *s)
@@ -61,6 +98,7 @@ advance(OsslSession *s)
 	}
 	err = SSL_get_error(s->ssl, rv);
 	if (err != SSL_ERROR_WANT_READ && err != SSL_ERROR_WANT_WRITE) {
+		record_failure(s, err, true);
 		s->state = -1;
 		ERR_clear_error();
 	}
@@ -98,6 +136,7 @@ sess_read_plaintext(ProtobufCGrpc2SecureTransport *t, uint8_t *buf, size_t len)
 	if (err == SSL_ERROR_WANT_READ || err == SSL_ERROR_WANT_WRITE)
 		return 0;
 	/* close_notify or a real error */
+	record_failure(s, err, false);
 	s->state = -1;
 	ERR_clear_error();
 	return -1;
@@ -115,6 +154,7 @@ sess_write_plaintext(ProtobufCGrpc2SecureTransport *t, const uint8_t *data,
 	while (off < len) {
 		int n = SSL_write(s->ssl, data + off, (int) (len - off));
 		if (n <= 0) {
+			record_failure(s, SSL_get_error(s->ssl, n), false);
 			s->state = -1;
 			ERR_clear_error();
 			return -1;
@@ -245,6 +285,14 @@ cert_identity(X509 *cert, int kind)
 	return r;
 }
 
+static const ProtobufCGrpc2TlsFailure *
+sess_failure(ProtobufCGrpc2SecureTransport *t)
+{
+	OsslSession *s = (OsslSession *) t;
+
+	return s->has_failure ? &s->failure : NULL;
+}
+
 static const char *
 sess_peer_identity(ProtobufCGrpc2SecureTransport *t)
 {
@@ -282,7 +330,7 @@ sess_destroy(ProtobufCGrpc2SecureTransport *t)
 static const ProtobufCGrpc2SecureTransportVTable sess_vtable = {
 	sess_feed, sess_read_plaintext, sess_write_plaintext,
 	sess_read_ciphertext, sess_handshake_state, sess_alpn, sess_destroy,
-	sess_peer_identity
+	sess_peer_identity, sess_failure
 };
 
 static OsslSession *

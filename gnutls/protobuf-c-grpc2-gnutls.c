@@ -51,6 +51,9 @@ typedef struct {
 	bool verified;		/* the peer's certificate chain verified */
 	bool identity_done;	/* `identity` has been worked out */
 	char *identity;
+	bool has_failure;
+	ProtobufCGrpc2TlsFailure failure;
+	char failure_message[320];
 } GtlsSession;
 
 static int
@@ -118,6 +121,43 @@ gt_pull(gnutls_transport_ptr_t ptr, void *data, size_t len)
 	return (ssize_t) buf_take(&s->in, data, len);
 }
 
+/* Remember why the session failed (before anything else is sent). */
+static void
+record_failure(GtlsSession *s, int err)
+{
+	int alert = -1;
+	const char *text = gnutls_strerror(err);
+
+	if (s->has_failure)
+		return;
+	if (err == GNUTLS_E_FATAL_ALERT_RECEIVED || err == GNUTLS_E_WARNING_ALERT_RECEIVED) {
+		alert = (int) gnutls_alert_get(s->session);
+		snprintf(s->failure_message, sizeof s->failure_message, "%s: %s", text,
+			 gnutls_alert_get_name((gnutls_alert_description_t) alert));
+	} else if (err == GNUTLS_E_CERTIFICATE_VERIFICATION_ERROR) {
+		/* what is wrong with the certificate: expired, unknown issuer... */
+		gnutls_datum_t why = { NULL, 0 };
+		unsigned status = gnutls_session_get_verify_cert_status(s->session);
+
+		if (gnutls_certificate_verification_status_print(status, GNUTLS_CRT_X509,
+								  &why, 0) == 0 && why.data != NULL)
+			snprintf(s->failure_message, sizeof s->failure_message,
+				 "%s: %s", text, (const char *) why.data);
+		else
+			snprintf(s->failure_message, sizeof s->failure_message, "%s", text);
+		gnutls_free(why.data);
+	} else {
+		snprintf(s->failure_message, sizeof s->failure_message, "%s", text);
+	}
+	s->has_failure = true;
+	s->failure.struct_size = sizeof s->failure;
+	s->failure.library = "gnutls";
+	s->failure.library_code = err;
+	s->failure.message = s->failure_message;
+	s->failure.alert = alert;
+	s->failure.during_handshake = s->state == 0;
+}
+
 /* The session has failed with GnuTLS error `err`: tell the peer why where
  * the protocol has an alert for it (GnuTLS does not always do that by
  * itself), so that it does not wait for the rest of a handshake that will
@@ -125,8 +165,10 @@ gt_pull(gnutls_transport_ptr_t ptr, void *data, size_t len)
 static void
 fail(GtlsSession *s, int err)
 {
-	if (s->state >= 0 && err < 0)
+	if (s->state >= 0 && err < 0) {
+		record_failure(s, err);
 		gnutls_alert_send_appropriate(s->session, err);
+	}
 	s->state = -1;
 }
 
@@ -220,7 +262,7 @@ sess_write_plaintext(ProtobufCGrpc2SecureTransport *t, const uint8_t *data,
 		} else if (n == GNUTLS_E_AGAIN || n == GNUTLS_E_INTERRUPTED) {
 			continue;	/* the push function never blocks */
 		} else {
-			s->state = -1;
+			fail(s, (int) n);
 			return -1;
 		}
 	}
@@ -331,6 +373,14 @@ cert_identity(gnutls_x509_crt_t crt, int kind)
 	return r;
 }
 
+static const ProtobufCGrpc2TlsFailure *
+sess_failure(ProtobufCGrpc2SecureTransport *t)
+{
+	GtlsSession *s = (GtlsSession *) t;
+
+	return s->has_failure ? &s->failure : NULL;
+}
+
 static const char *
 sess_peer_identity(ProtobufCGrpc2SecureTransport *t)
 {
@@ -374,7 +424,7 @@ sess_destroy(ProtobufCGrpc2SecureTransport *t)
 static const ProtobufCGrpc2SecureTransportVTable sess_vtable = {
 	sess_feed, sess_read_plaintext, sess_write_plaintext,
 	sess_read_ciphertext, sess_handshake_state, sess_alpn, sess_destroy,
-	sess_peer_identity
+	sess_peer_identity, sess_failure
 };
 
 static GtlsSession *
