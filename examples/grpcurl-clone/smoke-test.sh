@@ -47,6 +47,26 @@ start_server() {	# start_server PORT-OR-unix:PATH [CERT KEY]
 
 base=$((20000 + $$ % 12000))
 
+here=$(dirname "$0")
+proto=$here/../greeter.proto
+
+# ---- descriptors from files: -proto and -protoset ----
+lines "list of a .proto file" 1 "$clone" -proto "$proto" list
+check "list of a service of a file" 0 "example.Greeter.SayHelloMany" "$clone" -proto "$proto" list example.Greeter
+check "describe, from a file" 0 "rpc SayHelloMany ( .example.HelloRequest ) returns ( stream .example.HelloReply );" "$clone" -proto "$proto" describe example.Greeter
+check "describe a message, from a file" 0 "int32 count = 2;" "$clone" -proto "$proto" describe example.HelloRequest
+check "message template, from a file" 0 '"count": 0' "$clone" -proto "$proto" -msg-template describe example.HelloRequest
+check "describe all, from a file" 0 "example.Greeter is a service" "$clone" -proto "$proto" describe
+check "no such symbol in a file" 1 "Symbol not found" "$clone" -proto "$proto" describe nope.Missing
+check "a bad .proto file" 2 "cannot read" "$clone" -proto "$here/nonexistent.proto" list
+check "-import-path finds a file" 0 "example.Greeter" "$clone" -proto greeter.proto -import-path "$here/.." list
+if command -v protoc >/dev/null 2>&1 &&
+   protoc -I"$here/.." --descriptor_set_out="$dir/greeter.desc" "$proto" >/dev/null 2>&1; then
+	check "list of a descriptor set" 0 "example.Greeter" "$clone" -protoset "$dir/greeter.desc" list
+	check "describe, from a descriptor set" 0 "string name = 1;" "$clone" -protoset "$dir/greeter.desc" describe example.HelloRequest
+	have_protoset=1
+fi
+
 # ---- without a server: what is compiled in ----
 check "offline list" 0 "example.Greeter" "$clone" list
 lines "offline list of a service" 3 "$clone" list example.Greeter
@@ -56,7 +76,7 @@ check "message template" 0 '"count": 0' "$clone" -msg-template describe example.
 check "unknown symbol" 1 "Symbol not found" "$clone" describe nope.Missing
 check "unknown flag" 2 "unknown flag" "$clone" -nonsense list
 check "bad -api" 2 "sync or async" "$clone" -api both list
-check "-proto is a gap" 2 "not supported" "$clone" -proto x.proto list
+check "-use-compression is a gap" 2 "not supported" "$clone" -use-compression list
 
 # ---- cleartext, on each API ----
 start_server $base
@@ -83,6 +103,12 @@ for api in async sync; do
 	check "$api: by reflection, server streaming" 0 '"message": "Hello #2, dyn!"' $c -use-reflection -d '{"name":"dyn","count":2}' $p example.Greeter/SayHelloMany
 	check "$api: by reflection, client streaming" 0 '"message": "Hello, a, b!"' $c -use-reflection -d '{"name":"a"} {"name":"b"}' $p example.Greeter/Collect
 	check "$api: by reflection, no such method" 1 "server has no method" $c -use-reflection $p example.Greeter/Nope
+	# the descriptors of a .proto file (or a descriptor set) instead of the compiled-in ones
+	check "$api: by a .proto file" 0 "Hello, file!" $c -proto "$proto" -d '{"name":"file"}' $p example.Greeter/SayHello
+	check "$api: by a .proto file, server streaming" 0 '"message": "Hello #2, file!"' $c -proto "$proto" -d '{"name":"file","count":2}' $p example.Greeter/SayHelloMany
+	check "$api: by a .proto file, client streaming" 0 '"message": "Hello, a, b!"' $c -proto "$proto" -d '{"name":"a"} {"name":"b"}' $p example.Greeter/Collect
+	check "$api: by a .proto file, no such method" 1 "server has no method" $c -proto "$proto" $p example.Greeter/Nope
+	test -z "$have_protoset" || check "$api: by a descriptor set" 0 "Hello, set!" $c -protoset "$dir/greeter.desc" -d '{"name":"set"}' $p example.Greeter/SayHello
 	check "$api: text format" 0 'message: "Hello, txt!"' $c -format text -d 'name: "txt"' $p example.Greeter/SayHello
 	check "$api: two requests to a unary method" 2 "takes one request" $c -d '{} {}' $p example.Greeter/SayHello
 	echo '{"name":"stdin"}' | $c -d @ $p example.Greeter/SayHello >"$dir/out" 2>&1 || fail "$api: -d @"
