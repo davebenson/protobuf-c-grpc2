@@ -48,4 +48,11 @@ protobuf_c_boolean
 protobuf_c_registry__adopt(ProtobufCRegistry *registry, void *data,
 			   void (*destroy)(void *data));
 
+/* The .proto files that were parsed into the registry, by import name (so that
+ * a file imported twice, or by two parses, is read once). */
+protobuf_c_boolean
+protobuf_c_registry__file_known(const ProtobufCRegistry *registry, const char *name);
+protobuf_c_boolean
+protobuf_c_registry__file_add(ProtobufCRegistry *registry, const char *name);
+
 #endif /* PROTOBUF_C_REGISTRY_INTERNAL_H */

@@ -50,7 +50,7 @@ tool, so the part that matters most is [the gaps](#gaps) below.
 | `-max-time`, `-connect-timeout`, `-keepalive-time`, `-max-msg-sz` | yes |
 | `-v` | says what it resolved; the headers and trailers it should show are gap 1 |
 | `-version`, `-help` | yes |
-| `-proto`, `-protoset`, `-import-path` | yes, with the registry's limits (see below) |
+| `-proto`, `-protoset`, `-import-path` | yes, imports followed; with the registry's limits (see below) |
 | `-use-reflection` | yes: the descriptors of a call come from the server's reflection, compiled in or not |
 | `-unix` | yes (the address is a socket path) |
 | `-format json\|text` | yes |
@@ -59,12 +59,16 @@ tool, so the part that matters most is [the gaps](#gaps) below.
 | `-compression NAME` | (not in grpcurl) the algorithm for requests, instead of gzip |
 | `-expand-headers` | no (not done: it is no gap of the library) |
 
-`-proto` is read by the registry's own `.proto` parser, which has its limits
-(see `protobuf_c_registry_parse_proto_string()` in `protobuf-c-registry.h`):
-`import` is accepted but not followed (the types of a file that another needs
-must be in an earlier `-proto` or in a `-protoset`), and options are mostly
-ignored. A descriptor set that `protoc --include_imports --descriptor_set_out`
-wrote has everything and is the way for anything but a simple file.
+`-proto` is read by the registry's own `.proto` parser
+(`protobuf_c_registry_parse_proto_file()` in `protobuf-c-registry.h`), which
+follows `import` as grpcurl does: a file is looked for as `<dir>/<name>` in each
+`-import-path` directory in order (with none given, in the working directory),
+a path under a directory is the same file as the import of it, and a file is
+read once however many import it. `google/protobuf/*.proto` need not be found:
+the well-known types are taken to be built in where the registry has them. The
+parser has its limits otherwise (no editions or groups, options mostly
+ignored); a descriptor set that `protoc --include_imports --descriptor_set_out`
+wrote has everything and is the way for those.
 
 ## Gaps
 
@@ -81,9 +85,7 @@ important first:
    details (`ProtobufCGrpc2TlsFailure`, `ProtobufCGrpc2IoFailure`), but not the
    `grpc-status-details-bin` that servers send (a `google.rpc.Status` with
    `Any` details), which grpcurl prints.
-3. **Imports in `.proto` files.** The registry's parser does not follow `import`
-   (see above), so `-import-path` only finds the files that are named.
-4. **Not gaps of the library, but simplifications:**
+3. **Not gaps of the library, but simplifications:**
    a server that refuses `-use-compression` (UNIMPLEMENTED) is not retried
    without it; the requests are all read
    before the first is sent (a stream could be fed from standard input as it

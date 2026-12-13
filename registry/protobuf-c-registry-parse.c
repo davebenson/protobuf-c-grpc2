@@ -49,6 +49,7 @@
 
 #include <protobuf-c-grpc2/protobuf-c-registry.h>
 #include "protobuf-c-registry-build.h"
+#include "protobuf-c-registry-internal.h"
 
 /* ------------------------------------------------------------------ */
 /* the arena */
@@ -1277,12 +1278,347 @@ parse_front(Parser *P, void *arg)
 	set_features(P);
 }
 
+/* ---- imports ---- */
+
+typedef struct {
+	char *name;
+	Pos pos;
+} Import;
+
+typedef struct {
+	Import *v;
+	size_t n;
+	int nomem;
+} ImportList;
+
+/* The front end that reads only the `import` statements of the top level,
+ * skipping everything else. */
+static void
+scan_front(Parser *P, void *arg)
+{
+	const struct { const Text *t; ImportList *out; } *s = arg;
+
+	P->in = s->t->str;
+	P->len = s->t->len;
+	P->line = P->col = 1;
+	P->syntax = 2;
+	P->package = "";
+	P->file = pnew(P, sizeof *P->file);
+	for (;;) {
+		Tok *t = peek(P, 0);
+
+		if (t->kind == T_EOF)
+			return;
+		if (is_sym(t, ';')) {
+			advance(P);
+		} else if (is_kw(t, "import")) {
+			Tok n;
+			Import *v;
+
+			advance(P);
+			if (is_kw(peek(P, 0), "public") || is_kw(peek(P, 0), "weak"))
+				advance(P);
+			if (peek(P, 0)->kind != T_STRING)
+				syntax_error(P, peek(P, 0), "a file name in quotes");
+			n = advance(P);
+			expect_sym(P, ';');
+			v = realloc(s->out->v, (s->out->n + 1) * sizeof *v);
+			if (v == NULL) {
+				s->out->nomem = 1;
+				fail(P, PROTOBUF_C_REGISTRY_ERROR_NOMEM, n.pos, "out of memory");
+			}
+			s->out->v = v;
+			v[s->out->n].name = strdup(n.sval);
+			v[s->out->n].pos = n.pos;
+			if (v[s->out->n].name == NULL) {
+				s->out->nomem = 1;
+				fail(P, PROTOBUF_C_REGISTRY_ERROR_NOMEM, n.pos, "out of memory");
+			}
+			s->out->n++;
+		} else {	/* any other statement, up to its ';' or its block */
+			for (;;) {
+				Tok x = advance(P);
+
+				if (x.kind == T_EOF)
+					fail(P, PROTOBUF_C_REGISTRY_ERROR_SYNTAX, x.pos,
+					     "unexpected end of the file");
+				if (is_sym(&x, ';'))
+					break;
+				if (is_sym(&x, '{')) {
+					skip_braces(P);
+					break;
+				}
+			}
+		}
+	}
+}
+
+#define MAX_IMPORT_DEPTH 64
+
+typedef struct {
+	const ProtobufCRegistryParseOptions *o;
+	const char *stack[MAX_IMPORT_DEPTH];
+	size_t n_stack;
+} LoadCtx;
+
+static void
+set_error(ProtobufCRegistry *registry, ProtobufCRegistryResult *result,
+	  ProtobufCRegistryErrorCode code, size_t line, size_t col, size_t off,
+	  const char *file, const char *fmt, ...)
+{
+	va_list ap;
+
+	memset(result, 0, sizeof *result);
+	result->allocator_ = protobuf_c_registry__allocator(registry);
+	result->code = code;
+	result->line = line;
+	result->column = col;
+	result->byte_offset = off;
+	snprintf(result->file, sizeof result->file, "%s", file);
+	va_start(ap, fmt);
+	vsnprintf(result->message, sizeof result->message, fmt, ap);
+	va_end(ap);
+}
+
+static const char *
+plain_name(const char *name)
+{
+	while (name[0] == '.' && name[1] == '/')
+		name += 2;
+	return name;
+}
+
+/* The contents of the file (malloc()ed, NUL terminated), or NULL. */
+static char *
+read_whole(const char *path, size_t *len)
+{
+	FILE *fp = fopen(path, "rb");
+	size_t n = 0, cap = 1 << 14;
+	char *buf;
+
+	if (fp == NULL)
+		return NULL;
+	buf = malloc(cap + 1);
+	while (buf != NULL) {
+		size_t r = fread(buf + n, 1, cap - n, fp);
+
+		n += r;
+		if (r == 0 || ferror(fp))
+			break;
+		if (n == cap) {
+			char *nb = realloc(buf, cap * 2 + 1);
+
+			if (nb == NULL) {
+				free(buf);
+				buf = NULL;
+				break;
+			}
+			buf = nb;
+			cap *= 2;
+		}
+	}
+	if (buf != NULL && ferror(fp)) {
+		free(buf);
+		buf = NULL;
+	}
+	fclose(fp);
+	if (buf != NULL) {
+		buf[n] = 0;
+		*len = n;
+	}
+	return buf;
+}
+
+/* Look for `name` under the import directories. */
+static char *
+find_in_dirs(const ProtobufCRegistryParseOptions *o, const char *name, size_t *len)
+{
+	size_t i;
+
+	for (i = 0; o != NULL && i < o->n_import_dirs; i++) {
+		size_t dl = strlen(o->import_dirs[i]);
+		char *path = malloc(dl + strlen(name) + 2);
+		char *data;
+
+		if (path == NULL)
+			return NULL;
+		sprintf(path, "%s%s%s", o->import_dirs[i],
+			dl > 0 && o->import_dirs[i][dl - 1] == '/' ? "" : "/", name);
+		data = read_whole(path, len);
+		free(path);
+		if (data != NULL)
+			return data;
+	}
+	return NULL;
+}
+
+static protobuf_c_boolean
+parse_text(ProtobufCRegistry *registry, size_t len, const char *str, const char *name,
+	   LoadCtx *ctx, ProtobufCRegistryResult *result)
+{
+	Text t = { str, len };
+	protobuf_c_boolean ok;
+
+	if (registry != NULL && ctx->o != NULL && ctx->o->n_import_dirs > 0) {
+		ImportList il = { NULL, 0, 0 };
+		struct { const Text *t; ImportList *out; } sa = { &t, &il };
+		ProtobufCRegistryResult sr;
+		size_t i;
+
+		ok = pc_reg__build(NULL, &sr, scan_front, &sa, 0);
+		if (!ok) {
+			memset(result, 0, sizeof *result);
+			result->allocator_ = protobuf_c_registry__allocator(registry);
+			result->code = sr.code;
+			result->line = sr.line;
+			result->column = sr.column;
+			result->byte_offset = sr.byte_offset;
+			snprintf(result->message, sizeof result->message, "%s", sr.message);
+			snprintf(result->file, sizeof result->file, "%s", name);
+		}
+		protobuf_c_registry_result_clear(&sr);
+		for (i = 0; ok && i < il.n; i++) {
+			const char *imp = plain_name(il.v[i].name);
+			size_t k, ilen;
+			char *data;
+
+			if (protobuf_c_registry__file_known(registry, imp))
+				continue;
+			for (k = 0; k < ctx->n_stack; k++)
+				if (strcmp(ctx->stack[k], imp) == 0)
+					break;
+			if (k < ctx->n_stack || strcmp(name, imp) == 0) {
+				set_error(registry, result, PROTOBUF_C_REGISTRY_ERROR_IMPORT,
+					  il.v[i].pos.line, il.v[i].pos.col, il.v[i].pos.off, name,
+					  "\"%s\" imports itself, through other files or not", imp);
+				ok = 0;
+				break;
+			}
+			data = find_in_dirs(ctx->o, imp, &ilen);
+			if (data == NULL) {
+				if (strncmp(imp, "google/protobuf/", 16) == 0)
+					continue;	/* in the registry, we hope */
+				set_error(registry, result, PROTOBUF_C_REGISTRY_ERROR_IMPORT,
+					  il.v[i].pos.line, il.v[i].pos.col, il.v[i].pos.off, name,
+					  "cannot find the import \"%s\"", imp);
+				ok = 0;
+				break;
+			}
+			if (ctx->n_stack + 1 >= MAX_IMPORT_DEPTH) {
+				free(data);
+				set_error(registry, result, PROTOBUF_C_REGISTRY_ERROR_IMPORT,
+					  il.v[i].pos.line, il.v[i].pos.col, il.v[i].pos.off, name,
+					  "imports nested too deep at \"%s\"", imp);
+				ok = 0;
+				break;
+			}
+			ctx->stack[ctx->n_stack++] = name;
+			ok = parse_text(registry, ilen, data, il.v[i].name, ctx, result);
+			ctx->n_stack--;
+			free(data);
+			if (ok && !protobuf_c_registry__file_add(registry, imp)) {
+				set_error(registry, result, PROTOBUF_C_REGISTRY_ERROR_NOMEM, 0, 0, 0,
+					  imp, "out of memory");
+				ok = 0;
+			}
+			if (ok)
+				protobuf_c_registry_result_clear(result);
+		}
+		for (i = 0; i < il.n; i++)
+			free(il.v[i].name);
+		free(il.v);
+		if (!ok)
+			return 0;
+	}
+	ok = pc_reg__build(registry, result, parse_front, &t, 0);
+	if (!ok && result->file[0] == 0)
+		snprintf(result->file, sizeof result->file, "%s", name);
+	return ok;
+}
+
+protobuf_c_boolean
+protobuf_c_registry_parse_proto_string_ex(ProtobufCRegistry *registry,
+					  size_t str_len, const char *str,
+					  const ProtobufCRegistryParseOptions *options,
+					  ProtobufCRegistryResult *result)
+{
+	ProtobufCRegistryResult local;
+	LoadCtx ctx;
+	protobuf_c_boolean ok;
+	const char *name = options != NULL && options->file_name != NULL
+		? plain_name(options->file_name) : "";
+
+	if (result == NULL)
+		result = &local;
+	memset(&ctx, 0, sizeof ctx);
+	ctx.o = options;
+	ok = parse_text(registry, str != NULL ? str_len : 0, str != NULL ? str : "",
+			name, &ctx, result);
+	if (result == &local)
+		protobuf_c_registry_result_clear(&local);
+	return ok;
+}
+
 protobuf_c_boolean
 protobuf_c_registry_parse_proto_string(ProtobufCRegistry *registry,
 				       size_t str_len, const char *str,
 				       ProtobufCRegistryResult *result)
 {
-	Text t = { str != NULL ? str : "", str != NULL ? str_len : 0 };
+	return protobuf_c_registry_parse_proto_string_ex(registry, str_len, str, NULL, result);
+}
 
-	return pc_reg__build(registry, result, parse_front, &t, 0);
+protobuf_c_boolean
+protobuf_c_registry_parse_proto_file(ProtobufCRegistry *registry, const char *file,
+				     const ProtobufCRegistryParseOptions *options,
+				     ProtobufCRegistryResult *result)
+{
+	ProtobufCRegistryResult local;
+	LoadCtx ctx;
+	const char *name = plain_name(file);
+	char *data;
+	size_t len = 0, i;
+	protobuf_c_boolean ok;
+
+	if (result == NULL)
+		result = &local;
+	memset(&ctx, 0, sizeof ctx);
+	ctx.o = options;
+	/* as an import name, under the directories; else the path itself, with
+	 * a directory taken off if it is under one */
+	data = find_in_dirs(options, name, &len);
+	if (data == NULL) {
+		data = read_whole(file, &len);
+		for (i = 0; options != NULL && i < options->n_import_dirs; i++) {
+			size_t dl = strlen(options->import_dirs[i]);
+
+			while (dl > 1 && options->import_dirs[i][dl - 1] == '/')
+				dl--;
+			if (dl > 0 && strncmp(file, options->import_dirs[i], dl) == 0 &&
+			    file[dl] == '/') {
+				name = plain_name(file + dl + 1);
+				break;
+			}
+		}
+	}
+	if (protobuf_c_registry__file_known(registry, name)) {
+		free(data);
+		memset(result, 0, sizeof *result);
+		result->allocator_ = protobuf_c_registry__allocator(registry);
+		return 1;
+	}
+	if (data == NULL) {
+		set_error(registry, result, PROTOBUF_C_REGISTRY_ERROR_IMPORT, 0, 0, 0, file,
+			  "cannot read the file");
+		return 0;
+	}
+	ok = parse_text(registry, len, data, name, &ctx, result);
+	free(data);
+	if (ok && !protobuf_c_registry__file_add(registry, name)) {
+		set_error(registry, result, PROTOBUF_C_REGISTRY_ERROR_NOMEM, 0, 0, 0, name,
+			  "out of memory");
+		ok = 0;
+	}
+	if (result == &local)
+		protobuf_c_registry_result_clear(&local);
+	return ok;
 }

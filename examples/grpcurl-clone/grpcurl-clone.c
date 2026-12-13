@@ -132,10 +132,12 @@ static const char *help_text =
 "  -rpc-header 'n: v'       a header for calls only\n"
 "  -reflect-header 'n: v'   a header for reflection only\n"
 "  -proto FILE              a .proto file to take descriptors from (more than one is\n"
-"                           fine; an import is not followed, so list what it needs\n"
-"                           first); with it, list and describe do not ask the server\n"
+"                           fine); its imports are followed, looked for in the\n"
+"                           -import-path directories; with it, list and describe do\n"
+"                           not ask the server\n"
 "  -protoset FILE           a descriptor set (protoc --descriptor_set_out) likewise\n"
-"  -import-path DIR         where to look for a -proto file that is not found as given\n"
+"  -import-path DIR         a directory to look for -proto files and their imports in\n"
+"                           (more than one is fine; default: the current directory)\n"
 "  -use-reflection          get the descriptors of a call from the server, even\n"
 "                           for the services that are compiled in; any other\n"
 "                           service is always looked up there\n"
@@ -1289,24 +1291,6 @@ read_file(const char *path, size_t *len)
 	return buf;
 }
 
-/* the file as given, or under an import path */
-static char *
-read_proto(const Opts *o, const char *name, size_t *len)
-{
-	char *text = read_file(name, len);
-	size_t i;
-
-	for (i = 0; text == NULL && i < o->n_import_paths; i++) {
-		size_t n = strlen(o->import_paths[i]) + strlen(name) + 2;
-		char *path = malloc(n);
-
-		snprintf(path, n, "%s/%s", o->import_paths[i], name);
-		text = read_file(path, len);
-		free(path);
-	}
-	return text;
-}
-
 static void
 load_files(const Opts *o)
 {
@@ -1328,17 +1312,23 @@ load_files(const Opts *o)
 		protobuf_c_registry_result_clear(&r);
 		free(data);
 	}
-	for (i = 0; i < o->n_protos; i++) {
-		size_t len;
-		char *text = read_proto(o, o->protos[i], &len);
-		ProtobufCRegistryResult r;
+	{	/* as grpcurl: with no -import-path, names are relative to the working directory */
+		static const char *const here[] = { "." };
+		ProtobufCRegistryParseOptions po = PROTOBUF_C_REGISTRY_PARSE_OPTIONS_INIT;
 
-		if (text == NULL)
-			die(2, "cannot read %s", o->protos[i]);
-		if (!protobuf_c_registry_parse_proto_string(file_registry, len, text, &r))
-			die(2, "%s:%zu:%zu: %s", o->protos[i], r.line, r.column, r.message);
-		protobuf_c_registry_result_clear(&r);
-		free(text);
+		po.import_dirs = o->n_import_paths > 0 ? o->import_paths : here;
+		po.n_import_dirs = o->n_import_paths > 0 ? o->n_import_paths : 1;
+		for (i = 0; i < o->n_protos; i++) {
+			ProtobufCRegistryResult r;
+
+			if (!protobuf_c_registry_parse_proto_file(file_registry, o->protos[i], &po, &r)) {
+				if (r.line > 0)
+					die(2, "%s:%zu:%zu: %s", r.file[0] ? r.file : o->protos[i],
+					    r.line, r.column, r.message);
+				die(2, "%s: %s", r.file[0] ? r.file : o->protos[i], r.message);
+			}
+			protobuf_c_registry_result_clear(&r);
+		}
 	}
 	any_registry = file_registry;
 }

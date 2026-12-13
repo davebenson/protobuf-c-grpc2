@@ -59,6 +59,12 @@ check "message template, from a file" 0 '"count": 0' "$clone" -proto "$proto" -m
 check "describe all, from a file" 0 "example.Greeter is a service" "$clone" -proto "$proto" describe
 check "no such symbol in a file" 1 "Symbol not found" "$clone" -proto "$proto" describe nope.Missing
 check "a bad .proto file" 2 "cannot read" "$clone" -proto "$here/nonexistent.proto" list
+mkdir -p "$dir/imp/sub"
+printf 'syntax = "proto3";\npackage imp;\nmessage Inner { int32 n = 1; }\n' > "$dir/imp/sub/inner.proto"
+printf 'syntax = "proto3";\npackage imp;\nimport "sub/inner.proto";\nmessage Outer { Inner inner = 1; }\nservice S { rpc Get (Outer) returns (Inner); }\n' > "$dir/imp/outer.proto"
+check "imports are followed" 0 "Inner inner = 1;" "$clone" -proto outer.proto -import-path "$dir/imp" describe imp.Outer
+check "the imported message too" 0 "int32 n = 1;" "$clone" -proto "$dir/imp/outer.proto" -import-path "$dir/imp" describe imp.Inner
+check "an import that is not there" 2 "sub/inner.proto" "$clone" -proto imp/outer.proto -import-path "$dir" list
 check "-import-path finds a file" 0 "example.Greeter" "$clone" -proto greeter.proto -import-path "$here/.." list
 if command -v protoc >/dev/null 2>&1 &&
    protoc -I"$here/.." --descriptor_set_out="$dir/greeter.desc" "$proto" >/dev/null 2>&1; then

@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include <protobuf-c-grpc2/protobuf-c-json.h>
 #include <protobuf-c-grpc2/protobuf-c-registry.h>
@@ -1220,6 +1221,136 @@ test_fuzz(void)
 	free(texts[1]);
 }
 
+/* ---- imports ---- */
+
+static void
+write_file(const char *dir, const char *name, const char *text)
+{
+	char path[512], *slash;
+	FILE *fp;
+
+	snprintf(path, sizeof path, "%s/%s", dir, name);
+	slash = strrchr(path, '/');
+	*slash = 0;
+	{
+		char cmd[600];
+
+		snprintf(cmd, sizeof cmd, "mkdir -p '%s'", path);
+		test_assert(system(cmd) == 0);
+	}
+	*slash = '/';
+	fp = fopen(path, "w");
+	test_assert(fp != NULL);
+	fputs(text, fp);
+	fclose(fp);
+}
+
+static void
+test_imports(void)
+{
+	char root[128], d1[160], d2[160], cmd[400], path[400];
+	const char *dirs[2];
+	ProtobufCRegistryParseOptions o = PROTOBUF_C_REGISTRY_PARSE_OPTIONS_INIT;
+	ProtobufCRegistryResult r;
+	ProtobufCRegistry *reg;
+	const char *main_text =
+		"syntax = \"proto3\";\npackage app;\n"
+		"import \"lib/base.proto\";\nimport public \"other/extra.proto\";\n"
+		"import \"google/protobuf/any.proto\";\n"
+		"message Top { lib.Base base = 1; other.Extra extra = 2; }\n";
+
+	snprintf(root, sizeof root, "/tmp/pbc-imports-%d", (int) getpid());
+	snprintf(d1, sizeof d1, "%s/one", root);
+	snprintf(d2, sizeof d2, "%s/two", root);
+	write_file(d1, "lib/base.proto",
+		   "syntax = \"proto3\"; package lib;\n"
+		   "import \"lib/leaf.proto\";  // twice reached\n"
+		   "message Base { Leaf leaf = 1; string s = 2; }\n");
+	write_file(d1, "lib/leaf.proto", "syntax = \"proto3\"; package lib; message Leaf { int32 n = 1; }\n");
+	write_file(d2, "other/extra.proto",		/* in the second directory */
+		   "syntax = \"proto3\"; package other;\n"
+		   "import \"./lib/leaf.proto\";\n"
+		   "message Extra { lib.Leaf leaf = 1; }\n");
+	write_file(d2, "bad.proto", "syntax = \"proto3\"; message Bad { Nope n = 1; }\n");
+	write_file(d2, "syn.proto", "syntax = \"proto3\"; message Syn {\n");
+	write_file(d2, "cyc/a.proto", "import \"cyc/b.proto\"; message A {}\n");
+	write_file(d2, "cyc/b.proto", "import \"cyc/a.proto\"; message B {}\n");
+	write_file(d2, "needs-missing.proto", "import \"nowhere.proto\"; message M {}\n");
+	write_file(d2, "importsbad.proto", "import \"bad.proto\"; message IB {}\n");
+	dirs[0] = d1;
+	dirs[1] = d2;
+	o.import_dirs = dirs;
+	o.n_import_dirs = 2;
+
+	/* a text with imports: followed, once each, in two directories */
+	reg = protobuf_c_registry_new(NULL);
+	test_assert(protobuf_c_registry_parse_proto_string_ex(reg, strlen(main_text), main_text, &o, &r));
+	protobuf_c_registry_result_clear(&r);
+	{
+		const ProtobufCMessageDescriptor *top = protobuf_c_registry_find_message(reg, "app.Top");
+		const ProtobufCMessageDescriptor *leaf = protobuf_c_registry_find_message(reg, "lib.Leaf");
+
+		test_assert(top != NULL && leaf != NULL);
+		test_assert(protobuf_c_registry_find_message(reg, "lib.Base") != NULL);
+		test_assert(protobuf_c_registry_find_message(reg, "other.Extra") != NULL);
+		test_assert(field_named(protobuf_c_registry_find_message(reg, "other.Extra"), "leaf")->descriptor == leaf);
+	}
+	/* a file asked for, whose imports are known already, and one asked for twice */
+	snprintf(path, sizeof path, "%s/lib/base.proto", d1);
+	test_assert(protobuf_c_registry_parse_proto_file(reg, path, &o, &r) && r.n_messages == 0);
+	test_assert(protobuf_c_registry_parse_proto_file(reg, "lib/base.proto", &o, &r));
+	protobuf_c_registry_result_clear(&r);
+	/* by name, from the other directory; the same file under its path is the same file */
+	test_assert(protobuf_c_registry_parse_proto_file(reg, "other/extra.proto", &o, &r));
+	snprintf(path, sizeof path, "%s/other/extra.proto", d2);
+	test_assert(protobuf_c_registry_parse_proto_file(reg, path, &o, &r));
+	protobuf_c_registry_result_clear(&r);
+	protobuf_c_registry_free(reg);
+
+	/* without directories imports are ignored, as before: the types must be there */
+	reg = protobuf_c_registry_new(NULL);
+	test_assert(!protobuf_c_registry_parse_proto_string(reg, strlen(main_text), main_text, &r));
+	test_assert(r.code == PROTOBUF_C_REGISTRY_ERROR_UNRESOLVED);
+	protobuf_c_registry_result_clear(&r);
+	protobuf_c_registry_free(reg);
+
+	/* a file asked for with a relative-to-directory name that is not there */
+	reg = protobuf_c_registry_new(NULL);
+	test_assert(!protobuf_c_registry_parse_proto_file(reg, "nope.proto", &o, &r));
+	test_assert(r.code == PROTOBUF_C_REGISTRY_ERROR_IMPORT && strcmp(r.file, "nope.proto") == 0);
+	protobuf_c_registry_result_clear(&r);
+	/* an import that is not found, with where it is */
+	test_assert(!protobuf_c_registry_parse_proto_file(reg, "needs-missing.proto", &o, &r));
+	test_assert(r.code == PROTOBUF_C_REGISTRY_ERROR_IMPORT && r.line == 1 &&
+		    strcmp(r.file, "needs-missing.proto") == 0 && strstr(r.message, "nowhere.proto") != NULL);
+	protobuf_c_registry_result_clear(&r);
+	/* an error in an imported file is reported in that file */
+	test_assert(!protobuf_c_registry_parse_proto_file(reg, "importsbad.proto", &o, &r));
+	test_assert(r.code == PROTOBUF_C_REGISTRY_ERROR_UNRESOLVED && strcmp(r.file, "bad.proto") == 0);
+	protobuf_c_registry_result_clear(&r);
+	test_assert(!protobuf_c_registry_parse_proto_file(reg, "syn.proto", &o, &r));
+	test_assert(r.code == PROTOBUF_C_REGISTRY_ERROR_SYNTAX && strcmp(r.file, "syn.proto") == 0);
+	protobuf_c_registry_result_clear(&r);
+	/* a circle */
+	test_assert(!protobuf_c_registry_parse_proto_file(reg, "cyc/a.proto", &o, &r));
+	test_assert(r.code == PROTOBUF_C_REGISTRY_ERROR_IMPORT && strstr(r.message, "imports itself") != NULL);
+	protobuf_c_registry_result_clear(&r);
+	/* google/protobuf/ files are taken to be in the registry: no error for the import itself */
+	{
+		const char *t = "import \"google/protobuf/timestamp.proto\"; message G { optional int32 n = 1; }";
+
+		if (!protobuf_c_registry_parse_proto_string_ex(reg, strlen(t), t, &o, &r))
+			fprintf(stderr, "%d %s: %s\n", r.code, r.file, r.message);
+		test_assert(r.code == 0);
+		protobuf_c_registry_result_clear(&r);
+	}
+	protobuf_c_registry_free(reg);
+
+	snprintf(cmd, sizeof cmd, "rm -rf '%s'", root);
+	test_assert(system(cmd) == 0);
+	puts("parse: imports ok");
+}
+
 int
 main(void)
 {
@@ -1229,6 +1360,7 @@ main(void)
 	test_scoping();
 	test_registry_behavior();
 	test_misc_syntax();
+	test_imports();
 	test_memory();
 	test_fuzz();
 	puts("parse: ok");

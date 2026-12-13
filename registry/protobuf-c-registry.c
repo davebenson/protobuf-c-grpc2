@@ -71,6 +71,8 @@ struct ProtobufCRegistry {
 	ProtobufCAllocator *allocator;
 	ProtobufCRegistryNamespace *root;
 	Adopted *adopted;
+	char **files;			/* names of the .proto files parsed (by import name) */
+	size_t n_files;
 	char error[256];
 };
 
@@ -247,6 +249,14 @@ protobuf_c_registry_free(ProtobufCRegistry *r)
 	a = r->allocator;
 	if (r->root != NULL)
 		namespace_free(r, r->root);
+	{
+		size_t i;
+
+		for (i = 0; i < r->n_files; i++)
+			a->free(a->allocator_data, r->files[i]);
+		if (r->files != NULL)
+			a->free(a->allocator_data, r->files);
+	}
 	while (r->adopted != NULL) {
 		Adopted *ad = r->adopted;
 
@@ -261,6 +271,42 @@ ProtobufCAllocator *
 protobuf_c_registry__allocator(const ProtobufCRegistry *r)
 {
 	return r->allocator;
+}
+
+protobuf_c_boolean
+protobuf_c_registry__file_known(const ProtobufCRegistry *r, const char *name)
+{
+	size_t i;
+
+	for (i = 0; i < r->n_files; i++)
+		if (strcmp(r->files[i], name) == 0)
+			return 1;
+	return 0;
+}
+
+protobuf_c_boolean
+protobuf_c_registry__file_add(ProtobufCRegistry *r, const char *name)
+{
+	ProtobufCAllocator *a = r->allocator;
+	size_t n = strlen(name) + 1;
+	char *copy = a->alloc(a->allocator_data, n);
+	char **files = a->alloc(a->allocator_data, (r->n_files + 1) * sizeof *files);
+
+	if (copy == NULL || files == NULL) {
+		if (copy != NULL)
+			a->free(a->allocator_data, copy);
+		if (files != NULL)
+			a->free(a->allocator_data, files);
+		return 0;
+	}
+	memcpy(copy, name, n);
+	if (r->n_files > 0)
+		memcpy(files, r->files, r->n_files * sizeof *files);
+	files[r->n_files++] = copy;
+	if (r->files != NULL)
+		a->free(a->allocator_data, r->files);
+	r->files = files;
+	return 1;
 }
 
 protobuf_c_boolean
