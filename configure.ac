@@ -202,6 +202,13 @@ AS_IF([test -n "$PROTOC"],
       [protoc_include=`dirname "$PROTOC"`/../include
        AS_IF([test -f "$protoc_include/google/protobuf/any.proto"], [PROTOC_INCLUDE=$protoc_include])])
 AC_SUBST([PROTOC_INCLUDE])
+# editions need a protoc of version 27 or newer (for the descriptor set tests)
+protoc_major=0
+AS_IF([test -n "$PROTOC"],
+      [protoc_major=`"$PROTOC" --version 2>/dev/null | sed -n 's/^[[^0-9]]*\([[0-9]][[0-9]]*\)\..*/\1/p'`
+       AS_IF([test -n "$protoc_major"], [], [protoc_major=0])])
+AM_CONDITIONAL([PROTOC_EDITIONS], [test "$protoc_major" -ge 27])
+AM_CONDITIONAL([BUILD_REGISTRY_TESTS], [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a -n "$PROTOC_GEN_C_SVC"])
 AM_CONDITIONAL([BUILD_FORMAT_TESTS], [test -n "$PROTOC" -a -n "$PROTOC_GEN_C"])
 AM_CONDITIONAL([BUILD_WKT_TESTS], [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a -n "$PROTOC_INCLUDE"])
 AM_CONDITIONAL([BUILD_GCP],

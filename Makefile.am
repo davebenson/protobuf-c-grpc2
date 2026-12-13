@@ -37,6 +37,10 @@ EXTRA_DIST = CMakeLists.txt $(EXTRA_DIST_TOOLS) \
 	METRICS.md THREADS.md TRANSPORTS.md stress/README.md \
 	libprotobuf-c-grpc2.pc.in libprotobuf-c-grpc2-uv.pc.in \
 	libprotobuf-c-grpc2-openssl.pc.in libprotobuf-c-grpc2-uring.pc.in libprotobuf-c-grpc2-epoll.pc.in libprotobuf-c-grpc2-password.pc.in libprotobuf-c-grpc2-oauth.pc.in libprotobuf-c-grpc2-http1.pc.in libprotobuf-c-grpc2-gcp.pc.in gcp/service-account-key.proto t/gcp.c examples/gcp-service-account.c \
+	t/registry/registry.c t/registry/parse.c t/registry/descriptors.c t/registry/reflection.c t/registry/descriptor-sets.sh \
+	t/registry/registry.proto t/registry/registry-top.proto t/registry/registry-root.proto t/registry/parse-proto2.proto \
+	t/registry/svc.proto t/registry/greet.proto t/registry/editions.proto t/registry/group.proto \
+	t/manifest/manifest.c t/manifest/a.proto t/manifest/b.proto t/manifest/sub/c.proto \
 	t/formats/json.proto t/formats/json-wkt.proto t/formats/json-proto2.proto t/formats/helpers.c t/formats/parse-helpers.c \
 	t/formats/json.c t/formats/json-wkt.c t/formats/text.c t/formats/text-any.c t/formats/yaml.c \
 	examples/grpcurl-clone/grpcurl-clone.c examples/grpcurl-clone/smoke-test.sh examples/grpcurl-clone/README.md \
@@ -1144,6 +1148,99 @@ t/formats/wkt.stamp: $(top_srcdir)/t/formats/json-wkt.proto
 $(wkt_test_protos): t/formats/wkt.stamp
 BUILT_SOURCES += t/formats/wkt.stamp
 CLEANFILES += t/formats/wkt.stamp $(wkt_test_protos)
+endif
+endif
+
+# ---- the registry ----
+if BUILD_FORMAT_TESTS
+if BUILD_REGISTRY_TESTS
+registry_protos = \
+	t/registry/registry.pb-c.c \
+	t/registry/registry.pb-c.h \
+	t/registry/registry.svc.pb-c.c \
+	t/registry/registry.svc.pb-c.h \
+	t/registry/registry-top.pb-c.c \
+	t/registry/registry-top.pb-c.h \
+	t/registry/registry-root.pb-c.c \
+	t/registry/registry-root.pb-c.h
+parse_protos = \
+	t/registry/parse-proto2.pb-c.c \
+	t/registry/parse-proto2.pb-c.h \
+	t/registry/parse-proto2.svc.pb-c.c \
+	t/registry/parse-proto2.svc.pb-c.h
+svc_protos = \
+	t/registry/svc.pb-c.c \
+	t/registry/svc.pb-c.h \
+	t/registry/svc.svc.pb-c.c \
+	t/registry/svc.svc.pb-c.h
+greet_protos = \
+	t/registry/greet.pb-c.c \
+	t/registry/greet.pb-c.h \
+	t/registry/greet.svc.pb-c.c \
+	t/registry/greet.svc.pb-c.h
+manifest_protos = \
+	t/manifest/a.pb-c.c \
+	t/manifest/a.pb-c.h \
+	t/manifest/a.svc.pb-c.c \
+	t/manifest/a.svc.pb-c.h \
+	t/manifest/b.pb-c.c \
+	t/manifest/b.pb-c.h \
+	t/manifest/sub/c.pb-c.c \
+	t/manifest/sub/c.pb-c.h \
+	mt-manifest.pb-c.c \
+	mt-manifest.pb-c.h \
+	mt-svc-manifest.pb-c.c \
+	mt-svc-manifest.pb-c.h
+registry_proto_files = t/registry/registry.proto t/registry/registry-top.proto t/registry/registry-root.proto \
+	t/registry/parse-proto2.proto t/registry/svc.proto t/registry/greet.proto
+t/registry/registry.stamp: $(registry_proto_files) $(PROTOC_GEN_C_SVC_DEP)
+	$(AM_V_GEN)$(MKDIR_P) t/registry && cd $(top_srcdir) && $(PROTOC) --plugin=protoc-gen-c=$(PROTOC_GEN_C) --plugin=protoc-gen-c-svc=$(PROTOC_GEN_C_SVC) -I. --c_out=$(abs_top_builddir) --c-svc_out=$(abs_top_builddir) $(registry_proto_files) && cd $(abs_top_builddir) && touch $@
+$(registry_protos) $(parse_protos) $(svc_protos) $(greet_protos): t/registry/registry.stamp
+t/manifest/manifest.stamp: t/manifest/a.proto t/manifest/b.proto t/manifest/sub/c.proto $(PROTOC_GEN_C_SVC_DEP)
+	$(AM_V_GEN)$(MKDIR_P) t/manifest/sub && cd $(top_srcdir) && $(PROTOC) --plugin=protoc-gen-c=$(PROTOC_GEN_C) --plugin=protoc-gen-c-svc=$(PROTOC_GEN_C_SVC) -I. --c_out=manifest-tag=mt:$(abs_top_builddir) --c-svc_out=manifest-tag=mt:$(abs_top_builddir) t/manifest/a.proto t/manifest/b.proto t/manifest/sub/c.proto && cd $(abs_top_builddir) && touch $@
+$(manifest_protos): t/manifest/manifest.stamp
+BUILT_SOURCES += t/registry/registry.stamp t/manifest/manifest.stamp
+CLEANFILES += t/registry/registry.stamp t/manifest/manifest.stamp $(registry_protos) $(parse_protos) $(svc_protos) $(greet_protos) $(manifest_protos)
+
+check_PROGRAMS += t/test-registry t/test-parse t/test-manifest
+TESTS += t/test-registry t/test-parse t/test-manifest
+registry_cppflags = $(AM_CPPFLAGS) -I$(srcdir) -I$(builddir)
+t_test_registry_SOURCES = t/registry/registry.c
+nodist_t_test_registry_SOURCES = $(registry_protos)
+t_test_registry_CPPFLAGS = $(registry_cppflags)
+t_test_registry_LDADD = libprotobuf-c-grpc2.la $(PROTOBUF_C_LIBS) -lm
+t_test_parse_SOURCES = t/registry/parse.c
+nodist_t_test_parse_SOURCES = $(parse_protos) $(format_test_protos)
+t_test_parse_CPPFLAGS = $(registry_cppflags) -DSRCDIR=\"$(abs_srcdir)\"
+t_test_parse_LDADD = $(t_test_registry_LDADD)
+t_test_manifest_SOURCES = t/manifest/manifest.c
+nodist_t_test_manifest_SOURCES = $(manifest_protos)
+t_test_manifest_CPPFLAGS = $(registry_cppflags)
+t_test_manifest_LDADD = $(t_test_registry_LDADD)
+if PROTOC_EDITIONS
+# descriptor sets that protoc writes, against the generated code
+check_PROGRAMS += t/test-descriptors
+TESTS += t/registry/descriptor-sets.sh
+t_test_descriptors_SOURCES = t/registry/descriptors.c
+nodist_t_test_descriptors_SOURCES = $(svc_protos) $(parse_protos) $(format_test_protos)
+t_test_descriptors_CPPFLAGS = $(registry_cppflags) -DSRCDIR=\"$(abs_srcdir)\"
+t_test_descriptors_LDADD = $(t_test_registry_LDADD)
+registry_descs = t/registry/svc.desc t/registry/editions.desc t/registry/group.desc
+t/registry/descs.stamp: t/registry/svc.proto t/registry/editions.proto t/registry/group.proto t/formats/json.proto
+	$(AM_V_GEN)$(MKDIR_P) t/registry && cd $(top_srcdir) && for s in svc editions group; do extra=; test $$s = svc && extra=t/formats/json.proto; $(PROTOC) -I. --include_imports --descriptor_set_out=$(abs_top_builddir)/t/registry/$$s.desc t/registry/$$s.proto $$extra || exit 1; done && cd $(abs_top_builddir) && touch $@
+$(registry_descs): t/registry/descs.stamp
+BUILT_SOURCES += t/registry/descs.stamp
+CLEANFILES += t/registry/descs.stamp $(registry_descs)
+endif
+if BUILD_POLL_TESTS
+# a registry filled by reflection, from a server on the same loop
+check_PROGRAMS += t/test-registry-reflection
+TESTS += t/test-registry-reflection
+t_test_registry_reflection_SOURCES = t/registry/reflection.c t/loop-backend-poll.c
+nodist_t_test_registry_reflection_SOURCES = $(greet_protos)
+t_test_registry_reflection_CPPFLAGS = $(registry_cppflags) -I$(srcdir)/t
+t_test_registry_reflection_LDADD = $(t_test_registry_LDADD)
+endif
 endif
 endif
 
