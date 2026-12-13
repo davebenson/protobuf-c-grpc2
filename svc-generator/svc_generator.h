@@ -35,6 +35,7 @@
 #define PROTOBUF_C_GRPC2_SVC_GENERATOR_H__
 
 #include <string>
+#include <vector>
 
 #include <google/protobuf/compiler/code_generator.h>
 #include <google/protobuf/descriptor.h>
@@ -47,6 +48,13 @@ class SvcGenerator : public google::protobuf::compiler::CodeGenerator {
                 const std::string& parameter,
                 google::protobuf::compiler::GeneratorContext* context,
                 std::string* error) const;
+
+  // Also, with the generator option manifest-tag=<tag>: <tag>-svc-manifest.pb-c.[ch],
+  // with the ProtobufCSvcManifest <tag>__svc_manifest of all the services of the run.
+  bool GenerateAll(const std::vector<const google::protobuf::FileDescriptor*>& files,
+                   const std::string& parameter,
+                   google::protobuf::compiler::GeneratorContext* context,
+                   std::string* error) const;
 
   uint64_t GetSupportedFeatures() const {
 #if GOOGLE_PROTOBUF_VERSION >= 5026000

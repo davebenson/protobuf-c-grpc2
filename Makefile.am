@@ -87,6 +87,13 @@ libprotobuf_c_grpc2_la_SOURCES = \
 	protobuf-c-grpc2/protobuf-c-grpc2-describe.c \
 	protobuf-c-grpc2/google/protobuf/descriptor.pb-c.c \
 	json/protobuf-c-json-parser.c \
+	registry/protobuf-c-registry.c \
+	registry/protobuf-c-registry-parse.c \
+	registry/protobuf-c-registry-build.c \
+	registry/protobuf-c-registry-descriptors.c \
+	registry/protobuf-c-registry-reflection.c \
+	registry/protobuf-c-registry-build.h \
+	registry/protobuf-c-registry-internal.h \
 	json/protobuf-c-text-parser.c \
 	json/protobuf-c-text-printer.c \
 	json/protobuf-c-yaml-printer.c \
@@ -118,6 +125,8 @@ grpc2include_HEADERS += \
 	protobuf-c-grpc2/protobuf-c-grpc2-svc.h \
 	protobuf-c-grpc2/protobuf-c-grpc2-describe.h \
 	protobuf-c-grpc2/protobuf-c-json.h \
+	protobuf-c-grpc2/protobuf-c-registry.h \
+	protobuf-c-grpc2/protobuf-c-registry-reflection.h \
 	protobuf-c-grpc2/protobuf-c-text.h \
 	protobuf-c-grpc2/protobuf-c-yaml.h \
 	protobuf-c-grpc2/protobuf-c-text-print-helpers.h \

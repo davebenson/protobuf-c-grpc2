@@ -78,6 +78,12 @@ for api in async sync; do
 	check "$api: unknown fields" 2 'unknown field "nme"' $c -d '{"nme":1}' $p example.Greeter/SayHello
 	check "$api: allowed unknown fields" 0 "Hello" $c -allow-unknown-fields -d '{"nme":1}' $p example.Greeter/SayHello
 	check "$api: unknown method" 1 "no method" $c $p example.Greeter/Nope
+	# the descriptors from the server's reflection, not the compiled-in ones
+	check "$api: by reflection, unary" 0 "Hello, dyn!" $c -use-reflection -d '{"name":"dyn"}' $p example.Greeter/SayHello
+	check "$api: by reflection, server streaming" 0 '"message": "Hello #2, dyn!"' $c -use-reflection -d '{"name":"dyn","count":2}' $p example.Greeter/SayHelloMany
+	check "$api: by reflection, client streaming" 0 '"message": "Hello, a, b!"' $c -use-reflection -d '{"name":"a"} {"name":"b"}' $p example.Greeter/Collect
+	check "$api: by reflection, no such method" 1 "server has no method" $c -use-reflection $p example.Greeter/Nope
+	check "$api: text format" 0 'message: "Hello, txt!"' $c -format text -d 'name: "txt"' $p example.Greeter/SayHello
 	check "$api: two requests to a unary method" 2 "takes one request" $c -d '{} {}' $p example.Greeter/SayHello
 	echo '{"name":"stdin"}' | $c -d @ $p example.Greeter/SayHello >"$dir/out" 2>&1 || fail "$api: -d @"
 	grep -qF "Hello, stdin!" "$dir/out" || fail "$api: -d @ gave no reply"

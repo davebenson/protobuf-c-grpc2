@@ -35,25 +35,27 @@ most is [the gaps](#gaps) below.
 | `-max-time`, `-connect-timeout`, `-keepalive-time`, `-max-msg-sz` | yes |
 | `-v` | says what it resolved; the headers and trailers it should show are gap 2 |
 | `-version`, `-help` | yes |
-| `-proto`, `-protoset`, `-import-path` | no: gap 1 |
+| `-use-reflection` | yes: the descriptors of a call come from the server's reflection (through the registry), for any service, compiled in or not |
+| `-proto`, `-protoset`, `-import-path` | no: gap 1 (not wired) |
 | `-unix` | yes (the address is a socket path) |
-| `-format text` | no: gap 4 |
+| `-format text` | yes (the protobuf text format, one message per request) |
 | `-user-agent` | yes (`ProtobufCGrpc2ClientOptions::user_agent`) |
-| `-use-compression`, `-expand-headers` | no: gap 5 (and `-expand-headers` is not done) |
+| `-use-compression`, `-expand-headers` | no: gap 4 (and `-expand-headers` is not done) |
 
 ## Gaps
 
 What writing it showed that protobuf-c-grpc2 (or protobuf-c) does not have, most
 important first:
 
-1. **Descriptors made at run time.** grpcurl calls any method, with descriptors
-   from the server's reflection service or from `.proto` files. Here the methods
-   are those of the generated code linked in, because nothing builds a
-   `ProtobufCMessageDescriptor` from a `FileDescriptorProto` (the library has
-   the other direction: `protobuf-c-grpc2-describe.h`). That is what
-   `protobuf-c-registry` does, and wiring it in would also give `-proto` and
-   `-protoset` (with a `.proto` parser) and make `Any` in JSON work for types
-   the program does not know (the JSON parser and printer take a resolver).
+1. **`.proto` files.** A call to a service that the program has not been built with
+   works: it takes its descriptors from the server's reflection service, through
+   the registry (`protobuf-c-registry.h`), which makes message and service
+   descriptors at run time, with the streaming of the methods. What it cannot do
+   is read `.proto` files or descriptor sets given as flags (`-proto`,
+   `-protoset`, `-import-path`): the registry can parse them
+   (`protobuf_c_registry_parse_proto_string()`, descriptor sets), the flags are
+   not wired. A server without reflection can only be called for services that
+   are compiled in.
 2. **Response metadata and per-call request metadata.** A call's outcome is the
    messages and a status: there is no way to read the response headers or the
    trailers (grpcurl's `-v` prints them), and request headers are those of the
@@ -64,10 +66,8 @@ important first:
    details (`ProtobufCGrpc2TlsFailure`, `ProtobufCGrpc2IoFailure`), but not the
    `grpc-status-details-bin` that servers send (a `google.rpc.Status` with
    `Any` details), which grpcurl prints.
-4. **Text format.** `-format text` has no counterpart: this library has JSON
-   only.
-5. **Compression.** No `grpc-encoding`.
-6. **Not gaps of the library, but simplifications:** the requests are all read
+4. **Compression.** No `grpc-encoding`.
+5. **Not gaps of the library, but simplifications:** the requests are all read
    before the first is sent (a stream could be fed from standard input as it
    arrives, with either API); only `grpc.reflection.v1` is asked for, not
    `v1alpha` (a server with only the old one fails); a message template has

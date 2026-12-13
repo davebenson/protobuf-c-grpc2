@@ -153,6 +153,11 @@ add_library(protobuf-c-grpc2
   protobuf-c-grpc2/protobuf-c-grpc2-describe.c
   protobuf-c-grpc2/google/protobuf/descriptor.pb-c.c
   json/protobuf-c-json-parser.c
+  registry/protobuf-c-registry.c
+  registry/protobuf-c-registry-parse.c
+  registry/protobuf-c-registry-build.c
+  registry/protobuf-c-registry-descriptors.c
+  registry/protobuf-c-registry-reflection.c
   json/protobuf-c-text-parser.c
   json/protobuf-c-text-printer.c
   json/protobuf-c-yaml-printer.c
@@ -200,6 +205,8 @@ install(FILES
   protobuf-c-grpc2/protobuf-c-grpc2-svc.h
   protobuf-c-grpc2/protobuf-c-grpc2-describe.h
   protobuf-c-grpc2/protobuf-c-json.h
+  protobuf-c-grpc2/protobuf-c-registry.h
+  protobuf-c-grpc2/protobuf-c-registry-reflection.h
   protobuf-c-grpc2/protobuf-c-text.h
   protobuf-c-grpc2/protobuf-c-yaml.h
   protobuf-c-grpc2/protobuf-c-text-print-helpers.h
@@ -577,6 +584,113 @@ if(BUILD_TESTS)
   else()
     message(STATUS "protoc does not find the well-known type .proto files: not building their tests")
   endif()
+
+  # ---- the registry ----
+  # protoc-gen-c on protos of t/registry and t/manifest; with TAG, also the
+  # manifest of the run (<TAG>-manifest.pb-c.[ch])
+  function(generate_registry_c OUTPUTS_VAR TAG)
+    set(outputs)
+    set(param ${CMAKE_CURRENT_BINARY_DIR})
+    foreach(proto ${ARGN})
+      string(REGEX REPLACE "\\.proto$" "" base ${proto})
+      list(APPEND outputs ${CMAKE_CURRENT_BINARY_DIR}/${base}.pb-c.c
+                          ${CMAKE_CURRENT_BINARY_DIR}/${base}.pb-c.h)
+    endforeach()
+    if(TAG)
+      set(param manifest-tag=${TAG}:${CMAKE_CURRENT_BINARY_DIR})
+      list(APPEND outputs ${CMAKE_CURRENT_BINARY_DIR}/${TAG}-manifest.pb-c.c
+                          ${CMAKE_CURRENT_BINARY_DIR}/${TAG}-manifest.pb-c.h)
+    endif()
+    set(deps)
+    set(svc_outputs)
+    foreach(proto ${ARGN})
+      list(APPEND deps ${CMAKE_CURRENT_SOURCE_DIR}/${proto})
+      # a file with services also gets the code of protoc-gen-c-svc
+      file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/${proto} svc_lines REGEX "^service ")
+      if(svc_lines)
+        string(REGEX REPLACE "\\.proto$" "" base ${proto})
+        list(APPEND svc_outputs ${CMAKE_CURRENT_BINARY_DIR}/${base}.svc.pb-c.c
+                                ${CMAKE_CURRENT_BINARY_DIR}/${base}.svc.pb-c.h)
+      endif()
+    endforeach()
+    if(TAG)
+      list(APPEND svc_outputs ${CMAKE_CURRENT_BINARY_DIR}/${TAG}-svc-manifest.pb-c.c
+                              ${CMAKE_CURRENT_BINARY_DIR}/${TAG}-svc-manifest.pb-c.h)
+    endif()
+    add_custom_command(OUTPUT ${outputs}
+      COMMAND ${CMAKE_COMMAND} -E make_directory
+              ${CMAKE_CURRENT_BINARY_DIR}/t/registry ${CMAKE_CURRENT_BINARY_DIR}/t/manifest/sub
+      COMMAND ${PROTOC} --plugin=protoc-gen-c=${PROTOC_GEN_C}
+              -I${CMAKE_CURRENT_SOURCE_DIR} --c_out=${param} ${ARGN}
+      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+      DEPENDS ${deps})
+    if(svc_outputs)
+      add_custom_command(OUTPUT ${svc_outputs}
+        COMMAND ${PROTOC} --plugin=protoc-gen-c-svc=${PROTOC_GEN_C_SVC}
+                -I${CMAKE_CURRENT_SOURCE_DIR} --c-svc_out=${param} ${ARGN}
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+        DEPENDS ${deps} protoc-gen-c-svc)
+      list(APPEND outputs ${svc_outputs})
+    endif()
+    set(${OUTPUTS_VAR} ${outputs} PARENT_SCOPE)
+  endfunction()
+
+  generate_registry_c(REGISTRY_GEN "" t/registry/registry.proto
+                      t/registry/registry-top.proto t/registry/registry-root.proto)
+  add_format_test(registry t/registry/registry.c ${REGISTRY_GEN})
+
+  generate_registry_c(PARSE_GEN "" t/registry/parse-proto2.proto)
+  add_format_test(parse t/registry/parse.c ${PARSE_GEN})
+  target_link_libraries(test-parse formats-test-protos)
+  target_compile_definitions(test-parse PRIVATE SRCDIR="${CMAKE_CURRENT_SOURCE_DIR}")
+
+  # descriptor sets that protoc writes, against the generated code; editions
+  # need protoc 27 or newer
+  execute_process(COMMAND ${PROTOC} --version OUTPUT_VARIABLE PROTOC_VERSION_TEXT
+                  OUTPUT_STRIP_TRAILING_WHITESPACE)
+  string(REGEX MATCH "([0-9]+)\\.([0-9]+)" PROTOC_VERSION_MATCH "${PROTOC_VERSION_TEXT}")
+  if(CMAKE_MATCH_1 GREATER_EQUAL 27)
+    generate_registry_c(SVC_GEN "" t/registry/svc.proto)
+    # (run by descriptor-sets below, with the sets that protoc writes)
+    add_executable(test-descriptors t/registry/descriptors.c ${SVC_GEN} ${PARSE_GEN})
+    target_include_directories(test-descriptors PRIVATE
+      ${CMAKE_CURRENT_BINARY_DIR} ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(test-descriptors protobuf-c-grpc2 formats-test-protos)
+    target_compile_definitions(test-descriptors PRIVATE SRCDIR="${CMAKE_CURRENT_SOURCE_DIR}")
+    set(DESC_SETS)
+    foreach(set svc editions group)
+      set(out ${CMAKE_CURRENT_BINARY_DIR}/${set}.desc)
+      set(extra)
+      if(set STREQUAL svc)
+        set(extra t/formats/json.proto)
+      endif()
+      add_custom_command(OUTPUT ${out}
+        COMMAND ${PROTOC} -I${CMAKE_CURRENT_SOURCE_DIR}
+                --include_imports --descriptor_set_out=${out}
+                t/registry/${set}.proto ${extra}
+        DEPENDS t/registry/${set}.proto)
+      list(APPEND DESC_SETS ${out})
+    endforeach()
+    add_custom_target(desc-sets ALL DEPENDS ${DESC_SETS})
+    add_test(NAME descriptor-sets COMMAND test-descriptors ${DESC_SETS})
+  else()
+    message(STATUS "protoc ${PROTOC_VERSION_TEXT} is older than 27: not building the descriptor set tests (editions)")
+  endif()
+
+  if(POLL_FOUND)
+    # a registry filled by reflection, from a server on the same loop
+    generate_registry_c(GREET_GEN "" t/registry/greet.proto)
+    add_executable(test-registry-reflection t/registry/reflection.c t/loop-backend-poll.c ${GREET_GEN})
+    target_include_directories(test-registry-reflection PRIVATE
+      ${CMAKE_CURRENT_BINARY_DIR} ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/t)
+    target_link_libraries(test-registry-reflection protobuf-c-grpc2)
+    add_test(NAME registry-reflection COMMAND test-registry-reflection)
+    set_tests_properties(registry-reflection PROPERTIES TIMEOUT 60)
+  endif()
+
+  generate_registry_c(MANIFEST_GEN mt t/manifest/a.proto t/manifest/b.proto
+                      t/manifest/sub/c.proto)
+  add_format_test(manifest t/manifest/manifest.c ${MANIFEST_GEN})
 
   grpc2_protoc(t loopback)
   add_executable(test-loopback t/loopback.c

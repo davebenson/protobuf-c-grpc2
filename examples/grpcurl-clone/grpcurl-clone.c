@@ -28,6 +28,8 @@
 #include <protobuf-c-grpc2/protobuf-c-grpc2-poll.h>
 #include <protobuf-c-grpc2/protobuf-c-grpc2-synchronous.h>
 #include <protobuf-c-grpc2/protobuf-c-json.h>
+#include <protobuf-c-grpc2/protobuf-c-registry-reflection.h>
+#include <protobuf-c-grpc2/protobuf-c-text.h>
 #ifdef HAVE_OPENSSL
 #include <protobuf-c-grpc2/protobuf-c-grpc2-openssl.h>
 #endif
@@ -72,7 +74,7 @@ typedef struct Header { const char *name, *value; } Header;
 
 typedef struct {
 	bool plaintext, insecure, emit_defaults, allow_unknown, verbose, msg_template;
-	bool use_sync, unix_socket;
+	bool use_sync, unix_socket, use_reflection, text_format;
 	const char *cacert, *cert, *key, *servername, *authority, *data, *user_agent;
 	double max_time, connect_timeout, keepalive_time;
 	long max_msg_sz;
@@ -111,6 +113,11 @@ static const char *help_text =
 "  -H 'name: value'         a header, for calls and reflection\n"
 "  -rpc-header 'n: v'       a header for calls only\n"
 "  -reflect-header 'n: v'   a header for reflection only\n"
+"  -use-reflection          get the descriptors of a call from the server, even\n"
+"                           for the services that are compiled in; any other\n"
+"                           service is always looked up there\n"
+"  -format json|text        JSON (default), or the protobuf text format (one message\n"
+"                           per request, for a method with a stream of requests too)\n"
 "  -emit-defaults           write fields that have their default value\n"
 "  -allow-unknown-fields    ignore JSON members that the message has no field for\n"
 "  -msg-template            describe a message: add a template of it, in JSON\n"
@@ -122,7 +129,7 @@ static const char *help_text =
 "  -v                       say what is being done\n"
 "  -version, -help\n"
 "Not supported (see README.md): -proto, -protoset, -import-path,\n"
-"-format text, -use-compression.\n";
+"-use-compression.\n";
 
 /* "name: value" into a header, lower-casing the name as HTTP/2 wants */
 static Header
@@ -190,7 +197,7 @@ parse_flags(int argc, char **argv, Opts *o)
 		else if (IS("allow-unknown-fields")) o->allow_unknown = true;
 		else if (IS("msg-template")) o->msg_template = true;
 		else if (IS("v") || IS("vv")) o->verbose = true;
-		else if (IS("use-reflection")) ;		/* the default, when there is an address */
+		else if (IS("use-reflection")) o->use_reflection = true;
 		else if (IS("version")) { puts(CLONE_VERSION); exit(0); }
 		else if (IS("help") || IS("h")) { fputs(help_text, stdout); exit(0); }
 		else if (IS("cacert")) { NEED(); o->cacert = val; }
@@ -215,8 +222,10 @@ parse_flags(int argc, char **argv, Opts *o)
 			else die(2, "-api is sync or async, not \"%s\"", val);
 		} else if (IS("format")) {
 			NEED();
-			if (strcmp(val, "json") != 0)
-				die(2, "-format %s is not supported (only json): protobuf-c-grpc2 has no text format", val);
+			if (strcmp(val, "text") == 0)
+				o->text_format = true;
+			else if (strcmp(val, "json") != 0)
+				die(2, "-format is json or text, not \"%s\"", val);
 		} else if (IS("proto") || IS("protoset") || IS("import-path") ||
 			   IS("use-compression") || IS("expand-headers")) {
 			die(2, "-%s is not supported: see the gaps in README.md", name);
@@ -232,9 +241,27 @@ parse_flags(int argc, char **argv, Opts *o)
 /* ================================================================== */
 /* JSON */
 
+static bool text_output;		/* -format text */
+
 static void
 print_json(const ProtobufCMessage *m, bool emit_defaults)
 {
+	if (text_output) {
+		uint8_t tpad[512];
+		ProtobufCBufferSimple tbuf = PROTOBUF_C_BUFFER_SIMPLE_INIT(tpad);
+		ProtobufCTextPrintOptions to = PROTOBUF_C_TEXT_PRINT_OPTIONS_INIT;
+
+		to.flags = PROTOBUF_C_TEXT_PRINT_UTF8 | PROTOBUF_C_TEXT_PRINT_SORT_MAPS |
+			   (emit_defaults ? PROTOBUF_C_TEXT_PRINT_EMIT_DEFAULTS : 0);
+		if (protobuf_c_text_print(m, &tbuf.base, &to))
+			fwrite(tbuf.data, 1, tbuf.len, stdout);
+		else
+			fprintf(stderr, "grpcurl-clone: cannot write a %s as text\n", m->descriptor->name);
+		PROTOBUF_C_BUFFER_SIMPLE_CLEAR(&tbuf);
+		fputs("\n", stdout);		/* (a blank line between messages) */
+		fflush(stdout);
+		return;
+	}
 	uint8_t pad[512];
 	ProtobufCBufferSimple buf = PROTOBUF_C_BUFFER_SIMPLE_INIT(pad);
 	ProtobufCJsonPrintOptions po = PROTOBUF_C_JSON_PRINT_OPTIONS_INIT;
@@ -298,6 +325,19 @@ parse_requests(const Opts *o, const ProtobufCMessageDescriptor *d, const char *t
 	ProtobufCJsonParser *p;
 
 	memset(out, 0, sizeof *out);
+	if (o->text_format) {
+		/* the text format: one message */
+		ProtobufCTextParserOptions to = PROTOBUF_C_TEXT_PARSER_OPTIONS_INIT;
+		ProtobufCTextError te;
+
+		to.descriptor = d;
+		to.on_message = on_json_message;
+		to.user_data = out;
+		to.flags = o->allow_unknown ? PROTOBUF_C_TEXT_PARSER_IGNORE_UNKNOWN_FIELDS : 0;
+		if (text[0] != '\0' && !protobuf_c_text_parse(&to, text, strlen(text), &te))
+			die(2, "bad request data: %s", te.message);
+		return;
+	}
 	po.descriptor = d;
 	po.on_message = on_json_message;
 	po.user_data = out;
@@ -1092,7 +1132,7 @@ describe_known(const Opts *o, const char *symbol)
 			if (o->msg_template) {
 				ProtobufCMessage *t = calloc(1, seen_msgs[i]->sizeof_message);
 
-				protobuf_c_message_init(seen_msgs[i], t);
+				protobuf_c_registry_message_init(seen_msgs[i], t);
 				printf("\nMessage template:\n");
 				print_json(t, true);
 				free(t);
@@ -1238,6 +1278,101 @@ find_method(const char *name, const ProtobufCSvcDescriptor **svc, unsigned *inde
 	return false;
 }
 
+/* ---- services of the server: its reflection fills a registry ---- */
+
+typedef struct {
+	ProtobufCGrpc2Client *client;
+	ProtobufCGrpc2IoSystem *io;
+	bool ok;
+	char message[300];
+} Fetched;
+
+static void
+fetched_free_client(void *arg)
+{
+	protobuf_c_grpc2_client_free(((Fetched *) arg)->client);	/* then the loop runs out */
+}
+
+static void
+fetched_done(const ProtobufCRegistryReflectionResult *r, void *data)
+{
+	Fetched *f = data;
+
+	f->ok = r->ok;
+	snprintf(f->message, sizeof f->message, "%s", r->message);
+	f->io->post(f->io, fetched_free_client, f);
+}
+
+/* Ask the server what it serves, into a registry (which lives for the rest of
+ * the program: what it makes is used by the call). The fetch is made with the
+ * asynchronous client, whichever API the call is then made with. */
+static ProtobufCRegistry *
+fetch_registry(const Opts *o, const char *host, unsigned port)
+{
+	ProtobufCGrpc2ClientOptions co = PROTOBUF_C_GRPC2_CLIENT_OPTIONS_INIT;
+	ProtobufCGrpc2PollOptions po = PROTOBUF_C_GRPC2_POLL_OPTIONS_INIT;
+	ProtobufCGrpc2PollLoop *loop = protobuf_c_grpc2_poll_loop_new();
+	ProtobufCRegistry *registry = protobuf_c_registry_new(NULL);
+	Fetched f;
+
+	memset(&f, 0, sizeof f);
+	po.loop = loop;
+	f.io = protobuf_c_grpc2_io_system_new_poll(&po);
+	f.io->ref(f.io);			/* ours, to post with */
+	co.host = host;
+	co.port = port;
+	co.io = f.io;
+	co.server_name = o->servername;
+	co.authority = o->authority;
+	co.user_agent = o->user_agent;
+	co.connect_timeout_ms = ms(o->connect_timeout);
+	if (!o->plaintext)
+		co.secure_transport = make_tls(o);
+	co.credentials = make_header_credentials(o->reflect_headers, o->n_reflect_headers);
+	co.allow_insecure_credentials = o->plaintext;
+	f.client = protobuf_c_grpc2_client_new(&co);
+	if (f.client == NULL || registry == NULL)
+		die(1, "cannot create the client");
+	protobuf_c_registry_reflection_fetch(registry, f.client, ms(o->max_time), fetched_done, &f);
+	protobuf_c_grpc2_poll_loop_run(loop);
+	f.io->destroy(f.io);
+	protobuf_c_grpc2_poll_loop_run_once(loop, 0);
+	protobuf_c_grpc2_poll_loop_close(loop);
+	if (!f.ok)
+		die(1, "cannot get the server's services by reflection: %s",
+		    f.message[0] ? f.message : "it failed");
+	return registry;
+}
+
+/* "pkg.Service/Method" or "pkg.Service.Method", among the services that the server told of */
+static bool
+find_dynamic_method(ProtobufCRegistry *registry, const char *name,
+		    const ProtobufCSvcDescriptor **svc, unsigned *index)
+{
+	char *copy = strdup(name), *sep = strchr(copy, '/');
+	const ProtobufCSvcDescriptor *d;
+	unsigned j;
+
+	if (sep == NULL)
+		sep = strrchr(copy, '.');
+	if (sep == NULL) {
+		free(copy);
+		return false;
+	}
+	*sep = '\0';
+	d = protobuf_c_registry_find_service(registry, copy);
+	if (d != NULL)
+		for (j = 0; j < d->n_methods; j++)
+			if (strcmp(sep + 1, d->methods[j].name) == 0) {
+				*svc = d;
+				*index = j;
+				free(copy);
+				return true;
+			}
+	free(copy);
+	return false;
+}
+
 static void
 print_response(const ProtobufCMessage *m, void *data)
 {
@@ -1254,9 +1389,13 @@ cmd_invoke(const Opts *o, const char *host, unsigned port, const char *method_na
 	char *text;
 	const ProtobufCSvcMethodDescriptor *m;
 
-	if (!find_method(method_name, &svc, &index))
-		die(1, "this program has no method %s compiled in (see `list`): "
-		       "calling others needs descriptors from the server, see README.md", method_name);
+	if (o->use_reflection || !find_method(method_name, &svc, &index)) {
+		/* not compiled in (or not wanted): the server's own descriptors */
+		if (host == NULL)
+			die(1, "this program has no method %s compiled in (see `list`)", method_name);
+		if (!find_dynamic_method(fetch_registry(o, host, port), method_name, &svc, &index))
+			die(1, "the server has no method %s", method_name);
+	}
 	m = &svc->methods[index];
 	text = o->data == NULL ? strdup("") :
 	       strcmp(o->data, "@") == 0 ? read_all(stdin) : strdup(o->data);
@@ -1267,7 +1406,7 @@ cmd_invoke(const Opts *o, const char *host, unsigned port, const char *method_na
 		if (reqs.n == 0) {		/* as grpcurl: an empty request */
 			ProtobufCMessage *empty = calloc(1, m->input->sizeof_message);
 
-			protobuf_c_message_init(m->input, empty);
+			protobuf_c_registry_message_init(m->input, empty);
 			reqs.msgs = calloc(1, sizeof *reqs.msgs);
 			reqs.msgs[0] = message_dup(empty);
 			reqs.n = 1;
@@ -1313,6 +1452,7 @@ main(int argc, char **argv)
 	memset(&o, 0, sizeof o);
 	init_known();
 	first = parse_flags(argc, argv, &o);
+	text_output = o.text_format;
 	args = argv + first;
 	n_args = argc - first;
 	if (n_args == 0) {

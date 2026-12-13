@@ -38,6 +38,7 @@
 #include <string.h>
 
 #include <protobuf-c/protobuf-c.h>
+#include <protobuf-c-grpc2/protobuf-c-registry.h>
 
 typedef enum {
 	WKT_NONE = 0,		/* an ordinary message */
@@ -165,12 +166,7 @@ json_field_json_name(const ProtobufCFieldDescriptor *f)
 static inline void
 json_message_init(const ProtobufCMessageDescriptor *d, ProtobufCMessage *m)
 {
-	if (d->message_init != NULL) {
-		protobuf_c_message_init(d, m);
-	} else {
-		memset(m, 0, d->sizeof_message);
-		m->descriptor = d;
-	}
+	protobuf_c_registry_message_init(d, m);
 }
 
 /* Is `data` valid UTF-8? (json/protobuf-c-json-utf8.c) */
