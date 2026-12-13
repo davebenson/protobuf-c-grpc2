@@ -149,7 +149,7 @@ buf_base64(Buf *b, const unsigned char *in, size_t n)
  * secure), so what is kept is copied out. */
 
 typedef struct {
-	char *access_token, *token_type, *refresh_token;
+	char *access_token, *token_type, *refresh_token, *id_token;
 	char *error, *error_description;
 	bool has_expires_in;
 	double expires_in;
@@ -162,9 +162,10 @@ fields_clear(TokenFields *f)
 	free_secret(f->access_token);
 	free(f->token_type);
 	free_secret(f->refresh_token);
+	free_secret(f->id_token);
 	free(f->error);
 	free(f->error_description);
-	f->access_token = f->token_type = f->refresh_token = NULL;
+	f->access_token = f->token_type = f->refresh_token = f->id_token = NULL;
 	f->error = f->error_description = NULL;
 	f->has_expires_in = false;
 	f->expires_in = 0;
@@ -185,6 +186,7 @@ token_message(const ProtobufCMessage *m, void *data)
 	f->access_token = dup_nonempty(r->access_token);
 	f->token_type = dup_nonempty(r->token_type);
 	f->refresh_token = dup_nonempty(r->refresh_token);
+	f->id_token = dup_nonempty(r->id_token);
 	f->error = dup_nonempty(r->error);
 	f->error_description = dup_nonempty(r->error_description);
 	f->has_expires_in = r->has_expires_in;
@@ -254,6 +256,8 @@ typedef struct {
 	char *refresh_token;
 	void (*on_refresh_token)(void *, const char *);
 	void *user_data;
+	char *(*make_assertion)(void *);	/* JWT_BEARER */
+	bool use_id_token;
 	int64_t leeway_ms, default_lifetime_ms, backoff_ms;
 
 	/* the cache */
@@ -449,17 +453,20 @@ fetch_done(void *data, int http_status, const char *body, size_t body_len)
 	}
 	if (http_status < 200 || http_status >= 300) {
 		handle_error_answer(o, http_status, &f, now);
-	} else if (f.access_token == NULL || f.access_token[0] == '\0') {
+	} else if ((o->use_id_token ? f.id_token : f.access_token) == NULL ||
+		   (o->use_id_token ? f.id_token : f.access_token)[0] == '\0') {
 		set_failure(o, PROTOBUF_C_ERROR_UNAVAILABLE,
-			    "the token endpoint's answer has no access_token",
+			    o->use_id_token ? "the token endpoint's answer has no id_token"
+					    : "the token endpoint's answer has no access_token",
 			    f.error, f.error_description, now);
-	} else if (!is_bearer_type(f.token_type)) {
+	} else if (!o->use_id_token && !is_bearer_type(f.token_type)) {
 		set_failure(o, PROTOBUF_C_ERROR_UNAUTHENTICATED,
 			    "the token is not a bearer token", f.token_type,
 			    NULL, now);
 	} else {
 		int64_t lifetime = o->default_lifetime_ms, leeway;
-		char *value = malloc(strlen(f.access_token) + sizeof "Bearer ");
+		const char *token = o->use_id_token ? f.id_token : f.access_token;
+		char *value = malloc(strlen(token) + sizeof "Bearer ");
 
 		if (f.has_expires_in) {
 			if (f.expires_in > 0 && f.expires_in < 1e9)
@@ -473,7 +480,7 @@ fetch_done(void *data, int http_status, const char *body, size_t body_len)
 			goto parsed;
 		}
 		strcpy(value, "Bearer ");
-		strcat(value, f.access_token);
+		strcat(value, token);
 		free_secret(o->header_value);
 		o->header_value = value;
 		/* never renew sooner than half way through the lifetime */
@@ -516,6 +523,20 @@ start_fetch(OAuth *o)
 	switch (o->grant) {
 	case PROTOBUF_C_GRPC2_OAUTH_METADATA_SERVER:
 		break;				/* a GET: no body, no client */
+	case PROTOBUF_C_GRPC2_OAUTH_JWT_BEARER: {
+		/* RFC 7523: a signed assertion made afresh for every request */
+		char *assertion = o->make_assertion(o->user_data);
+
+		buf_param(&body, "grant_type",
+			  "urn:ietf:params:oauth:grant-type:jwt-bearer");
+		if (assertion == NULL) {
+			body.failed = true;
+		} else {
+			buf_param(&body, "assertion", assertion);
+			free_secret(assertion);
+		}
+		break;
+	}
 	case PROTOBUF_C_GRPC2_OAUTH_CLIENT_CREDENTIALS:
 		buf_param(&body, "grant_type", "client_credentials");
 		break;
@@ -533,7 +554,8 @@ start_fetch(OAuth *o)
 			buf_param(&body, o->extra[i].name, o->extra[i].value);
 	}
 	/* the client: how it says who it is */
-	switch (o->grant == PROTOBUF_C_GRPC2_OAUTH_METADATA_SERVER
+	switch (o->grant == PROTOBUF_C_GRPC2_OAUTH_METADATA_SERVER ||
+		o->grant == PROTOBUF_C_GRPC2_OAUTH_JWT_BEARER
 		? PROTOBUF_C_GRPC2_OAUTH_CLIENT_AUTH_NONE : o->client_auth) {
 	case PROTOBUF_C_GRPC2_OAUTH_CLIENT_AUTH_BASIC: {
 		Buf cred = { 0 };
@@ -552,7 +574,8 @@ start_fetch(OAuth *o)
 		buf_param(&body, "client_secret", o->client_secret);
 		break;
 	case PROTOBUF_C_GRPC2_OAUTH_CLIENT_AUTH_NONE:
-		if (o->client_id != NULL && o->grant != PROTOBUF_C_GRPC2_OAUTH_METADATA_SERVER)
+		if (o->client_id != NULL && o->grant != PROTOBUF_C_GRPC2_OAUTH_METADATA_SERVER &&
+		    o->grant != PROTOBUF_C_GRPC2_OAUTH_JWT_BEARER)
 			buf_param(&body, "client_id", o->client_id);
 		break;
 	}
@@ -646,7 +669,11 @@ protobuf_c_grpc2_call_credentials_new_oauth(const ProtobufCGrpc2OAuthOptions *op
 		return NULL;
 	if (op.grant != PROTOBUF_C_GRPC2_OAUTH_CLIENT_CREDENTIALS &&
 	    op.grant != PROTOBUF_C_GRPC2_OAUTH_REFRESH_TOKEN &&
-	    op.grant != PROTOBUF_C_GRPC2_OAUTH_METADATA_SERVER)
+	    op.grant != PROTOBUF_C_GRPC2_OAUTH_METADATA_SERVER &&
+	    op.grant != PROTOBUF_C_GRPC2_OAUTH_JWT_BEARER)
+		return NULL;
+	if (op.grant == PROTOBUF_C_GRPC2_OAUTH_JWT_BEARER &&
+	    op.make_assertion == NULL)
 		return NULL;
 	if (op.client_auth != PROTOBUF_C_GRPC2_OAUTH_CLIENT_AUTH_BASIC &&
 	    op.client_auth != PROTOBUF_C_GRPC2_OAUTH_CLIENT_AUTH_POST &&
@@ -655,7 +682,8 @@ protobuf_c_grpc2_call_credentials_new_oauth(const ProtobufCGrpc2OAuthOptions *op
 	if (strncmp(op.token_url, "https://", 8) != 0 &&
 	    !(op.allow_insecure_http && strncmp(op.token_url, "http://", 7) == 0))
 		return NULL;
-	if (op.grant == PROTOBUF_C_GRPC2_OAUTH_METADATA_SERVER) {
+	if (op.grant == PROTOBUF_C_GRPC2_OAUTH_METADATA_SERVER ||
+	    op.grant == PROTOBUF_C_GRPC2_OAUTH_JWT_BEARER) {
 		/* no client: whoever asks from the right place is who the answer is for */
 		op.client_auth = PROTOBUF_C_GRPC2_OAUTH_CLIENT_AUTH_NONE;
 		op.client_id = NULL;
@@ -690,6 +718,8 @@ protobuf_c_grpc2_call_credentials_new_oauth(const ProtobufCGrpc2OAuthOptions *op
 	o->refresh_token = dup_opt(op.refresh_token);
 	o->on_refresh_token = op.on_refresh_token;
 	o->user_data = op.user_data;
+	o->make_assertion = op.make_assertion;
+	o->use_id_token = op.use_id_token;
 	o->leeway_ms = (op.refresh_leeway_s != 0 ? op.refresh_leeway_s : 30) * 1000;
 	o->default_lifetime_ms =
 		(int64_t) (op.default_lifetime_s != 0 ? op.default_lifetime_s : 3600) * 1000;

@@ -36,10 +36,15 @@ struct  Grpc2__Oauth__TokenResponse
   char *refresh_token;
   char *error;
   char *error_description;
+  /*
+   * OpenID Connect: what an "ID token" request is answered with instead of
+   * an access_token.
+   */
+  char *id_token;
 };
 #define GRPC2__OAUTH__TOKEN_RESPONSE__INIT \
  { PROTOBUF_C_MESSAGE_INIT (&grpc2__oauth__token_response__descriptor) \
-, NULL, NULL, 0, 0, NULL, NULL, NULL }
+, NULL, NULL, 0, 0, NULL, NULL, NULL, NULL }
 
 
 /* Grpc2__Oauth__TokenResponse methods */

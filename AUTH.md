@@ -216,10 +216,9 @@ program holds no secret. `METADATA_SERVER` asks for one with a GET:
     oa.request_headers = &flavor;
     oa.n_request_headers = 1;
 
-This is an access token for Google APIs. Not covered: identity tokens (a bare
-JWT for one audience, from `.../identity?audience=`, wanted by Cloud Run and
-IAP), service-account key files (they need a signed JWT) and application
-default credentials files.
+This is an access token for Google APIs. Not covered here: identity tokens from the metadata server (a bare JWT, from
+`.../identity?audience=`), and application default credentials files of users.
+A service account key file is covered below.
 
 **AWS (Cognito, or any OAuth 2.0 provider).** Few AWS services speak gRPC, but
 what is in front of one (an Application Load Balancer or API Gateway with a JWT
@@ -235,5 +234,33 @@ AWS's own request signing (SigV4) is not a bearer token and is not offered: it
 signs the request, which call credentials, being asked before the message
 exists, cannot.
 
-Neither example was run against a real cloud; the credentials are tested with a
+**Google Cloud service accounts** (`protobuf-c-grpc2-gcp`, needs OpenSSL).
+A service account's key file is a private key; the program proves who it is by
+signing a JWT with it (RS256), and what the calls carry is made from that:
+
+    ProtobufCGrpc2GcpKey *key = protobuf_c_grpc2_gcp_key_from_environment(err, sizeof err);
+    ProtobufCGrpc2GcpOptions go = PROTOBUF_C_GRPC2_GCP_OPTIONS_INIT;
+    go.key = key;                       /* may be freed once the credentials exist */
+    go.kind = PROTOBUF_C_GRPC2_GCP_SELF_SIGNED_JWT;
+    go.audience = "https://pubsub.googleapis.com/";
+    co.credentials = protobuf_c_grpc2_call_credentials_new_gcp(&go);
+
+The three kinds:
+
+| `kind` | what is sent | needs a `transport` |
+| --- | --- | --- |
+| `SELF_SIGNED_JWT` | the signed JWT itself, for an `audience` (the API's URL) or a `scope`; it is what Google's gRPC libraries send to Google APIs. Made locally, cached for an hour | no |
+| `ACCESS_TOKEN` | an OAuth access token for `scope`s, from the token endpoint in exchange for a signed assertion (RFC 7523, the `JWT_BEARER` grant of the OAuth library) | yes |
+| `ID_TOKEN` | an OpenID Connect ID token for an `audience`, which is what your own services behind Cloud Run, IAP or API Gateway check | yes |
+
+The exchanges use the OAuth library, so tokens are cached, renewed before they
+expire, shared by calls that need one at the same time and never logged; the
+transport is, for example, `protobuf_c_grpc2_token_transport_new_http1()`.
+`examples/gcp-service-account.c` exchanges for a read-only Cloud Storage token
+and lists the project's buckets. `protobuf_c_grpc2_gcp_key_from_file()` and
+`_from_json()` read a key too; the user credentials of `gcloud auth
+application-default login` are refused, being a different thing. The key file
+is secret: do not commit it (and keep it out of the source tree).
+
+The examples were not run against a real cloud by the tests; the credentials are tested with a
 scripted transport and a local HTTP server (`t/oauth.c`, `t/oauth-curl.c`).

@@ -36,7 +36,7 @@ EXTRA_DIST = CMakeLists.txt $(EXTRA_DIST_TOOLS) \
 	stress/dotnet/MinClient/MinClient.csproj stress/dotnet/MinClient/Program.cs \
 	METRICS.md THREADS.md TRANSPORTS.md stress/README.md \
 	libprotobuf-c-grpc2.pc.in libprotobuf-c-grpc2-uv.pc.in \
-	libprotobuf-c-grpc2-openssl.pc.in libprotobuf-c-grpc2-uring.pc.in libprotobuf-c-grpc2-epoll.pc.in libprotobuf-c-grpc2-password.pc.in libprotobuf-c-grpc2-oauth.pc.in libprotobuf-c-grpc2-http1.pc.in \
+	libprotobuf-c-grpc2-openssl.pc.in libprotobuf-c-grpc2-uring.pc.in libprotobuf-c-grpc2-epoll.pc.in libprotobuf-c-grpc2-password.pc.in libprotobuf-c-grpc2-oauth.pc.in libprotobuf-c-grpc2-http1.pc.in libprotobuf-c-grpc2-gcp.pc.in gcp/service-account-key.proto t/gcp.c examples/gcp-service-account.c \
 	third-party/llhttp/LICENSE-MIT \
 	libprotobuf-c-grpc2-dispatch.pc.in libprotobuf-c-grpc2-gnutls.pc.in \
 	libprotobuf-c-grpc2-glib.pc.in \
@@ -159,6 +159,22 @@ libprotobuf_c_grpc2_oauth_la_LIBADD = libprotobuf-c-grpc2-http1.la libprotobuf-c
 libprotobuf_c_grpc2_oauth_la_LDFLAGS = -version-info 0:0:0 -no-undefined
 grpc2include_HEADERS += protobuf-c-grpc2/protobuf-c-grpc2-oauth.h
 pkgconfig_DATA += libprotobuf-c-grpc2-oauth.pc
+endif
+
+if BUILD_GCP
+lib_LTLIBRARIES += libprotobuf-c-grpc2-gcp.la
+libprotobuf_c_grpc2_gcp_la_SOURCES = gcp/protobuf-c-grpc2-gcp.c gcp/service-account-key.pb-c.c gcp/service-account-key.pb-c.h
+libprotobuf_c_grpc2_gcp_la_CPPFLAGS = $(AM_CPPFLAGS) $(OPENSSL_CFLAGS) -I$(srcdir)/gcp
+libprotobuf_c_grpc2_gcp_la_LIBADD = libprotobuf-c-grpc2-oauth.la libprotobuf-c-grpc2.la $(PROTOBUF_C_LIBS) $(OPENSSL_LIBS)
+libprotobuf_c_grpc2_gcp_la_LDFLAGS = -version-info 0:0:0 -no-undefined
+grpc2include_HEADERS += protobuf-c-grpc2/protobuf-c-grpc2-gcp.h
+pkgconfig_DATA += libprotobuf-c-grpc2-gcp.pc
+
+check_PROGRAMS += t/test-gcp
+TESTS += t/test-gcp
+t_test_gcp_SOURCES = t/gcp.c
+t_test_gcp_CPPFLAGS = $(AM_CPPFLAGS) $(OPENSSL_CFLAGS)
+t_test_gcp_LDADD = libprotobuf-c-grpc2-gcp.la libprotobuf-c-grpc2-oauth.la libprotobuf-c-grpc2.la $(OPENSSL_LIBS) $(PROTOBUF_C_LIBS)
 endif
 
 if WITH_PASSWORD

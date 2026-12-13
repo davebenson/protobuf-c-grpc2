@@ -345,6 +345,25 @@ if(OAUTH_FOUND)
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/protobuf-c-grpc2)
   grpc2_pc(protobuf-c-grpc2-oauth)
 endif()
+if(OAUTH_FOUND AND OPENSSL_FOUND)
+  add_library(protobuf-c-grpc2-gcp gcp/protobuf-c-grpc2-gcp.c
+                                   gcp/service-account-key.pb-c.c)
+  target_link_libraries(protobuf-c-grpc2-gcp PUBLIC protobuf-c-grpc2-oauth
+                        PkgConfig::OPENSSL)
+  target_include_directories(protobuf-c-grpc2-gcp PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/gcp ${CMAKE_CURRENT_SOURCE_DIR}/protobuf-c-grpc2)
+  target_compile_options(protobuf-c-grpc2-gcp PRIVATE -Wall -Wextra)
+  set_source_files_properties(gcp/service-account-key.pb-c.c PROPERTIES
+    COMPILE_OPTIONS "-Wno-unused-parameter;-Wno-missing-field-initializers")
+  set_target_properties(protobuf-c-grpc2-gcp PROPERTIES
+    VERSION ${PROJECT_VERSION} SOVERSION 0)
+  install(TARGETS protobuf-c-grpc2-gcp
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR})
+  install(FILES protobuf-c-grpc2/protobuf-c-grpc2-gcp.h
+    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/protobuf-c-grpc2)
+  grpc2_pc(protobuf-c-grpc2-gcp)
+endif()
 if(EPOLL_FOUND)
   add_library(protobuf-c-grpc2-epoll epoll/protobuf-c-grpc2-epoll.c)
   target_link_libraries(protobuf-c-grpc2-epoll PUBLIC protobuf-c-grpc2)
@@ -557,6 +576,17 @@ if(BUILD_TESTS)
     target_link_libraries(test-poll protobuf-c-grpc2-poll)
     add_test(NAME poll COMMAND test-poll)
     set_tests_properties(poll PROPERTIES TIMEOUT 60)
+    if(TARGET protobuf-c-grpc2-gcp AND BUILD_EXAMPLES)
+      add_executable(gcp-service-account examples/gcp-service-account.c)
+      target_link_libraries(gcp-service-account protobuf-c-grpc2-gcp
+        protobuf-c-grpc2-poll protobuf-c-grpc2-openssl)
+    endif()
+    if(TARGET protobuf-c-grpc2-gcp)
+      add_executable(test-gcp t/gcp.c)
+      target_include_directories(test-gcp PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+      target_link_libraries(test-gcp protobuf-c-grpc2-gcp)
+      add_test(NAME gcp COMMAND test-gcp)
+    endif()
     if(OPENSSL_FOUND)
       add_executable(test-http1 t/http1.c t/tls-backend-openssl.c)
       target_include_directories(test-http1 PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/t)

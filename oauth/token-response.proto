@@ -20,4 +20,7 @@ message TokenResponse {
   optional string refresh_token = 4;
   optional string error = 5;
   optional string error_description = 6;
+  // OpenID Connect: what an "ID token" request is answered with instead of
+  // an access_token.
+  optional string id_token = 7;
 }

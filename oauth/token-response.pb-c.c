@@ -64,7 +64,7 @@ void   grpc2__oauth__token_response__free_unpacked
   assert(message->base.descriptor == &grpc2__oauth__token_response__descriptor);
   protobuf_c_message_free_unpacked ((ProtobufCMessage*)message, allocator);
 }
-static const ProtobufCFieldDescriptor grpc2__oauth__token_response__field_descriptors[6] =
+static const ProtobufCFieldDescriptor grpc2__oauth__token_response__field_descriptors[7] =
 {
   {
     "access_token",
@@ -138,19 +138,32 @@ static const ProtobufCFieldDescriptor grpc2__oauth__token_response__field_descri
     0,             /* flags */
     0,NULL,NULL    /* reserved_flags,ext,reserved3 */
   },
+  {
+    "id_token",
+    7,
+    PROTOBUF_C_LABEL_OPTIONAL,
+    PROTOBUF_C_TYPE_STRING,
+    0,   /* quantifier_offset */
+    offsetof(Grpc2__Oauth__TokenResponse, id_token),
+    NULL,
+    NULL,
+    0,             /* flags */
+    0,NULL,NULL    /* reserved_flags,ext,reserved3 */
+  },
 };
 static const unsigned grpc2__oauth__token_response__field_indices_by_name[] = {
   0,   /* field[0] = access_token */
   4,   /* field[4] = error */
   5,   /* field[5] = error_description */
   2,   /* field[2] = expires_in */
+  6,   /* field[6] = id_token */
   3,   /* field[3] = refresh_token */
   1,   /* field[1] = token_type */
 };
 static const ProtobufCIntRange grpc2__oauth__token_response__number_ranges[1 + 1] =
 {
   { 1, 0 },
-  { 0, 6 }
+  { 0, 7 }
 };
 const ProtobufCMessageDescriptor grpc2__oauth__token_response__descriptor =
 {
@@ -160,7 +173,7 @@ const ProtobufCMessageDescriptor grpc2__oauth__token_response__descriptor =
   "Grpc2__Oauth__TokenResponse",
   "grpc2.oauth",
   sizeof(Grpc2__Oauth__TokenResponse),
-  6,
+  7,
   grpc2__oauth__token_response__field_descriptors,
   grpc2__oauth__token_response__field_indices_by_name,
   1,  grpc2__oauth__token_response__number_ranges,
