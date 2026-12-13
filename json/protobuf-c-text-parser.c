@@ -743,27 +743,6 @@ element_size(ProtobufCType type)
 	return 0;
 }
 
-static int
-field_checks_utf8(const ProtobufCFieldDescriptor *f)
-{
-	const ProtobufCFeatures *ft = f->ext != NULL ? f->ext->features : NULL;
-
-	if (ft == NULL ||
-	    ft->struct_size < offsetof(ProtobufCFeatures, utf8_validation) + 1)
-		return 1;
-	return ft->utf8_validation != PROTOBUF_C_UTF8_VALIDATION_NONE;
-}
-
-static int
-enum_is_closed(const ProtobufCEnumDescriptor *e)
-{
-	const ProtobufCFeatures *ft = e->features;
-
-	return ft != NULL &&
-	       ft->struct_size >= offsetof(ProtobufCFeatures, enum_type) + 1 &&
-	       ft->enum_type == PROTOBUF_C_ENUM_TYPE_CLOSED;
-}
-
 static void
 mark_present(ProtobufCMessage *msg, const ProtobufCFieldDescriptor *f)
 {
@@ -994,7 +973,7 @@ parse_scalar(Parse *P, const ProtobufCFieldDescriptor *f, void *dest)
 			v = ev->value;
 		} else if (t.kind == T_INT) {
 			store_int(P, &t, neg, f, &v);
-			if (e != NULL && enum_is_closed(e) &&
+			if (e != NULL && json_enum_is_closed(e) &&
 			    protobuf_c_enum_descriptor_get_value(e, v) == NULL) {
 				if (P->r->flags & PROTOBUF_C_TEXT_PARSER_IGNORE_UNKNOWN_ENUM_VALUES)
 					return 2;
@@ -1016,7 +995,7 @@ parse_scalar(Parse *P, const ProtobufCFieldDescriptor *f, void *dest)
 		if (!is_bd(f) && memchr(t.sval, '\0', t.slen) != NULL)
 			fail(P, PROTOBUF_C_TEXT_ERROR_UTF8, t.off, "field %s: NUL in a string",
 			     f->name);
-		if (field_checks_utf8(f) && !protobuf_c_json_validate_utf8(t.slen, t.sval))
+		if (json_field_checks_utf8(f) && !protobuf_c_json_validate_utf8(t.slen, t.sval))
 			fail(P, PROTOBUF_C_TEXT_ERROR_UTF8, t.off, "field %s: invalid UTF-8",
 			     f->name);
 		if (is_bd(f)) {		/* a length and the text, which may hold NULs */
@@ -1196,7 +1175,7 @@ parse_repeated_element(Parse *P, const ProtobufCFieldDescriptor *f, Vec *v, MapI
 
 	if (f->type == PROTOBUF_C_TYPE_MESSAGE) {
 		parse_message_into(P, f, slot);
-		if (f->flags & PROTOBUF_C_FIELD_FLAG_MAP)
+		if (PROTOBUF_C_GRPC_FIELD_IS_MAP(f))
 			map_dedupe(P, v, mi, f);
 		return;
 	}

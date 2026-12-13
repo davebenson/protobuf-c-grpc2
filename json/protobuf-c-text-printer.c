@@ -578,7 +578,7 @@ write_field(Out *o, const ProtobufCMessage *m, const ProtobufCFieldDescriptor *f
 		size_t es = is_bd(f) ? sizeof(ProtobufCBinaryData) : element_size(f->type);
 		const ProtobufCMessage **order = NULL, **tmp = NULL;
 
-		if ((f->flags & PROTOBUF_C_FIELD_FLAG_MAP) && (o->flags & PROTOBUF_C_TEXT_PRINT_SORT_MAPS) &&
+		if (PROTOBUF_C_GRPC_FIELD_IS_MAP(f) && (o->flags & PROTOBUF_C_TEXT_PRINT_SORT_MAPS) &&
 		    n > 1 && f->descriptor != NULL) {
 			const ProtobufCMessageDescriptor *ed = f->descriptor;
 			const ProtobufCFieldDescriptor *kf = NULL;

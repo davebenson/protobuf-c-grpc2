@@ -38,7 +38,10 @@
 #include <string.h>
 
 #include <protobuf-c/protobuf-c.h>
+#include <protobuf-c-grpc2/protobuf-c-grpc2-features.h>
+#if PROTOBUF_C_GRPC_HAVE_REGISTRY
 #include <protobuf-c-grpc2/protobuf-c-registry.h>
+#endif
 
 typedef enum {
 	WKT_NONE = 0,		/* an ordinary message */
@@ -147,17 +150,57 @@ json_civil_from_days(int64_t z, int64_t *y, unsigned *m, unsigned *d)
 	*y = (int64_t) yoe + era * 400 + (*m <= 2);
 }
 
+/* What the descriptors say, with protobuf-c 1.5.3 (see protobuf-c-grpc2-features.h);
+ * with older ones, the defaults. */
+
 /* The JSON name that a field descriptor says (NULL: the default, the name in
- * lowerCamelCase), and whether a string must be valid UTF-8. */
+ * lowerCamelCase). */
 static inline const char *
 json_field_json_name(const ProtobufCFieldDescriptor *f)
 {
+#if PROTOBUF_C_GRPC_USE_JSON_NAMES
 	const ProtobufCFieldDescriptorExt *e = f->ext;
 
 	if (e != NULL && e->struct_size >= offsetof(ProtobufCFieldDescriptorExt, json_name) +
 					   sizeof e->json_name)
 		return e->json_name;
+#else
+	(void) f;
+#endif
 	return NULL;
+}
+
+/* Must a string field be valid UTF-8? */
+static inline int
+json_field_checks_utf8(const ProtobufCFieldDescriptor *f)
+{
+#if PROTOBUF_C_GRPC_USE_FEATURES
+	const ProtobufCFeatures *ft = f->ext != NULL ? f->ext->features : NULL;
+
+	if (ft == NULL ||
+	    ft->struct_size < offsetof(ProtobufCFeatures, utf8_validation) + 1)
+		return 1;
+	return ft->utf8_validation != PROTOBUF_C_UTF8_VALIDATION_NONE;
+#else
+	(void) f;
+	return 1;
+#endif
+}
+
+/* Is the enum closed (unknown numbers are not kept)? */
+static inline int
+json_enum_is_closed(const ProtobufCEnumDescriptor *e)
+{
+#if PROTOBUF_C_GRPC_USE_FEATURES
+	const ProtobufCFeatures *ft = e->features;
+
+	return ft != NULL &&
+	       ft->struct_size >= offsetof(ProtobufCFeatures, enum_type) + 1 &&
+	       ft->enum_type == PROTOBUF_C_ENUM_TYPE_CLOSED;
+#else
+	(void) e;
+	return 0;
+#endif
 }
 
 /* protobuf_c_message_init() for descriptors that may have no `message_init`
@@ -166,7 +209,11 @@ json_field_json_name(const ProtobufCFieldDescriptor *f)
 static inline void
 json_message_init(const ProtobufCMessageDescriptor *d, ProtobufCMessage *m)
 {
+#if PROTOBUF_C_GRPC_HAVE_REGISTRY
 	protobuf_c_registry_message_init(d, m);
+#else
+	protobuf_c_message_init(d, m);	/* every descriptor has one */
+#endif
 }
 
 /* Is `data` valid UTF-8? (json/protobuf-c-json-utf8.c) */

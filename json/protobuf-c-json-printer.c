@@ -823,7 +823,7 @@ write_object(Out *o, const ProtobufCMessage *m, const char *type_url)
 		begin_item(o, &first);
 		write_name(o, f);
 		if (f->label == PROTOBUF_C_LABEL_REPEATED) {
-			if (!((f->flags & PROTOBUF_C_FIELD_FLAG_MAP) ?
+			if (!(PROTOBUF_C_GRPC_FIELD_IS_MAP(f) ?
 			      write_map(o, m, f) : write_array(o, m, f)))
 				return 0;
 		} else if (f->type == PROTOBUF_C_TYPE_STRING && !is_bd(f) &&

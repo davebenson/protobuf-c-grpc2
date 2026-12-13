@@ -26,14 +26,30 @@ find_package(PkgConfig REQUIRED)
 pkg_check_modules(PROTOBUF_C REQUIRED IMPORTED_TARGET libprotobuf-c)
 include(CheckCSourceCompiles)
 set(CMAKE_REQUIRED_INCLUDES ${PROTOBUF_C_INCLUDE_DIRS})
-# The streams, errors, services and their descriptors are this package's own;
-# what it needs of protobuf-c is the map flag (and the descriptors of editions).
+# The streams, errors, services and their descriptors are this package's own.
+# protobuf-c 1.5.3 has what the registry is made of, and what JSON, text and
+# the descriptor printer use for editions, json names and maps (see
+# protobuf-c-grpc2/protobuf-c-grpc2-features.h): with an older one, those are
+# left out or do with the defaults, and the generated code of this package's
+# own .proto files is the one made by an older protoc-gen-c (legacy/).
 check_c_source_compiles("
 #include <protobuf-c/protobuf-c.h>
-int main(void) { return PROTOBUF_C_FIELD_FLAG_MAP; }" HAVE_PROTOBUF_C_SVC)
+#if PROTOBUF_C_VERSION_NUMBER < 1005003
+#error protobuf-c is older than 1.5.3
+#endif
+int main(void) { return PROTOBUF_C_FIELD_FLAG_MAP; }" PROTOBUF_C_HAS_FEATURES)
 unset(CMAKE_REQUIRED_INCLUDES)
-if(NOT HAVE_PROTOBUF_C_SVC)
-  message(FATAL_ERROR "protobuf-c is too old: PROTOBUF_C_FIELD_FLAG_MAP is needed (the protobuf-c minimal branch)")
+if(PROTOBUF_C_HAS_FEATURES)
+  set(DESCRIPTOR_PBC protobuf-c-grpc2/google/protobuf/descriptor.pb-c.c)
+  set(REFLECTION_PBC protobuf-c-grpc2/grpc2-reflection.pb-c.c)
+  set(SAKEY_PBC gcp/service-account-key.pb-c.c)
+  set(TOKEN_PBC oauth/token-response.pb-c.c)
+else()
+  message(STATUS "protobuf-c is older than 1.5.3: no registry, no editions, json names or map flag")
+  set(DESCRIPTOR_PBC legacy/descriptor.pb-c.c)
+  set(REFLECTION_PBC legacy/grpc2-reflection.pb-c.c)
+  set(SAKEY_PBC legacy/service-account-key.pb-c.c)
+  set(TOKEN_PBC legacy/token-response.pb-c.c)
 endif()
 pkg_check_modules(NGHTTP2V2 REQUIRED IMPORTED_TARGET libnghttp2v2)
 
@@ -182,13 +198,8 @@ add_library(protobuf-c-grpc2
   protobuf-c-grpc2/protobuf-c-grpc2-svc.c
   protobuf-c-grpc2/protobuf-c-grpc2-copy.c
   protobuf-c-grpc2/protobuf-c-grpc2-describe.c
-  protobuf-c-grpc2/google/protobuf/descriptor.pb-c.c
+  ${DESCRIPTOR_PBC}
   json/protobuf-c-json-parser.c
-  registry/protobuf-c-registry.c
-  registry/protobuf-c-registry-parse.c
-  registry/protobuf-c-registry-build.c
-  registry/protobuf-c-registry-descriptors.c
-  registry/protobuf-c-registry-reflection.c
   json/protobuf-c-text-parser.c
   json/protobuf-c-text-printer.c
   json/protobuf-c-yaml-printer.c
@@ -211,7 +222,7 @@ add_library(protobuf-c-grpc2
   protobuf-c-grpc2/protobuf-c-grpc2-stats.c
   protobuf-c-grpc2/protobuf-c-grpc2-idmap.c
   protobuf-c-grpc2/protobuf-c-grpc2-reflection.c
-  protobuf-c-grpc2/grpc2-reflection.pb-c.c
+  ${REFLECTION_PBC}
   protobuf-c-grpc2/grpc2-reflection.svc.pb-c.c)
 target_include_directories(protobuf-c-grpc2 PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
@@ -236,8 +247,6 @@ install(FILES
   protobuf-c-grpc2/protobuf-c-grpc2-svc.h
   protobuf-c-grpc2/protobuf-c-grpc2-describe.h
   protobuf-c-grpc2/protobuf-c-json.h
-  protobuf-c-grpc2/protobuf-c-registry.h
-  protobuf-c-grpc2/protobuf-c-registry-reflection.h
   protobuf-c-grpc2/protobuf-c-text.h
   protobuf-c-grpc2/protobuf-c-yaml.h
   protobuf-c-grpc2/protobuf-c-text-print-helpers.h
@@ -253,11 +262,24 @@ install(FILES
   protobuf-c-grpc2/grpc2-reflection.pb-c.h
   protobuf-c-grpc2/grpc2-reflection.svc.pb-c.h
   DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/protobuf-c-grpc2)
+if(PROTOBUF_C_HAS_FEATURES)
+  target_sources(protobuf-c-grpc2 PRIVATE
+    registry/protobuf-c-registry.c
+    registry/protobuf-c-registry-parse.c
+    registry/protobuf-c-registry-build.c
+    registry/protobuf-c-registry-descriptors.c
+    registry/protobuf-c-registry-reflection.c)
+  install(FILES protobuf-c-grpc2/protobuf-c-registry.h
+    protobuf-c-grpc2/protobuf-c-registry-reflection.h
+    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/protobuf-c-grpc2)
+endif()
+install(FILES protobuf-c-grpc2/protobuf-c-grpc2-features.h
+  DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/protobuf-c-grpc2)
 install(FILES protobuf-c-grpc2/google/protobuf/descriptor.pb-c.h
   DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/protobuf-c-grpc2/google/protobuf)
 grpc2_pc(protobuf-c-grpc2)
 
-set_source_files_properties(protobuf-c-grpc2/grpc2-reflection.pb-c.c protobuf-c-grpc2/grpc2-reflection.svc.pb-c.c PROPERTIES
+set_source_files_properties(${REFLECTION_PBC} protobuf-c-grpc2/grpc2-reflection.svc.pb-c.c PROPERTIES
   COMPILE_OPTIONS "-Wno-unused-parameter;-Wno-missing-field-initializers")
 
 
@@ -370,7 +392,7 @@ install(FILES protobuf-c-grpc2/protobuf-c-grpc2-http1.h
 grpc2_pc(protobuf-c-grpc2-http1)
 if(OAUTH_FOUND)
   add_library(protobuf-c-grpc2-oauth oauth/protobuf-c-grpc2-oauth.c
-                                     oauth/token-response.pb-c.c)
+                                     ${TOKEN_PBC})
   target_link_libraries(protobuf-c-grpc2-oauth PUBLIC protobuf-c-grpc2
                         protobuf-c-grpc2-http1 Threads::Threads)
   if(LIBCURL_FOUND)
@@ -378,7 +400,7 @@ if(OAUTH_FOUND)
     target_link_libraries(protobuf-c-grpc2-oauth PUBLIC PkgConfig::LIBCURL)
   endif()
   target_compile_options(protobuf-c-grpc2-oauth PRIVATE -Wall -Wextra)
-  set_source_files_properties(oauth/token-response.pb-c.c PROPERTIES
+  set_source_files_properties(${TOKEN_PBC} PROPERTIES
     COMPILE_OPTIONS "-Wno-unused-parameter;-Wno-missing-field-initializers")
   set_target_properties(protobuf-c-grpc2-oauth PROPERTIES
     VERSION ${PROJECT_VERSION} SOVERSION 0)
@@ -391,13 +413,13 @@ if(OAUTH_FOUND)
 endif()
 if(OAUTH_FOUND AND OPENSSL_FOUND)
   add_library(protobuf-c-grpc2-gcp gcp/protobuf-c-grpc2-gcp.c
-                                   gcp/service-account-key.pb-c.c)
+                                   ${SAKEY_PBC})
   target_link_libraries(protobuf-c-grpc2-gcp PUBLIC protobuf-c-grpc2-oauth
                         PkgConfig::OPENSSL)
   target_include_directories(protobuf-c-grpc2-gcp PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/gcp ${CMAKE_CURRENT_SOURCE_DIR}/protobuf-c-grpc2)
   target_compile_options(protobuf-c-grpc2-gcp PRIVATE -Wall -Wextra)
-  set_source_files_properties(gcp/service-account-key.pb-c.c PROPERTIES
+  set_source_files_properties(${SAKEY_PBC} PROPERTIES
     COMPILE_OPTIONS "-Wno-unused-parameter;-Wno-missing-field-initializers")
   set_target_properties(protobuf-c-grpc2-gcp PROPERTIES
     VERSION ${PROJECT_VERSION} SOVERSION 0)
@@ -622,6 +644,7 @@ if(BUILD_TESTS)
   add_format_test(parse-helpers t/formats/parse-helpers.c json/protobuf-c-text-parse-helpers.c)
   target_include_directories(test-parse-helpers PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/json)
 
+  if(PROTOBUF_C_HAS_FEATURES)   # these tests check the features, json names and maps
   generate_formats_c(FORMATS_PROTOS t/formats/json.proto t/formats/json-proto2.proto)
   add_library(formats-test-protos OBJECT ${FORMATS_PROTOS})
   target_include_directories(formats-test-protos PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
@@ -761,6 +784,8 @@ if(BUILD_TESTS)
   generate_registry_c(MANIFEST_GEN mt t/manifest/a.proto t/manifest/b.proto
                       t/manifest/sub/c.proto)
   add_format_test(manifest t/manifest/manifest.c ${MANIFEST_GEN})
+
+  endif()   # PROTOBUF_C_HAS_FEATURES
 
   grpc2_protoc(t loopback)
   add_executable(test-loopback t/loopback.c
@@ -1299,7 +1324,7 @@ elseif(BUILD_EXAMPLES)
 endif()
 
 # a tool in the manner of grpcurl, on the generated code of the examples
-if(BUILD_EXAMPLES AND POLL_FOUND AND PROTOC AND PROTOC_GEN_C)
+if(BUILD_EXAMPLES AND POLL_FOUND AND PROTOC AND PROTOC_GEN_C AND PROTOBUF_C_HAS_FEATURES)
   file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/examples/etcd
                       ${CMAKE_CURRENT_BINARY_DIR}/examples/files)
   grpc2_protoc(examples greeter)

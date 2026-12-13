@@ -11,19 +11,62 @@
 
 #include <protobuf-c-grpc2/google/protobuf/descriptor.pb-c.h>
 
+#include <protobuf-c-grpc2/protobuf-c-grpc2-features.h>
 #include <protobuf-c-grpc2/protobuf-c-grpc2-describe.h>
 #include <protobuf-c-grpc2/protobuf-c-grpc2-svc.h>
 
-/* what the extension of a field descriptor says, if there is one */
-static const ProtobufCFeatures *
-field_features(const ProtobufCFieldDescriptor *f)
+/* What the features and the extension of a descriptor say, if protobuf-c has
+ * them (see protobuf-c-grpc2-features.h): else nothing. */
+
+/* a message: 2 if its features are those of proto2, 3 if of proto3, else 0 */
+static int
+message_syntax_hint(const ProtobufCMessageDescriptor *d)
 {
-	return f->ext != NULL ? f->ext->features : NULL;
+#if PROTOBUF_C_GRPC_USE_FEATURES
+	if (d->features != NULL)
+		return d->features->json_format == PROTOBUF_C_JSON_FORMAT_LEGACY_BEST_EFFORT
+		       ? 2 : 3;
+#else
+	(void) d;
+#endif
+	return 0;
 }
+
+/* an enum: likewise, from open or closed */
+static int
+enum_syntax_hint(const ProtobufCEnumDescriptor *d)
+{
+#if PROTOBUF_C_GRPC_USE_FEATURES
+	if (d->features != NULL)
+		return d->features->enum_type == PROTOBUF_C_ENUM_TYPE_CLOSED ? 2 : 3;
+#else
+	(void) d;
+#endif
+	return 0;
+}
+
+/* is the message field a group (a delimited message)? */
+static int
+field_is_delimited(const ProtobufCFieldDescriptor *f)
+{
+#if PROTOBUF_C_GRPC_USE_FEATURES
+	return f->ext != NULL && f->ext->features != NULL &&
+	       f->ext->features->message_encoding == PROTOBUF_C_MESSAGE_ENCODING_DELIMITED;
+#else
+	(void) f;
+	return 0;
+#endif
+}
+
 static const char *
 field_json_name(const ProtobufCFieldDescriptor *f)
 {
+#if PROTOBUF_C_GRPC_USE_JSON_NAMES
 	return f->ext != NULL ? f->ext->json_name : NULL;
+#else
+	(void) f;
+	return NULL;
+#endif
 }
 
 /* ------------------------------------------------------------------ */
@@ -344,7 +387,7 @@ types_nest(Types *t)
 		for (i = 0; i < d->n_fields; i++) {
 			const ProtobufCFieldDescriptor *f = &d->fields[i];
 
-			if ((f->flags & PROTOBUF_C_FIELD_FLAG_MAP) != 0 &&
+			if (PROTOBUF_C_GRPC_FIELD_IS_MAP(f) &&
 			    f->type == PROTOBUF_C_TYPE_MESSAGE) {
 				const ProtobufCMessageDescriptor *e = f->descriptor;
 				Node *en = types_find(t, e->name);
@@ -369,13 +412,12 @@ type_evidence(const Node *n)
 	if (n->kind == NODE_MESSAGE) {
 		const ProtobufCMessageDescriptor *d = n->desc;
 
-		if (d->features != NULL) {
-			if (d->features->json_format ==
-			    PROTOBUF_C_JSON_FORMAT_LEGACY_BEST_EFFORT)
-				p2 = 1;
-			else
-				p3 = 1;
-		}
+		int hint = message_syntax_hint(d);
+
+		if (hint == 2)
+			p2 = 1;
+		else if (hint == 3)
+			p3 = 1;
 		for (i = 0; i < d->n_fields; i++) {
 			const ProtobufCFieldDescriptor *f = &d->fields[i];
 
@@ -385,9 +427,7 @@ type_evidence(const Node *n)
 				p3 = 1;
 			else if (f->default_value != NULL)
 				p2 = 1;
-			if (field_features(f) != NULL &&
-			    field_features(f)->message_encoding ==
-			    PROTOBUF_C_MESSAGE_ENCODING_DELIMITED)
+			if (field_is_delimited(f))
 				p2 = 1;
 		}
 	} else if (n->kind == NODE_ENUM) {
@@ -399,12 +439,10 @@ type_evidence(const Node *n)
 				has_zero = 1;
 		if (!has_zero)
 			p2 = 1;	/* proto3 needs one */
-		else if (d->features != NULL) {
-			if (d->features->enum_type == PROTOBUF_C_ENUM_TYPE_CLOSED)
-				p2 = 1;
-			else
-				p3 = 1;
-		}
+		else if (enum_syntax_hint(d) == 2)
+			p2 = 1;
+		else if (enum_syntax_hint(d) == 3)
+			p3 = 1;
 	}
 	return p2 ? SYNTAX_PROTO2 : p3 ? SYNTAX_PROTO3 : SYNTAX_UNKNOWN;
 }
@@ -678,9 +716,7 @@ field_type(const ProtobufCFieldDescriptor *f)
 		[PROTOBUF_C_TYPE_MESSAGE] = 11,
 	};
 
-	if (f->type == PROTOBUF_C_TYPE_MESSAGE && field_features(f) != NULL &&
-	    field_features(f)->message_encoding ==
-	    PROTOBUF_C_MESSAGE_ENCODING_DELIMITED)
+	if (f->type == PROTOBUF_C_TYPE_MESSAGE && field_is_delimited(f))
 		return (Google__Protobuf__FieldDescriptorProto__Type) 10; /* group */
 	return (Google__Protobuf__FieldDescriptorProto__Type) types[f->type];
 }
@@ -1032,7 +1068,7 @@ protobuf_c_descriptor_proto_new(const ProtobufCMessageDescriptor *message,
 	p->name = arena_strdup(&a, message->short_name);
 	fill_fields(&a, p, message, syntax);
 	for (i = 0; i < message->n_fields; i++)
-		if ((message->fields[i].flags & PROTOBUF_C_FIELD_FLAG_MAP) != 0)
+		if (PROTOBUF_C_GRPC_FIELD_IS_MAP(&message->fields[i]))
 			n_maps++;
 	if (n_maps > 0)
 		p->nested_type = arena_alloc(&a, n_maps * sizeof *p->nested_type);
@@ -1041,7 +1077,7 @@ protobuf_c_descriptor_proto_new(const ProtobufCMessageDescriptor *message,
 		const ProtobufCMessageDescriptor *entry = f->descriptor;
 		Google__Protobuf__DescriptorProto *e;
 
-		if ((f->flags & PROTOBUF_C_FIELD_FLAG_MAP) == 0)
+		if (PROTOBUF_C_GRPC_FIELD_IS_MAP(f) == 0)
 			continue;
 		memset(&node, 0, sizeof node);
 		node.kind = NODE_MESSAGE;

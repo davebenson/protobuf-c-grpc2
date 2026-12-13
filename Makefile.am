@@ -5,6 +5,20 @@ check_LTLIBRARIES =
 TESTS =
 BUILT_SOURCES =
 CLEANFILES =
+# The generated code of this package's own .proto files: from the plugin of
+# protobuf-c 1.5.3 (next to the headers), or, for an older protobuf-c, from
+# protoc-gen-c 1.5.2 (legacy/, see legacy/README.md; the headers are the same).
+if PBC_FEATURES
+descriptor_pbc = protobuf-c-grpc2/google/protobuf/descriptor.pb-c.c
+reflection_pbc = protobuf-c-grpc2/grpc2-reflection.pb-c.c
+sakey_pbc = gcp/service-account-key.pb-c.c
+token_pbc = oauth/token-response.pb-c.c
+else
+descriptor_pbc = legacy/descriptor.pb-c.c
+reflection_pbc = legacy/grpc2-reflection.pb-c.c
+sakey_pbc = legacy/service-account-key.pb-c.c
+token_pbc = legacy/token-response.pb-c.c
+endif
 lib_LTLIBRARIES =
 pkgconfig_DATA =
 grpc2include_HEADERS =
@@ -70,6 +84,8 @@ EXTRA_DIST = CMakeLists.txt $(EXTRA_DIST_TOOLS) \
 
 
 # ---- core: no event loop or TLS dependencies ----
+EXTRA_DIST += legacy/README.md legacy/descriptor.pb-c.c legacy/grpc2-reflection.pb-c.c legacy/service-account-key.pb-c.c legacy/token-response.pb-c.c \
+	protobuf-c-grpc2/google/protobuf/descriptor.pb-c.c protobuf-c-grpc2/grpc2-reflection.pb-c.c gcp/service-account-key.pb-c.c oauth/token-response.pb-c.c
 lib_LTLIBRARIES += libprotobuf-c-grpc2.la
 libprotobuf_c_grpc2_la_SOURCES = \
 	protobuf-c-grpc2/protobuf-c-grpc2.c \
@@ -89,13 +105,8 @@ libprotobuf_c_grpc2_la_SOURCES = \
 	protobuf-c-grpc2/protobuf-c-grpc2-svc.c \
 	protobuf-c-grpc2/protobuf-c-grpc2-copy.c \
 	protobuf-c-grpc2/protobuf-c-grpc2-describe.c \
-	protobuf-c-grpc2/google/protobuf/descriptor.pb-c.c \
+	$(descriptor_pbc) \
 	json/protobuf-c-json-parser.c \
-	registry/protobuf-c-registry.c \
-	registry/protobuf-c-registry-parse.c \
-	registry/protobuf-c-registry-build.c \
-	registry/protobuf-c-registry-descriptors.c \
-	registry/protobuf-c-registry-reflection.c \
 	registry/protobuf-c-registry-build.h \
 	registry/protobuf-c-registry-internal.h \
 	json/protobuf-c-text-parser.c \
@@ -110,9 +121,18 @@ libprotobuf_c_grpc2_la_SOURCES = \
 	json/protobuf-c-secure-buffer.c \
 	protobuf-c-grpc2/protobuf-c-grpc2-idmap.c \
 	protobuf-c-grpc2/protobuf-c-grpc2-reflection.c \
-	protobuf-c-grpc2/grpc2-reflection.pb-c.c \
+	$(reflection_pbc) \
 	protobuf-c-grpc2/grpc2-reflection.svc.pb-c.c
 libprotobuf_c_grpc2_la_LIBADD = $(PROTOBUF_C_LIBS) $(NGHTTP2V2_LIBS)
+if PBC_FEATURES
+libprotobuf_c_grpc2_la_SOURCES += \
+	registry/protobuf-c-registry.c \
+	registry/protobuf-c-registry-parse.c \
+	registry/protobuf-c-registry-build.c \
+	registry/protobuf-c-registry-descriptors.c \
+	registry/protobuf-c-registry-reflection.c
+grpc2include_HEADERS += protobuf-c-grpc2/protobuf-c-registry.h protobuf-c-grpc2/protobuf-c-registry-reflection.h
+endif
 libprotobuf_c_grpc2_la_LDFLAGS = -version-info 0:0:0 -no-undefined
 grpc2include_HEADERS += \
 	protobuf-c-grpc2/protobuf-c-grpc2.h \
@@ -129,8 +149,7 @@ grpc2include_HEADERS += \
 	protobuf-c-grpc2/protobuf-c-grpc2-svc.h \
 	protobuf-c-grpc2/protobuf-c-grpc2-describe.h \
 	protobuf-c-grpc2/protobuf-c-json.h \
-	protobuf-c-grpc2/protobuf-c-registry.h \
-	protobuf-c-grpc2/protobuf-c-registry-reflection.h \
+	protobuf-c-grpc2/protobuf-c-grpc2-features.h \
 	protobuf-c-grpc2/protobuf-c-text.h \
 	protobuf-c-grpc2/protobuf-c-yaml.h \
 	protobuf-c-grpc2/protobuf-c-text-print-helpers.h \
@@ -176,7 +195,7 @@ grpc2include_HEADERS += protobuf-c-grpc2/protobuf-c-grpc2-http1.h
 pkgconfig_DATA += libprotobuf-c-grpc2-http1.pc
 if WITH_OAUTH
 lib_LTLIBRARIES += libprotobuf-c-grpc2-oauth.la
-libprotobuf_c_grpc2_oauth_la_SOURCES = oauth/protobuf-c-grpc2-oauth.c oauth/token-response.pb-c.c oauth/token-response.pb-c.h
+libprotobuf_c_grpc2_oauth_la_SOURCES = oauth/protobuf-c-grpc2-oauth.c $(token_pbc) oauth/token-response.pb-c.h
 libprotobuf_c_grpc2_oauth_la_CPPFLAGS = $(AM_CPPFLAGS) $(OAUTH_CPPFLAGS)
 libprotobuf_c_grpc2_oauth_la_LIBADD = libprotobuf-c-grpc2-http1.la libprotobuf-c-grpc2.la $(PROTOBUF_C_LIBS) $(OAUTH_LIBS) -lpthread
 libprotobuf_c_grpc2_oauth_la_LDFLAGS = -version-info 0:0:0 -no-undefined
@@ -186,7 +205,7 @@ endif
 
 if BUILD_GCP
 lib_LTLIBRARIES += libprotobuf-c-grpc2-gcp.la
-libprotobuf_c_grpc2_gcp_la_SOURCES = gcp/protobuf-c-grpc2-gcp.c gcp/service-account-key.pb-c.c gcp/service-account-key.pb-c.h
+libprotobuf_c_grpc2_gcp_la_SOURCES = gcp/protobuf-c-grpc2-gcp.c $(sakey_pbc) gcp/service-account-key.pb-c.h
 libprotobuf_c_grpc2_gcp_la_CPPFLAGS = $(AM_CPPFLAGS) $(OPENSSL_CFLAGS) -I$(srcdir)/gcp
 libprotobuf_c_grpc2_gcp_la_LIBADD = libprotobuf-c-grpc2-oauth.la libprotobuf-c-grpc2.la $(PROTOBUF_C_LIBS) $(OPENSSL_LIBS)
 libprotobuf_c_grpc2_gcp_la_LDFLAGS = -version-info 0:0:0 -no-undefined
@@ -1142,15 +1161,19 @@ t_test_mtls_uring_gnutls_LDADD = libprotobuf-c-grpc2-uring.la \
 endif
 
 # ---- the text formats: JSON, text format and YAML ----
-if BUILD_FORMAT_TESTS
-check_PROGRAMS += t/test-helpers t/test-parse-helpers t/test-json t/test-text t/test-yaml
-TESTS += t/test-helpers t/test-parse-helpers t/test-json t/test-text t/test-yaml
+# (these two need nothing of the descriptors)
+check_PROGRAMS += t/test-helpers t/test-parse-helpers
+TESTS += t/test-helpers t/test-parse-helpers
 t_test_helpers_SOURCES = t/formats/helpers.c
 t_test_helpers_CPPFLAGS = $(AM_CPPFLAGS) -I$(srcdir)
 t_test_helpers_LDADD = libprotobuf-c-grpc2.la $(PROTOBUF_C_LIBS)
 t_test_parse_helpers_SOURCES = t/formats/parse-helpers.c json/protobuf-c-text-parse-helpers.c
 t_test_parse_helpers_CPPFLAGS = $(AM_CPPFLAGS) -I$(srcdir) -I$(srcdir)/json
 t_test_parse_helpers_LDADD = $(PROTOBUF_C_LIBS) -lm
+# these check the features, the json names and the maps: protobuf-c 1.5.3
+if BUILD_FORMAT_TESTS
+check_PROGRAMS += t/test-json t/test-text t/test-yaml
+TESTS += t/test-json t/test-text t/test-yaml
 format_test_protos = t/formats/json.pb-c.c t/formats/json.pb-c.h t/formats/json-proto2.pb-c.c t/formats/json-proto2.pb-c.h
 t_test_json_SOURCES = t/formats/json.c
 t_test_json_CPPFLAGS = $(AM_CPPFLAGS) -I$(srcdir) -I$(builddir)
@@ -1341,6 +1364,7 @@ endif
 # of the other examples; it is tested against libuv-server
 if BUILD_POLL_TESTS
 if BUILD_EXAMPLES
+if PBC_FEATURES
 check_PROGRAMS += examples/grpcurl-clone/grpcurl-clone
 examples_grpcurl_clone_grpcurl_clone_SOURCES = examples/grpcurl-clone/grpcurl-clone.c
 nodist_examples_grpcurl_clone_grpcurl_clone_SOURCES = \
@@ -1366,6 +1390,7 @@ examples_grpcurl_clone_grpcurl_clone_CPPFLAGS += -DHAVE_OPENSSL=1 $(OPENSSL_CFLA
 examples_grpcurl_clone_grpcurl_clone_LDADD += libprotobuf-c-grpc2-openssl.la $(OPENSSL_LIBS)
 endif
 TESTS += examples/grpcurl-clone/smoke-test.sh
+endif
 endif
 endif
 

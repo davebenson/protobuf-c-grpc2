@@ -25,9 +25,19 @@ save_CPPFLAGS="$CPPFLAGS"
 CPPFLAGS="$CPPFLAGS $PROTOBUF_C_CFLAGS"
 # The streams, errors, services and their descriptors are this package's own;
 # what it needs of protobuf-c is the map flag (and the descriptors of editions).
-AC_CHECK_DECL([PROTOBUF_C_FIELD_FLAG_MAP], [],
-  [AC_MSG_ERROR([protobuf-c is too old: PROTOBUF_C_FIELD_FLAG_MAP is needed (the protobuf-c minimal branch)])],
-  [[#include <protobuf-c/protobuf-c.h>]])
+# protobuf-c 1.5.3 has what the registry is made of, and what JSON, text and the
+# descriptor printer use for editions, json names and maps (see
+# protobuf-c-grpc2/protobuf-c-grpc2-features.h): with an older one those are left
+# out or do with the defaults, and the generated code of this package's own
+# .proto files is the one that an older protoc-gen-c made (legacy/).
+AC_MSG_CHECKING([whether protobuf-c is 1.5.3 or newer])
+AC_COMPILE_IFELSE([AC_LANG_PROGRAM([[#include <protobuf-c/protobuf-c.h>
+#if PROTOBUF_C_VERSION_NUMBER < 1005003
+#error protobuf-c is older than 1.5.3
+#endif]], [[return PROTOBUF_C_FIELD_FLAG_MAP;]])],
+  [have_pbc_features=yes], [have_pbc_features=no])
+AC_MSG_RESULT([$have_pbc_features])
+AM_CONDITIONAL([PBC_FEATURES], [test "$have_pbc_features" = yes])
 CPPFLAGS="$save_CPPFLAGS"
 PKG_CHECK_MODULES([NGHTTP2V2], [libnghttp2v2])
 
@@ -228,8 +238,8 @@ AS_IF([test -n "$PROTOC"],
       [protoc_major=`"$PROTOC" --version 2>/dev/null | sed -n 's/^[[^0-9]]*\([[0-9]][[0-9]]*\)\..*/\1/p'`
        AS_IF([test -n "$protoc_major"], [], [protoc_major=0])])
 AM_CONDITIONAL([PROTOC_EDITIONS], [test "$protoc_major" -ge 27])
-AM_CONDITIONAL([BUILD_REGISTRY_TESTS], [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a -n "$PROTOC_GEN_C_SVC"])
-AM_CONDITIONAL([BUILD_FORMAT_TESTS], [test -n "$PROTOC" -a -n "$PROTOC_GEN_C"])
+AM_CONDITIONAL([BUILD_REGISTRY_TESTS], [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a -n "$PROTOC_GEN_C_SVC" -a "$have_pbc_features" = yes])
+AM_CONDITIONAL([BUILD_FORMAT_TESTS], [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a "$have_pbc_features" = yes])
 AM_CONDITIONAL([BUILD_WKT_TESTS], [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a -n "$PROTOC_INCLUDE"])
 AM_CONDITIONAL([BUILD_GCP],
                [test "$have_oauth" = yes -a "$have_openssl" = yes])

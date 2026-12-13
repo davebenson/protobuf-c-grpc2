@@ -1799,16 +1799,6 @@ unknown_enum(Builder *b, const ProtobufCFieldDescriptor *f)
 		    f->name);
 }
 
-static bool
-enum_is_closed(const ProtobufCEnumDescriptor *e)
-{
-	const ProtobufCFeatures *ft = e->features;
-
-	return ft != NULL &&
-	       ft->struct_size >= offsetof(ProtobufCFeatures, enum_type) + 1 &&
-	       ft->enum_type == PROTOBUF_C_ENUM_TYPE_CLOSED;
-}
-
 /* Store the number in t (a JSON number, whole, either from a number or from
  * a string) as the value of the current field f, whose type is numeric or an
  * enum. */
@@ -1862,7 +1852,7 @@ store_number_text(Builder *b, const ProtobufCFieldDescriptor *f, const char *t, 
 		if (type == PROTOBUF_C_TYPE_ENUM) {
 			const ProtobufCEnumDescriptor *e = f->descriptor;
 
-			if (e != NULL && enum_is_closed(e) &&
+			if (e != NULL && json_enum_is_closed(e) &&
 			    protobuf_c_enum_descriptor_get_value(e, v.i32) == NULL)
 				return unknown_enum(b, f);
 		}
@@ -2136,17 +2126,6 @@ base64_decode_in_place(uint8_t *s, size_t n)
 	return (long) o;
 }
 
-static bool
-field_checks_utf8(const ProtobufCFieldDescriptor *f)
-{
-	const ProtobufCFeatures *ft = f->ext != NULL ? f->ext->features : NULL;
-
-	if (ft == NULL ||
-	    ft->struct_size < offsetof(ProtobufCFeatures, utf8_validation) + 1)
-		return true;
-	return ft->utf8_validation != PROTOBUF_C_UTF8_VALIDATION_NONE;
-}
-
 /* A string, as the lexer found it between the quotes: the escapes are still
  * in it, and the pieces may be any length. It goes to the end of the string
  * pad of the level, where it is converted in place at the end, as what the
@@ -2221,7 +2200,7 @@ string_slow(Builder *b, const char *bytes, size_t len, bool starting, bool done,
 		 * escape gives is a whole character, or unescape() has failed for a lone surrogate.) */
 		if (!is_bd(f) && escaped && memchr(s, '\0', n) != NULL)
 			return fail(b, PROTOBUF_C_JSON_ERROR_UTF8, "field %s: NUL in a string", f->name);
-		if (field_checks_utf8(f) && !(sflags & BSTR_ASCII) && !protobuf_c_json_validate_utf8(n, s))
+		if (json_field_checks_utf8(f) && !(sflags & BSTR_ASCII) && !protobuf_c_json_validate_utf8(n, s))
 			return fail(b, PROTOBUF_C_JSON_ERROR_UTF8, "field %s: invalid UTF-8", f->name);
 		if (is_bd(f)) {
 			ProtobufCBinaryData bd;
@@ -2417,7 +2396,7 @@ builder_begin_object(Builder *b)
 	}
 	P = &b->levels[b->depth - 1];
 	f = P->cur_field;
-	if (f != NULL && (f->flags & PROTOBUF_C_FIELD_FLAG_MAP) && is_repeated(f) &&
+	if (f != NULL && PROTOBUF_C_GRPC_FIELD_IS_MAP(f) && is_repeated(f) &&
 	    !P->in_array && !P->in_map) {
 		P->in_map = true;		/* the names are the keys of entries */
 		return BUILDER_OK;
@@ -2521,7 +2500,7 @@ builder_begin_array(Builder *b)
 	}
 	if (L->cur_field == NULL)
 		return fail(b, PROTOBUF_C_JSON_ERROR_SYNTAX, "an array where a field name is expected");
-	if (!is_repeated(L->cur_field) || (L->cur_field->flags & PROTOBUF_C_FIELD_FLAG_MAP))
+	if (!is_repeated(L->cur_field) || PROTOBUF_C_GRPC_FIELD_IS_MAP(L->cur_field))
 		return fail(b, PROTOBUF_C_JSON_ERROR_TYPE, "field %s: not an array",
 			    L->cur_field->name);
 	if (L->in_array)
@@ -2927,7 +2906,7 @@ builder_append_string(Builder *b, const char *bytes, size_t len, bool starting, 
 			copy_small(p, bytes, len);
 			p[len] = '\0';
 			cs = (char *) p;
-			if (field_checks_utf8(f) && !(sflags & BSTR_ASCII) && !protobuf_c_json_validate_utf8(len, cs))
+			if (json_field_checks_utf8(f) && !(sflags & BSTR_ASCII) && !protobuf_c_json_validate_utf8(len, cs))
 				return fail(b, PROTOBUF_C_JSON_ERROR_UTF8, "field %s: invalid UTF-8", f->name);
 			return store(b, &cs);
 		}

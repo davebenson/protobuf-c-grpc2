@@ -858,7 +858,7 @@ write_object(Writer *w, const ProtobufCMessage *m, const char *type_url)
 			break;
 		if (f->label != PROTOBUF_C_LABEL_REPEATED)
 			ok = write_element(w, f, (const char *) m + f->offset);
-		else if (f->flags & PROTOBUF_C_FIELD_FLAG_MAP)
+		else if (PROTOBUF_C_GRPC_FIELD_IS_MAP(f))
 			ok = write_map(w, m, f);
 		else
 			ok = write_sequence(w, m, f);

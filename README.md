@@ -10,14 +10,21 @@ supported.
 
 ## Requirements
 
-* **protobuf-c** with the descriptor additions that this package reads (edition
-  features and `FieldDescriptorExt`, and `PROTOBUF_C_FIELD_FLAG_MAP`), and its
-  `protoc-gen-c`. They
-  are in no release yet; see <https://github.com/protobuf-c/protobuf-c/pull/832>.
-  Everything else this package uses (the streams, errors, `ProtobufCAsyncSvc`,
-  `ProtobufCSyncSvc` and the descriptors of services that stream, the JSON
-  parser and printer, and the descriptors-to-messages code of the reflection
-  service) is part of it.
+* **protobuf-c** and its `protoc-gen-c`: any 1.5.x release works, with less. With
+  **1.5.3** or newer (which has the edition features, `FieldDescriptorExt` and
+  `PROTOBUF_C_FIELD_FLAG_MAP`; before its release see
+  <https://github.com/protobuf-c/protobuf-c/pull/832>) the JSON, text and YAML
+  code knows editions, `json_name` and maps, and the **registry**
+  (`protobuf-c-registry.h`, with its reflection client) and what is built on it
+  (the grpcurl-clone example) are built. With an older one they are left out and
+  the rest uses the defaults (open enums, UTF-8 checked, camelCase names, maps as
+  repeated messages); the build says which. `protobuf-c-grpc2-features.h` has the
+  macros (`PROTOBUF_C_GRPC_USE_JSON_NAMES` and its siblings) that code which has to
+  work with both tests. The generated code of this package's own .proto files
+  is then taken from `legacy/`. Everything else this package uses (the streams,
+  errors, `ProtobufCAsyncSvc`, `ProtobufCSyncSvc` and the descriptors of services
+  that stream, the JSON parser and printer, and the descriptors-to-messages code of
+  the reflection service) is part of it.
 * **protoc-gen-c-svc**, built here (it needs a C++ compiler and libprotoc; or pass
   `--with-protoc-gen-c-svc=PATH` to use another), which generates the code of services, `foo.svc.pb-c.[ch]`, next to
   protoc-gen-c's `foo.pb-c.[ch]`.
