@@ -153,6 +153,9 @@ add_library(protobuf-c-grpc2
   protobuf-c-grpc2/protobuf-c-grpc2-describe.c
   protobuf-c-grpc2/google/protobuf/descriptor.pb-c.c
   json/protobuf-c-json-parser.c
+  json/protobuf-c-text-parser.c
+  json/protobuf-c-text-printer.c
+  json/protobuf-c-yaml-printer.c
   json/protobuf-c-json-printer.c
   json/protobuf-c-json-printer-stream.c
   json/protobuf-c-json-printer-fractured.c
@@ -197,6 +200,8 @@ install(FILES
   protobuf-c-grpc2/protobuf-c-grpc2-svc.h
   protobuf-c-grpc2/protobuf-c-grpc2-describe.h
   protobuf-c-grpc2/protobuf-c-json.h
+  protobuf-c-grpc2/protobuf-c-text.h
+  protobuf-c-grpc2/protobuf-c-yaml.h
   protobuf-c-grpc2/protobuf-c-text-print-helpers.h
   protobuf-c-grpc2/protobuf-c-secure-buffer.h
   protobuf-c-grpc2/protobuf-c-grpc2-conn.h
@@ -507,6 +512,72 @@ if(GLIB2_FOUND)
 endif()
 
 if(BUILD_TESTS)
+  # ---- the text formats: JSON, text format and YAML ----
+  # C code of the .proto files of t/formats (and, for the well-known types, of
+  # the ones that come with protoc), relative to the source directory.
+  get_filename_component(PROTOC_BINDIR ${PROTOC} DIRECTORY)
+  function(generate_formats_c OUTPUTS_VAR)
+    set(outputs)
+    foreach(proto ${ARGN})
+      string(REGEX REPLACE "\\.proto$" "" base ${proto})
+      list(APPEND outputs ${CMAKE_CURRENT_BINARY_DIR}/${base}.pb-c.c
+                          ${CMAKE_CURRENT_BINARY_DIR}/${base}.pb-c.h)
+    endforeach()
+    add_custom_command(OUTPUT ${outputs}
+      COMMAND ${CMAKE_COMMAND} -E make_directory
+              ${CMAKE_CURRENT_BINARY_DIR}/t/formats ${CMAKE_CURRENT_BINARY_DIR}/google/protobuf
+      COMMAND ${PROTOC} --plugin=protoc-gen-c=${PROTOC_GEN_C}
+              -I${CMAKE_CURRENT_SOURCE_DIR} -I${PROTOC_BINDIR}/../include
+              --c_out=${CMAKE_CURRENT_BINARY_DIR} ${ARGN}
+      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+      DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/t/formats/json.proto)
+    set(${OUTPUTS_VAR} ${outputs} PARENT_SCOPE)
+  endfunction()
+  function(add_format_test NAME)
+    add_executable(test-${NAME} ${ARGN})
+    target_include_directories(test-${NAME} PRIVATE
+      ${CMAKE_CURRENT_BINARY_DIR} ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(test-${NAME} protobuf-c-grpc2)
+    add_test(NAME ${NAME} COMMAND test-${NAME})
+  endfunction()
+
+  add_format_test(helpers t/formats/helpers.c)
+  add_format_test(parse-helpers t/formats/parse-helpers.c json/protobuf-c-text-parse-helpers.c)
+  target_include_directories(test-parse-helpers PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/json)
+
+  generate_formats_c(FORMATS_PROTOS t/formats/json.proto t/formats/json-proto2.proto)
+  add_library(formats-test-protos OBJECT ${FORMATS_PROTOS})
+  target_include_directories(formats-test-protos PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
+  target_link_libraries(formats-test-protos PRIVATE PkgConfig::PROTOBUF_C)
+  foreach(t json text yaml)
+    add_format_test(${t} t/formats/${t}.c)
+    target_link_libraries(test-${t} formats-test-protos)
+  endforeach()
+
+  # the well-known types: needs the .proto files that come with protoc
+  file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/conftest-wkt.proto
+    "syntax = \"proto3\";\nimport \"google/protobuf/timestamp.proto\";\nmessage ConftestWkt { google.protobuf.Timestamp t = 1; }\n")
+  execute_process(COMMAND ${PROTOC}
+    --descriptor_set_out=${CMAKE_CURRENT_BINARY_DIR}/conftest-wkt.desc
+    -I${CMAKE_CURRENT_BINARY_DIR} -I${PROTOC_BINDIR}/../include conftest-wkt.proto
+    RESULT_VARIABLE WKT_RESULT OUTPUT_QUIET ERROR_QUIET)
+  if(WKT_RESULT EQUAL 0)
+    set(WKT_PROTOS)
+    foreach(wkt any duration empty field_mask struct timestamp wrappers)
+      list(APPEND WKT_PROTOS google/protobuf/${wkt}.proto)
+    endforeach()
+    generate_formats_c(WKT_GEN ${WKT_PROTOS} t/formats/json-wkt.proto)
+    add_library(wkt-test-protos OBJECT ${WKT_GEN})
+    target_include_directories(wkt-test-protos PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
+    target_link_libraries(wkt-test-protos PRIVATE PkgConfig::PROTOBUF_C)
+    foreach(t json-wkt text-any)
+      add_format_test(${t} t/formats/${t}.c)
+      target_link_libraries(test-${t} wkt-test-protos formats-test-protos)
+    endforeach()
+  else()
+    message(STATUS "protoc does not find the well-known type .proto files: not building their tests")
+  endif()
+
   grpc2_protoc(t loopback)
   add_executable(test-loopback t/loopback.c
     ${CMAKE_CURRENT_BINARY_DIR}/t/loopback.pb-c.c ${CMAKE_CURRENT_BINARY_DIR}/t/loopback.svc.pb-c.c)

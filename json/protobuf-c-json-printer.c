@@ -509,7 +509,7 @@ write_element(Out *o, const ProtobufCFieldDescriptor *f, const void *p)
 			space = calloc(1, d->sizeof_message);
 			if (space == NULL)
 				return 0;
-			protobuf_c_message_init(d, (ProtobufCMessage *) space);
+			json_message_init(d, (ProtobufCMessage *) space);
 			ok = write_message(o, (ProtobufCMessage *) space);
 			free(space);
 			return ok;

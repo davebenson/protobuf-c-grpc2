@@ -37,6 +37,8 @@ EXTRA_DIST = CMakeLists.txt $(EXTRA_DIST_TOOLS) \
 	METRICS.md THREADS.md TRANSPORTS.md stress/README.md \
 	libprotobuf-c-grpc2.pc.in libprotobuf-c-grpc2-uv.pc.in \
 	libprotobuf-c-grpc2-openssl.pc.in libprotobuf-c-grpc2-uring.pc.in libprotobuf-c-grpc2-epoll.pc.in libprotobuf-c-grpc2-password.pc.in libprotobuf-c-grpc2-oauth.pc.in libprotobuf-c-grpc2-http1.pc.in libprotobuf-c-grpc2-gcp.pc.in gcp/service-account-key.proto t/gcp.c examples/gcp-service-account.c \
+	t/formats/json.proto t/formats/json-wkt.proto t/formats/json-proto2.proto t/formats/helpers.c t/formats/parse-helpers.c \
+	t/formats/json.c t/formats/json-wkt.c t/formats/text.c t/formats/text-any.c t/formats/yaml.c \
 	examples/grpcurl-clone/grpcurl-clone.c examples/grpcurl-clone/smoke-test.sh examples/grpcurl-clone/README.md \
 	examples/etcd/etcd.proto examples/etcd/etcd-client.c examples/etcd/smoke-test.sh examples/etcd/README.md \
 	third-party/llhttp/LICENSE-MIT \
@@ -85,6 +87,9 @@ libprotobuf_c_grpc2_la_SOURCES = \
 	protobuf-c-grpc2/protobuf-c-grpc2-describe.c \
 	protobuf-c-grpc2/google/protobuf/descriptor.pb-c.c \
 	json/protobuf-c-json-parser.c \
+	json/protobuf-c-text-parser.c \
+	json/protobuf-c-text-printer.c \
+	json/protobuf-c-yaml-printer.c \
 	json/protobuf-c-json-printer.c \
 	json/protobuf-c-json-printer-stream.c \
 	json/protobuf-c-json-printer-fractured.c \
@@ -113,6 +118,8 @@ grpc2include_HEADERS += \
 	protobuf-c-grpc2/protobuf-c-grpc2-svc.h \
 	protobuf-c-grpc2/protobuf-c-grpc2-describe.h \
 	protobuf-c-grpc2/protobuf-c-json.h \
+	protobuf-c-grpc2/protobuf-c-text.h \
+	protobuf-c-grpc2/protobuf-c-yaml.h \
 	protobuf-c-grpc2/protobuf-c-text-print-helpers.h \
 	protobuf-c-grpc2/protobuf-c-secure-buffer.h \
 	protobuf-c-grpc2/grpc2-reflection.pb-c.h \
@@ -1074,6 +1081,61 @@ nodist_t_test_mtls_uring_gnutls_SOURCES = examples/greeter.pb-c.c examples/greet
 t_test_mtls_uring_gnutls_CPPFLAGS = $(AM_CPPFLAGS) $(GNUTLS_CFLAGS) -I$(srcdir)/t -I$(builddir)/examples
 t_test_mtls_uring_gnutls_LDADD = libprotobuf-c-grpc2-uring.la \
 	libprotobuf-c-grpc2-gnutls.la libprotobuf-c-grpc2.la $(GNUTLS_LIBS) $(PROTOBUF_C_LIBS)
+endif
+
+# ---- the text formats: JSON, text format and YAML ----
+if BUILD_FORMAT_TESTS
+check_PROGRAMS += t/test-helpers t/test-parse-helpers t/test-json t/test-text t/test-yaml
+TESTS += t/test-helpers t/test-parse-helpers t/test-json t/test-text t/test-yaml
+t_test_helpers_SOURCES = t/formats/helpers.c
+t_test_helpers_CPPFLAGS = $(AM_CPPFLAGS) -I$(srcdir)
+t_test_helpers_LDADD = libprotobuf-c-grpc2.la $(PROTOBUF_C_LIBS)
+t_test_parse_helpers_SOURCES = t/formats/parse-helpers.c json/protobuf-c-text-parse-helpers.c
+t_test_parse_helpers_CPPFLAGS = $(AM_CPPFLAGS) -I$(srcdir) -I$(srcdir)/json
+t_test_parse_helpers_LDADD = $(PROTOBUF_C_LIBS) -lm
+format_test_protos = t/formats/json.pb-c.c t/formats/json.pb-c.h t/formats/json-proto2.pb-c.c t/formats/json-proto2.pb-c.h
+t_test_json_SOURCES = t/formats/json.c
+t_test_json_CPPFLAGS = $(AM_CPPFLAGS) -I$(srcdir) -I$(builddir)
+nodist_t_test_json_SOURCES = $(format_test_protos)
+t_test_json_LDADD = libprotobuf-c-grpc2.la $(PROTOBUF_C_LIBS) -lm
+t_test_text_SOURCES = t/formats/text.c
+t_test_text_CPPFLAGS = $(t_test_json_CPPFLAGS)
+nodist_t_test_text_SOURCES = $(format_test_protos)
+t_test_text_LDADD = $(t_test_json_LDADD)
+t_test_yaml_SOURCES = t/formats/yaml.c
+t_test_yaml_CPPFLAGS = $(t_test_json_CPPFLAGS)
+nodist_t_test_yaml_SOURCES = $(format_test_protos)
+t_test_yaml_LDADD = $(t_test_json_LDADD)
+t/formats/formats.stamp: $(top_srcdir)/t/formats/json.proto $(top_srcdir)/t/formats/json-proto2.proto
+	$(AM_V_GEN)$(MKDIR_P) t/formats && $(PROTOC) --plugin=protoc-gen-c=$(PROTOC_GEN_C) -I$(top_srcdir) --c_out=$(top_builddir) $(top_srcdir)/t/formats/json.proto $(top_srcdir)/t/formats/json-proto2.proto && touch $@
+$(format_test_protos): t/formats/formats.stamp
+BUILT_SOURCES += t/formats/formats.stamp
+CLEANFILES += t/formats/formats.stamp $(format_test_protos)
+if BUILD_WKT_TESTS
+check_PROGRAMS += t/test-json-wkt t/test-text-any
+TESTS += t/test-json-wkt t/test-text-any
+wkt_test_protos = t/formats/json-wkt.pb-c.c t/formats/json-wkt.pb-c.h \
+	google/protobuf/any.pb-c.c google/protobuf/any.pb-c.h \
+	google/protobuf/duration.pb-c.c google/protobuf/duration.pb-c.h \
+	google/protobuf/empty.pb-c.c google/protobuf/empty.pb-c.h \
+	google/protobuf/field_mask.pb-c.c google/protobuf/field_mask.pb-c.h \
+	google/protobuf/struct.pb-c.c google/protobuf/struct.pb-c.h \
+	google/protobuf/timestamp.pb-c.c google/protobuf/timestamp.pb-c.h \
+	google/protobuf/wrappers.pb-c.c google/protobuf/wrappers.pb-c.h
+t_test_json_wkt_SOURCES = t/formats/json-wkt.c
+t_test_json_wkt_CPPFLAGS = $(t_test_json_CPPFLAGS)
+nodist_t_test_json_wkt_SOURCES = $(format_test_protos) $(wkt_test_protos)
+t_test_json_wkt_LDADD = $(t_test_json_LDADD)
+t_test_text_any_SOURCES = t/formats/text-any.c
+t_test_text_any_CPPFLAGS = $(t_test_json_CPPFLAGS)
+nodist_t_test_text_any_SOURCES = $(format_test_protos) $(wkt_test_protos)
+t_test_text_any_LDADD = $(t_test_json_LDADD)
+t/formats/wkt.stamp: $(top_srcdir)/t/formats/json-wkt.proto
+	$(AM_V_GEN)$(MKDIR_P) t/formats google/protobuf && $(PROTOC) --plugin=protoc-gen-c=$(PROTOC_GEN_C) -I$(top_srcdir) -I$(PROTOC_INCLUDE) --c_out=$(top_builddir) $(top_srcdir)/t/formats/json-wkt.proto google/protobuf/any.proto google/protobuf/duration.proto google/protobuf/empty.proto google/protobuf/field_mask.proto google/protobuf/struct.proto google/protobuf/timestamp.proto google/protobuf/wrappers.proto && touch $@
+$(wkt_test_protos): t/formats/wkt.stamp
+BUILT_SOURCES += t/formats/wkt.stamp
+CLEANFILES += t/formats/wkt.stamp $(wkt_test_protos)
+endif
 endif
 
 # ---- examples ----

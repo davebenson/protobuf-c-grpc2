@@ -195,6 +195,15 @@ AM_CONDITIONAL([BUILD_POLL_ENDPOINTS_TEST],
                [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a -n "$PROTOC_GEN_C_SVC" -a "x$with_poll" != xno -a "$have_openssl" = yes])
 AM_CONDITIONAL([BUILD_PASSWORD_TESTS],
                [test \( "$have_crypt" = yes -o "$have_sodium" = yes \) -a "x$with_poll" != xno])
+# the tests of the text formats: .proto files turned into C; the well-known
+# types come with protoc, in the include directory beside its bin directory
+PROTOC_INCLUDE=
+AS_IF([test -n "$PROTOC"],
+      [protoc_include=`dirname "$PROTOC"`/../include
+       AS_IF([test -f "$protoc_include/google/protobuf/any.proto"], [PROTOC_INCLUDE=$protoc_include])])
+AC_SUBST([PROTOC_INCLUDE])
+AM_CONDITIONAL([BUILD_FORMAT_TESTS], [test -n "$PROTOC" -a -n "$PROTOC_GEN_C"])
+AM_CONDITIONAL([BUILD_WKT_TESTS], [test -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a -n "$PROTOC_INCLUDE"])
 AM_CONDITIONAL([BUILD_GCP],
                [test "$have_oauth" = yes -a "$have_openssl" = yes])
 AM_CONDITIONAL([BUILD_HTTP1_TEST],

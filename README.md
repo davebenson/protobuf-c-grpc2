@@ -33,6 +33,7 @@ distributions can split it into separate packages:
 | library                     | needs            | provides |
 |-----------------------------|------------------|----------|
 | `protobuf-c-grpc2`          | protobuf-c, nghttp2-v2 | the HTTP/2+gRPC engine, servers and clients, and the plugin interfaces (no event loop or TLS) |
+| (in the core library)      | none             | the text formats, which need no I/O: JSON (`protobuf-c-json.h`, a streaming parser and a printer, with the well-known types and `Any`), the protobuf text format (`protobuf-c-text.h`: `protobuf_c_text_parse()`, `protobuf_c_text_print()`) and YAML output (`protobuf-c-yaml.h`); all have a *secure* mode that wipes what they used |
 | `protobuf-c-grpc2-uv`       | libuv            | a libuv I/O system |
 | `protobuf-c-grpc2-poll.h`   | POSIX            | a small poll(2) event loop and I/O system, for programs without an event loop of their own: built into the core library, which runs the loop of sync clients with it |
 | `protobuf-c-grpc2-password` | crypt_r(3) and/or libsodium | password checkers for basic authentication (bcrypt via crypt, argon2/scrypt via libsodium) |

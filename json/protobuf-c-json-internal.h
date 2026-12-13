@@ -159,6 +159,20 @@ json_field_json_name(const ProtobufCFieldDescriptor *f)
 	return NULL;
 }
 
+/* protobuf_c_message_init() for descriptors that may have no `message_init`
+ * (the ones made here, for the value of an Any): zeroes the message and sets
+ * its descriptor, which is all there is to do for them. */
+static inline void
+json_message_init(const ProtobufCMessageDescriptor *d, ProtobufCMessage *m)
+{
+	if (d->message_init != NULL) {
+		protobuf_c_message_init(d, m);
+	} else {
+		memset(m, 0, d->sizeof_message);
+		m->descriptor = d;
+	}
+}
+
 /* Is `data` valid UTF-8? (json/protobuf-c-json-utf8.c) */
 int protobuf_c_json_validate_utf8(size_t len, const char *data);
 

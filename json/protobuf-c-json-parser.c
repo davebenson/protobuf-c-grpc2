@@ -2351,7 +2351,7 @@ push_message(Builder *b, const ProtobufCMessageDescriptor *d,
 	m = (ProtobufCMessage *) level_alloc(b, k, POOL_MESSAGES, PAD_ROUND_UP(d->sizeof_message));
 	if (m == NULL)
 		return nomem(b);
-	protobuf_c_message_init(d, m);
+	json_message_init(d, m);
 
 	L = &b->levels[k];
 	if (L->seen_cap < d->n_fields) {
