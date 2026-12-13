@@ -1009,6 +1009,22 @@ elseif(BUILD_EXAMPLES)
   message(STATUS "libuv not found: not building the libuv examples")
 endif()
 
+# a client of etcd (smoke-test.sh runs etcd in a container)
+if(BUILD_EXAMPLES AND POLL_FOUND AND PROTOC AND PROTOC_GEN_C)
+  file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/examples/etcd)
+  grpc2_protoc(examples/etcd etcd)
+  add_executable(etcd-client examples/etcd/etcd-client.c
+    ${CMAKE_CURRENT_BINARY_DIR}/examples/etcd/etcd.pb-c.c ${CMAKE_CURRENT_BINARY_DIR}/examples/etcd/etcd.svc.pb-c.c)
+  target_include_directories(etcd-client PRIVATE
+    ${CMAKE_CURRENT_BINARY_DIR}/examples/etcd)
+  target_link_libraries(etcd-client protobuf-c-grpc2-poll)
+  # runs etcd in a container: skipped (exit 77) where there is no docker
+  add_test(NAME examples-etcd
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/examples/etcd/smoke-test.sh
+            $<TARGET_FILE:etcd-client>)
+  set_tests_properties(examples-etcd PROPERTIES TIMEOUT 180 SKIP_RETURN_CODE 77)
+endif()
+
 # a file store, on the poll adapter
 if(BUILD_EXAMPLES AND POLL_FOUND AND PROTOC AND PROTOC_GEN_C)
   file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/examples/files)

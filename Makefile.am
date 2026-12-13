@@ -37,6 +37,7 @@ EXTRA_DIST = CMakeLists.txt $(EXTRA_DIST_TOOLS) \
 	METRICS.md THREADS.md TRANSPORTS.md stress/README.md \
 	libprotobuf-c-grpc2.pc.in libprotobuf-c-grpc2-uv.pc.in \
 	libprotobuf-c-grpc2-openssl.pc.in libprotobuf-c-grpc2-uring.pc.in libprotobuf-c-grpc2-epoll.pc.in libprotobuf-c-grpc2-password.pc.in libprotobuf-c-grpc2-oauth.pc.in libprotobuf-c-grpc2-http1.pc.in libprotobuf-c-grpc2-gcp.pc.in gcp/service-account-key.proto t/gcp.c examples/gcp-service-account.c \
+	examples/etcd/etcd.proto examples/etcd/etcd-client.c examples/etcd/smoke-test.sh examples/etcd/README.md \
 	third-party/llhttp/LICENSE-MIT \
 	libprotobuf-c-grpc2-dispatch.pc.in libprotobuf-c-grpc2-gnutls.pc.in \
 	libprotobuf-c-grpc2-glib.pc.in \
@@ -1107,6 +1108,21 @@ examples_cloud_auth_client_LDADD = libprotobuf-c-grpc2-uv.la libprotobuf-c-grpc2
 	libprotobuf-c-grpc2-oauth.la libprotobuf-c-grpc2.la $(LIBUV_LIBS) $(OPENSSL_LIBS) $(PROTOBUF_C_LIBS)
 endif
 endif
+endif
+
+# a client of etcd (examples/etcd/); its smoke test runs etcd in a container and
+# is skipped (exit 77) where there is no docker
+if BUILD_POLL_TESTS
+check_PROGRAMS += examples/etcd/etcd-client
+examples_etcd_etcd_client_SOURCES = examples/etcd/etcd-client.c
+nodist_examples_etcd_etcd_client_SOURCES = examples/etcd/etcd.pb-c.c examples/etcd/etcd.svc.pb-c.c examples/etcd/etcd.pb-c.h examples/etcd/etcd.svc.pb-c.h
+examples_etcd_etcd_client_CPPFLAGS = $(AM_CPPFLAGS) -I$(srcdir)/examples/etcd -I$(builddir)/examples/etcd
+examples_etcd_etcd_client_LDADD = libprotobuf-c-grpc2.la $(PROTOBUF_C_LIBS)
+TESTS += examples/etcd/smoke-test.sh
+BUILT_SOURCES += examples/etcd/etcd.pb-c.c examples/etcd/etcd.svc.pb-c.c examples/etcd/etcd.pb-c.h examples/etcd/etcd.svc.pb-c.h
+CLEANFILES += examples/etcd/etcd.pb-c.c examples/etcd/etcd.svc.pb-c.c examples/etcd/etcd.pb-c.h examples/etcd/etcd.svc.pb-c.h
+examples/etcd/etcd.pb-c.c examples/etcd/etcd.svc.pb-c.c examples/etcd/etcd.pb-c.h examples/etcd/etcd.svc.pb-c.h: $(top_srcdir)/examples/etcd/etcd.proto $(PROTOC_GEN_C_SVC_DEP)
+	$(AM_V_GEN)$(MKDIR_P) examples/etcd && $(PROTOC) --plugin=protoc-gen-c=$(PROTOC_GEN_C) -I$(top_srcdir)/examples/etcd --c_out=$(top_builddir)/examples/etcd $(top_srcdir)/examples/etcd/etcd.proto && $(PROTOC) --plugin=protoc-gen-c-svc=$(PROTOC_GEN_C_SVC) -I$(top_srcdir)/examples/etcd --c-svc_out=$(top_builddir)/examples/etcd $(top_srcdir)/examples/etcd/etcd.proto
 endif
 
 # a file store (examples/files/), on the poll adapter
