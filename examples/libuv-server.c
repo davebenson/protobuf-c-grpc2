@@ -21,6 +21,12 @@
 #ifdef HAVE_ZLIB
 #include <protobuf-c-grpc2/protobuf-c-grpc2-zlib.h>
 #endif
+#ifdef HAVE_ZSTD
+#include <protobuf-c-grpc2/protobuf-c-grpc2-zstd.h>
+#endif
+#ifdef HAVE_SNAPPY
+#include <protobuf-c-grpc2/protobuf-c-grpc2-snappy.h>
+#endif
 #ifdef HAVE_OPENSSL
 #include <protobuf-c-grpc2/protobuf-c-grpc2-openssl.h>
 #endif
@@ -216,11 +222,17 @@ main(int argc, char **argv)
 #ifdef HAVE_ZLIB
 	{	/* reads gzip and deflate; answers in gzip a client that reads it */
 		static const ProtobufCGrpc2Compressor *const known[] = {
-			&protobuf_c_grpc2_zlib_gzip, &protobuf_c_grpc2_zlib_deflate
+			&protobuf_c_grpc2_zlib_gzip, &protobuf_c_grpc2_zlib_deflate,
+#ifdef HAVE_ZSTD
+			&protobuf_c_grpc2_zstd,
+#endif
+#ifdef HAVE_SNAPPY
+			&protobuf_c_grpc2_snappy,
+#endif
 		};
 
 		opts.compressors = known;
-		opts.n_compressors = 2;
+		opts.n_compressors = sizeof known / sizeof known[0];
 		opts.send_compression = &protobuf_c_grpc2_zlib_gzip;
 	}
 #endif

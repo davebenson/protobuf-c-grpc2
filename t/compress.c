@@ -10,6 +10,12 @@
 
 #include "protobuf-c-grpc2/protobuf-c-grpc2.h"
 #include "protobuf-c-grpc2/protobuf-c-grpc2-zlib.h"
+#ifdef HAVE_ZSTD
+#include "protobuf-c-grpc2/protobuf-c-grpc2-zstd.h"
+#endif
+#ifdef HAVE_SNAPPY
+#include "protobuf-c-grpc2/protobuf-c-grpc2-snappy.h"
+#endif
 #include "greeter.svc.pb-c.h"
 #include "free-port.h"
 #include "loop-backend.h"
@@ -217,15 +223,23 @@ main(void)
 		uint8_t *z = NULL, *back = NULL;
 		size_t zlen = 0, backlen = 0;
 		uint8_t text[5000];
-		int k;
+		const ProtobufCGrpc2Compressor *const all[] = {
+			&protobuf_c_grpc2_zlib_gzip, &protobuf_c_grpc2_zlib_deflate,
+#ifdef HAVE_ZSTD
+			&protobuf_c_grpc2_zstd,
+#endif
+#ifdef HAVE_SNAPPY
+			&protobuf_c_grpc2_snappy,
+#endif
+		};
+		size_t k;
 
 		memset(text, 'x', sizeof text);
-		for (k = 0; k < 2; k++) {
-			const ProtobufCGrpc2Compressor *c = k ? &protobuf_c_grpc2_zlib_deflate
-							      : &protobuf_c_grpc2_zlib_gzip;
+		for (k = 0; k < sizeof all / sizeof all[0]; k++) {
+			const ProtobufCGrpc2Compressor *c = all[k];
 
 			test_assert(c->compress(c->data, text, sizeof text, &z, &zlen) == 0);
-			test_assert(zlen < 100);
+			test_assert(zlen < sizeof text / 4);	/* snappy is the weakest, at about 1/20 */
 			test_assert(c->decompress(c->data, z, zlen, sizeof text, &back, &backlen) == 0);
 			test_assert(backlen == sizeof text && memcmp(back, text, backlen) == 0);
 			free(back);
@@ -235,7 +249,8 @@ main(void)
 			test_assert(c->decompress(c->data, z, zlen - 3, sizeof text, &back, &backlen)
 				    == PROTOBUF_C_GRPC2_COMPRESS_ERROR);	/* cut short */
 			z[zlen / 2] ^= 0x55;
-			test_assert(c->decompress(c->data, z, zlen, sizeof text, &back, &backlen) != 0);
+			if (c->decompress(c->data, z, zlen, sizeof text, &back, &backlen) == 0)
+				free(back);	/* a flipped byte may still be valid data */
 			free(z);
 			/* nothing at all */
 			test_assert(c->compress(c->data, text, 0, &z, &zlen) == 0);
@@ -341,6 +356,46 @@ main(void)
 	test_assert(r.status == PROTOBUF_C_ERROR_RESOURCE_EXHAUSTED && !r.replied);
 	test_assert(scgz.decompressed == 1);
 	puts("compress: expansion past the limit is refused ok");
+
+	/* the other plugins, over a call both ways, and against a server that
+	 * knows only gzip */
+	{
+		const ProtobufCGrpc2Compressor *const others[] = {
+#ifdef HAVE_ZSTD
+			&protobuf_c_grpc2_zstd,
+#endif
+#ifdef HAVE_SNAPPY
+			&protobuf_c_grpc2_snappy,
+#endif
+			NULL
+		};
+		size_t k;
+
+		for (k = 0; others[k] != NULL; k++) {
+			Counting cc, sc;
+			ProtobufCGrpc2Compressor c, sv;
+			const ProtobufCGrpc2Compressor *cl = &c, *sl = &sv;
+
+			counting_init(&c, &cc, others[k]);
+			counting_init(&sv, &sc, others[k]);
+			cs.list = &cl; cs.n = 1; cs.send = &c;
+			ss.list = &sl; ss.n = 1; ss.send = &sv;
+			ss.max_message_size = 0;
+			call_once(&r, &cs, &ss, 10000);
+			check_reply(&r, 10000);
+			free(r.reply);
+			test_assert(cc.compressed == 1 && sc.decompressed == 1);
+			test_assert(sc.compressed == 1 && cc.decompressed == 1);
+			printf("compress: %s ok\n", others[k]->name);
+			/* the limit holds for it too */
+			ss.max_message_size = 64 * 1024;
+			counting_init(&c, &cc, others[k]);
+			counting_init(&sv, &sc, others[k]);
+			call_once(&r, &cs, &ss, 1024 * 1024);
+			test_assert(r.status == PROTOBUF_C_ERROR_RESOURCE_EXHAUSTED && !r.replied);
+			printf("compress: %s limit ok\n", others[k]->name);
+		}
+	}
 
 	printf("compress[%s]: ok\n", test_backend_name());
 	return 0;

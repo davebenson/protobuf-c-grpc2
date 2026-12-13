@@ -39,6 +39,12 @@
 #ifdef HAVE_ZLIB
 #include <protobuf-c-grpc2/protobuf-c-grpc2-zlib.h>
 #endif
+#ifdef HAVE_ZSTD
+#include <protobuf-c-grpc2/protobuf-c-grpc2-zstd.h>
+#endif
+#ifdef HAVE_SNAPPY
+#include <protobuf-c-grpc2/protobuf-c-grpc2-snappy.h>
+#endif
 #ifdef HAVE_OPENSSL
 #include <protobuf-c-grpc2/protobuf-c-grpc2-openssl.h>
 #endif
@@ -87,7 +93,7 @@ typedef struct {
 	const char *cacert, *cert, *key, *servername, *authority, *data, *user_agent;
 	double max_time, connect_timeout, keepalive_time;
 	long max_msg_sz;
-	bool use_compression;		/* -use-compression: requests in gzip */
+	const char *compression;	/* -compression, or gzip for -use-compression */
 	const char *protos[32], *protosets[32], *import_paths[32];
 	size_t n_protos, n_protosets, n_import_paths;
 	Header rpc_headers[32], reflect_headers[32];
@@ -138,8 +144,9 @@ static const char *help_text =
 "  -emit-defaults           write fields that have their default value\n"
 "  -allow-unknown-fields    ignore JSON members that the message has no field for\n"
 "  -msg-template            describe a message: add a template of it, in JSON\n"
-"  -use-compression         send requests compressed (gzip); gzip and deflate are\n"
-"                           always accepted (needs a build with zlib)\n"
+"  -use-compression         send requests compressed (gzip); the algorithms built\n"
+"                           in (gzip, deflate, zstd, snappy) are always accepted\n"
+"  -compression NAME        send requests compressed with that algorithm\n"
 "  -max-time SECONDS        the longest a call may take\n"
 "  -connect-timeout SECONDS the longest to wait for the connection\n"
 "  -keepalive-time SECONDS  send keepalive pings this often\n"
@@ -258,9 +265,14 @@ parse_flags(int argc, char **argv, Opts *o)
 			o->import_paths[o->n_import_paths++] = val;
 		} else if (IS("use-compression")) {
 #ifdef HAVE_ZLIB
-			o->use_compression = true;
+			o->compression = "gzip";
+		} else if (IS("compression")) {
+			NEED();
+			o->compression = val;
 #else
 			die(2, "-use-compression needs a build with zlib");
+		} else if (IS("compression")) {
+			die(2, "-compression needs a build with zlib");
 #endif
 		} else if (IS("expand-headers")) {
 			die(2, "-%s is not supported: see the gaps in README.md", name);
@@ -305,13 +317,31 @@ any_resolve(void *unused, const char *type_name)
 #ifdef HAVE_ZLIB
 /* What any client here can read; -use-compression also sends gzip. */
 static const ProtobufCGrpc2Compressor *const readable[] = {
-	&protobuf_c_grpc2_zlib_gzip, &protobuf_c_grpc2_zlib_deflate
+	&protobuf_c_grpc2_zlib_gzip, &protobuf_c_grpc2_zlib_deflate,
+#ifdef HAVE_ZSTD
+	&protobuf_c_grpc2_zstd,
+#endif
+#ifdef HAVE_SNAPPY
+	&protobuf_c_grpc2_snappy,
+#endif
 };
+#define N_READABLE (sizeof readable / sizeof readable[0])
+
+/* the compressor of -compression (NULL: no such, or none asked) */
+static const ProtobufCGrpc2Compressor *
+find_compressor(const char *name)
+{
+	size_t i;
+
+	for (i = 0; name != NULL && i < N_READABLE; i++)
+		if (strcmp(readable[i]->name, name) == 0)
+			return readable[i];
+	return NULL;
+}
 #define SET_COMPRESSION(opts, o) do { \
 		(opts).compressors = readable; \
-		(opts).n_compressors = 2; \
-		if ((o)->use_compression) \
-			(opts).send_compression = &protobuf_c_grpc2_zlib_gzip; \
+		(opts).n_compressors = N_READABLE; \
+		(opts).send_compression = find_compressor((o)->compression); \
 	} while (0)
 #else
 #define SET_COMPRESSION(opts, o) ((void) 0)
@@ -1724,6 +1754,17 @@ main(int argc, char **argv)
 	init_known();
 	first = parse_flags(argc, argv, &o);
 	text_output = o.text_format;
+#ifdef HAVE_ZLIB
+	if (o.compression != NULL && find_compressor(o.compression) == NULL)
+		die(2, "-compression: no such algorithm %s (this build has gzip, deflate"
+#ifdef HAVE_ZSTD
+		    ", zstd"
+#endif
+#ifdef HAVE_SNAPPY
+		    ", snappy"
+#endif
+		    ")", o.compression);
+#endif
 	load_files(&o);
 	args = argv + first;
 	n_args = argc - first;

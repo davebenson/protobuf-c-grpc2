@@ -134,6 +134,20 @@ AS_IF([test "x$with_zlib" != xno],
       [PKG_CHECK_MODULES([ZLIB], [zlib], [have_zlib=yes], [have_zlib=no])])
 AM_CONDITIONAL([WITH_ZLIB], [test "$have_zlib" = yes])
 
+AC_ARG_WITH([zstd], AS_HELP_STRING([--without-zstd], [do not build the zstd compression plugin]))
+have_zstd=no
+AS_IF([test "x$with_zstd" != xno],
+      [PKG_CHECK_MODULES([ZSTD], [libzstd], [have_zstd=yes], [have_zstd=no])])
+AM_CONDITIONAL([WITH_ZSTD], [test "$have_zstd" = yes])
+
+AC_ARG_WITH([snappy], AS_HELP_STRING([--without-snappy], [do not build the snappy compression plugin]))
+have_snappy=no
+AS_IF([test "x$with_snappy" != xno],
+      [AC_CHECK_HEADER([snappy-c.h],
+         [AC_CHECK_LIB([snappy], [snappy_compress], [have_snappy=yes; SNAPPY_LIBS=-lsnappy])])])
+AC_SUBST([SNAPPY_LIBS])
+AM_CONDITIONAL([WITH_SNAPPY], [test "$have_snappy" = yes])
+
 AC_ARG_WITH([gnutls], AS_HELP_STRING([--without-gnutls], [do not build the GnuTLS adapter]))
 have_gnutls=no
 AS_IF([test "x$with_gnutls" != xno],
@@ -258,5 +272,5 @@ AM_CONDITIONAL([BUILD_EXAMPLES],
                [test "x$enable_examples" != xno -a "$have_uv" = yes -a -n "$PROTOC" -a -n "$PROTOC_GEN_C" -a -n "$PROTOC_GEN_C_SVC"])
 AM_CONDITIONAL([EXAMPLES_OPENSSL], [test "$have_openssl" = yes])
 
-AC_CONFIG_FILES([Makefile libprotobuf-c-grpc2.pc libprotobuf-c-grpc2-uv.pc libprotobuf-c-grpc2-epoll.pc libprotobuf-c-grpc2-uring.pc libprotobuf-c-grpc2-password.pc libprotobuf-c-grpc2-oauth.pc libprotobuf-c-grpc2-http1.pc libprotobuf-c-grpc2-gcp.pc libprotobuf-c-grpc2-dispatch.pc libprotobuf-c-grpc2-glib.pc libprotobuf-c-grpc2-openssl.pc libprotobuf-c-grpc2-gnutls.pc libprotobuf-c-grpc2-zlib.pc])
+AC_CONFIG_FILES([Makefile libprotobuf-c-grpc2.pc libprotobuf-c-grpc2-uv.pc libprotobuf-c-grpc2-epoll.pc libprotobuf-c-grpc2-uring.pc libprotobuf-c-grpc2-password.pc libprotobuf-c-grpc2-oauth.pc libprotobuf-c-grpc2-http1.pc libprotobuf-c-grpc2-gcp.pc libprotobuf-c-grpc2-dispatch.pc libprotobuf-c-grpc2-glib.pc libprotobuf-c-grpc2-openssl.pc libprotobuf-c-grpc2-gnutls.pc libprotobuf-c-grpc2-zlib.pc libprotobuf-c-grpc2-zstd.pc libprotobuf-c-grpc2-snappy.pc])
 AC_OUTPUT

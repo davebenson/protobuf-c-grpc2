@@ -128,7 +128,8 @@ Clients can cancel a call, and most handlers are told.
 
 Supported, through a plugin interface (`protobuf-c-grpc2-compress.h`) so that
 the core does not depend on zlib; `protobuf-c-grpc2-zlib` has `gzip` and
-`deflate`. One plugin serves clients and servers, in both directions.
+`deflate`, `protobuf-c-grpc2-zstd` has `zstd`, `protobuf-c-grpc2-snappy` has `snappy`
+(raw blocks). One plugin serves clients and servers, in both directions.
 
 * **Receiving:** `compressors` in the client and server options are what is
   understood; they go out in `grpc-accept-encoding`. A message in an encoding
@@ -141,7 +142,9 @@ the core does not depend on zlib; `protobuf-c-grpc2-zlib` has `gzip` and
   they are.
 * **Safety:** the decompressed size is limited by `max_message_size`, while it
   is being decompressed, so a small message cannot expand without bound.
-* Checked against grpc-go, both directions.
+* gzip is checked against grpc-go, both directions; zstd and snappy only against
+  this library (grpc-go has neither without an extra package, and which framing
+  gRPC implementations mean by "snappy" varies: this is the raw block).
 
 **To improve**
 
@@ -149,7 +152,7 @@ the core does not depend on zlib; `protobuf-c-grpc2-zlib` has `gzip` and
   attacker-chosen data leaks them): now it is for a whole client or server.
 * A client does not retry with another algorithm when a server answers
   `UNIMPLEMENTED` and lists what it reads in `grpc-accept-encoding`.
-* More algorithms (zstd, snappy) are only a plugin away.
+* More algorithms are only a plugin away.
 
 ## Custom Backend Metrics
 

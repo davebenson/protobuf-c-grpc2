@@ -112,6 +112,13 @@ for api in async sync; do
 	# compressed requests; the server answers in gzip to a client that reads it
 	long=$(printf 'z%.0s' $(seq 1 3000))
 	check "$api: compressed" 0 "Hello, z" $c -use-compression -d "{\"name\":\"$long\"}" $p example.Greeter/SayHello
+	for algo in gzip deflate zstd snappy; do
+		case $($clone -compression $algo list 2>&1) in
+		*"no such algorithm"*) continue ;;	# not built in
+		esac
+		check "$api: compressed with $algo" 0 "Hello, z" $c -compression $algo -d "{\"name\":\"$long\"}" $p example.Greeter/SayHello
+	done
+	check "$api: an unknown algorithm" 2 "no such algorithm" $c -compression nope -d '{}' $p example.Greeter/SayHello
 	check "$api: text format" 0 'message: "Hello, txt!"' $c -format text -d 'name: "txt"' $p example.Greeter/SayHello
 	check "$api: two requests to a unary method" 2 "takes one request" $c -d '{} {}' $p example.Greeter/SayHello
 	echo '{"name":"stdin"}' | $c -d @ $p example.Greeter/SayHello >"$dir/out" 2>&1 || fail "$api: -d @"

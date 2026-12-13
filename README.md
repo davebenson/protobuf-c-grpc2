@@ -47,6 +47,8 @@ distributions can split it into separate packages:
 | `protobuf-c-grpc2-openssl`  | OpenSSL          | an OpenSSL secure transport |
 | `protobuf-c-grpc2-gnutls`   | GnuTLS           | a GnuTLS secure transport |
 | `protobuf-c-grpc2-zlib`     | zlib             | message compression: `gzip` and `deflate` |
+| `protobuf-c-grpc2-zstd`     | libzstd          | message compression: `zstd` |
+| `protobuf-c-grpc2-snappy`   | libsnappy        | message compression: `snappy` (raw blocks) |
 
 Adapters are built when their dependencies are found; `--without-<name>` (or
 `-DWITH_<NAME>=OFF`) skips one.
