@@ -1009,6 +1009,33 @@ elseif(BUILD_EXAMPLES)
   message(STATUS "libuv not found: not building the libuv examples")
 endif()
 
+# a tool in the manner of grpcurl, on the generated code of the examples
+if(BUILD_EXAMPLES AND POLL_FOUND AND PROTOC AND PROTOC_GEN_C)
+  file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/examples/etcd
+                      ${CMAKE_CURRENT_BINARY_DIR}/examples/files)
+  grpc2_protoc(examples greeter)
+  grpc2_protoc(examples/etcd etcd)
+  grpc2_protoc(examples/files files)
+  add_executable(grpcurl-clone examples/grpcurl-clone/grpcurl-clone.c
+    ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.pb-c.c ${CMAKE_CURRENT_BINARY_DIR}/examples/greeter.svc.pb-c.c
+    ${CMAKE_CURRENT_BINARY_DIR}/examples/etcd/etcd.pb-c.c ${CMAKE_CURRENT_BINARY_DIR}/examples/etcd/etcd.svc.pb-c.c
+    ${CMAKE_CURRENT_BINARY_DIR}/examples/files/files.pb-c.c ${CMAKE_CURRENT_BINARY_DIR}/examples/files/files.svc.pb-c.c)
+  target_include_directories(grpcurl-clone PRIVATE
+    ${CMAKE_CURRENT_BINARY_DIR}/examples ${CMAKE_CURRENT_BINARY_DIR}/examples/etcd
+    ${CMAKE_CURRENT_BINARY_DIR}/examples/files ${CMAKE_CURRENT_SOURCE_DIR})
+  target_link_libraries(grpcurl-clone protobuf-c-grpc2-poll)
+  if(OPENSSL_FOUND)
+    target_link_libraries(grpcurl-clone protobuf-c-grpc2-openssl)
+    target_compile_definitions(grpcurl-clone PRIVATE HAVE_OPENSSL=1)
+  endif()
+  if(TARGET libuv-server)
+    add_test(NAME examples-grpcurl-clone
+      COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/examples/grpcurl-clone/smoke-test.sh
+              $<TARGET_FILE:libuv-server> $<TARGET_FILE:grpcurl-clone>)
+    set_tests_properties(examples-grpcurl-clone PROPERTIES TIMEOUT 240)
+  endif()
+endif()
+
 # a client of etcd (smoke-test.sh runs etcd in a container)
 if(BUILD_EXAMPLES AND POLL_FOUND AND PROTOC AND PROTOC_GEN_C)
   file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/examples/etcd)

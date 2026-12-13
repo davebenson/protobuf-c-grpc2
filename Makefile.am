@@ -37,6 +37,7 @@ EXTRA_DIST = CMakeLists.txt $(EXTRA_DIST_TOOLS) \
 	METRICS.md THREADS.md TRANSPORTS.md stress/README.md \
 	libprotobuf-c-grpc2.pc.in libprotobuf-c-grpc2-uv.pc.in \
 	libprotobuf-c-grpc2-openssl.pc.in libprotobuf-c-grpc2-uring.pc.in libprotobuf-c-grpc2-epoll.pc.in libprotobuf-c-grpc2-password.pc.in libprotobuf-c-grpc2-oauth.pc.in libprotobuf-c-grpc2-http1.pc.in libprotobuf-c-grpc2-gcp.pc.in gcp/service-account-key.proto t/gcp.c examples/gcp-service-account.c \
+	examples/grpcurl-clone/grpcurl-clone.c examples/grpcurl-clone/smoke-test.sh examples/grpcurl-clone/README.md \
 	examples/etcd/etcd.proto examples/etcd/etcd-client.c examples/etcd/smoke-test.sh examples/etcd/README.md \
 	third-party/llhttp/LICENSE-MIT \
 	libprotobuf-c-grpc2-dispatch.pc.in libprotobuf-c-grpc2-gnutls.pc.in \
@@ -1107,6 +1108,26 @@ examples_cloud_auth_client_CPPFLAGS = $(AM_CPPFLAGS) $(LIBUV_CFLAGS) $(OPENSSL_C
 examples_cloud_auth_client_LDADD = libprotobuf-c-grpc2-uv.la libprotobuf-c-grpc2-openssl.la \
 	libprotobuf-c-grpc2-oauth.la libprotobuf-c-grpc2.la $(LIBUV_LIBS) $(OPENSSL_LIBS) $(PROTOBUF_C_LIBS)
 endif
+endif
+endif
+
+# a tool in the manner of grpcurl (examples/grpcurl-clone/), on the generated code
+# of the other examples; it is tested against libuv-server
+if BUILD_POLL_TESTS
+if BUILD_EXAMPLES
+check_PROGRAMS += examples/grpcurl-clone/grpcurl-clone
+examples_grpcurl_clone_grpcurl_clone_SOURCES = examples/grpcurl-clone/grpcurl-clone.c
+nodist_examples_grpcurl_clone_grpcurl_clone_SOURCES = \
+	examples/greeter.pb-c.c examples/greeter.svc.pb-c.c examples/greeter.pb-c.h examples/greeter.svc.pb-c.h \
+	examples/etcd/etcd.pb-c.c examples/etcd/etcd.svc.pb-c.c examples/etcd/etcd.pb-c.h examples/etcd/etcd.svc.pb-c.h \
+	examples/files/files.pb-c.c examples/files/files.svc.pb-c.c examples/files/files.pb-c.h examples/files/files.svc.pb-c.h
+examples_grpcurl_clone_grpcurl_clone_CPPFLAGS = $(AM_CPPFLAGS) -I$(builddir)/examples -I$(builddir)/examples/etcd -I$(builddir)/examples/files -I$(srcdir)
+examples_grpcurl_clone_grpcurl_clone_LDADD = libprotobuf-c-grpc2.la $(PROTOBUF_C_LIBS)
+if EXAMPLES_OPENSSL
+examples_grpcurl_clone_grpcurl_clone_CPPFLAGS += -DHAVE_OPENSSL=1 $(OPENSSL_CFLAGS)
+examples_grpcurl_clone_grpcurl_clone_LDADD += libprotobuf-c-grpc2-openssl.la $(OPENSSL_LIBS)
+endif
+TESTS += examples/grpcurl-clone/smoke-test.sh
 endif
 endif
 
