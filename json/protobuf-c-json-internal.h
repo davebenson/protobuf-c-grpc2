@@ -177,10 +177,7 @@ json_field_checks_utf8(const ProtobufCFieldDescriptor *f)
 #if PROTOBUF_C_GRPC_USE_FEATURES
 	const ProtobufCFeatures *ft = f->ext != NULL ? f->ext->features : NULL;
 
-	if (ft == NULL ||
-	    ft->struct_size < offsetof(ProtobufCFeatures, utf8_validation) + 1)
-		return 1;
-	return ft->utf8_validation != PROTOBUF_C_UTF8_VALIDATION_NONE;
+	return ft == NULL || ft->utf8_validation != PROTOBUF_C_UTF8_VALIDATION_NONE;
 #else
 	(void) f;
 	return 1;
@@ -194,9 +191,7 @@ json_enum_is_closed(const ProtobufCEnumDescriptor *e)
 #if PROTOBUF_C_GRPC_USE_FEATURES
 	const ProtobufCFeatures *ft = e->features;
 
-	return ft != NULL &&
-	       ft->struct_size >= offsetof(ProtobufCFeatures, enum_type) + 1 &&
-	       ft->enum_type == PROTOBUF_C_ENUM_TYPE_CLOSED;
+	return ft != NULL && ft->enum_type == PROTOBUF_C_ENUM_TYPE_CLOSED;
 #else
 	(void) e;
 	return 0;

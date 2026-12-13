@@ -262,7 +262,6 @@ pc_reg__syntax_features(ProtobufCFeatures *f, int syntax)
 	int proto3 = syntax == 3;
 
 	memset(f, 0, sizeof *f);
-	f->struct_size = sizeof *f;
 	f->field_presence = proto3 ? PROTOBUF_C_FIELD_PRESENCE_IMPLICIT
 				   : PROTOBUF_C_FIELD_PRESENCE_EXPLICIT;
 	f->enum_type = proto3 ? PROTOBUF_C_ENUM_TYPE_OPEN
@@ -881,13 +880,20 @@ check_all(Parser *P)
 /* ------------------------------------------------------------------ */
 /* descriptors */
 
-/* A shared copy of `want`. */
+/* A shared copy of `want`: protobuf-c's own if it has one (as generated code
+ * does), else one of the registry's. */
 static const ProtobufCFeatures *
 get_features(Parser *P, const ProtobufCFeatures *want)
 {
 	ProtobufCFeatures *f;
 	size_t i;
 
+	if (memcmp(&protobuf_c_features_v2, want, sizeof *want) == 0)
+		return &protobuf_c_features_v2;
+	if (memcmp(&protobuf_c_features_v3, want, sizeof *want) == 0)
+		return &protobuf_c_features_v3;
+	if (memcmp(&protobuf_c_features_edition_2023, want, sizeof *want) == 0)
+		return &protobuf_c_features_edition_2023;
 	for (i = 0; i < P->n_feats; i++)
 		if (memcmp(P->feats[i], want, sizeof *want) == 0)
 			return P->feats[i];

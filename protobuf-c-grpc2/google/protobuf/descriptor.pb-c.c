@@ -7,36 +7,27 @@
 #endif
 
 #include "google/protobuf/descriptor.pb-c.h"
-/* Resolved edition features, shared by the descriptors below. */
+/* Resolved edition features that are not those of proto2, proto3 or
+ * edition 2023 (protobuf_c_features_v2, ...), shared by the descriptors below. */
 static const ProtobufCFeatures google_2fprotobuf_2fdescriptor_2eproto__features_1_2_1_3_1_2 =
 {
-  sizeof(ProtobufCFeatures),
   1, /* field_presence */
   2, /* enum_type */
   1, /* repeated_field_encoding */
   3, /* utf8_validation */
   1, /* message_encoding */
-  2 /* json_format */
-};
-static const ProtobufCFeatures google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2 =
-{
-  sizeof(ProtobufCFeatures),
-  1, /* field_presence */
-  2, /* enum_type */
-  2, /* repeated_field_encoding */
-  3, /* utf8_validation */
-  1, /* message_encoding */
-  2 /* json_format */
+  2, /* json_format */
+  { 0 }
 };
 static const ProtobufCFeatures google_2fprotobuf_2fdescriptor_2eproto__features_3_2_2_3_1_2 =
 {
-  sizeof(ProtobufCFeatures),
   3, /* field_presence */
   2, /* enum_type */
   2, /* repeated_field_encoding */
   3, /* utf8_validation */
   1, /* message_encoding */
-  2 /* json_format */
+  2, /* json_format */
+  { 0 }
 };
 
 void   google__protobuf__file_descriptor_set__init
@@ -1170,7 +1161,7 @@ const ProtobufCMessageDescriptor google__protobuf__file_descriptor_set__descript
   google__protobuf__file_descriptor_set__field_indices_by_name,
   1,  google__protobuf__file_descriptor_set__number_ranges,
   (ProtobufCMessageInit) google__protobuf__file_descriptor_set__init,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL    /* reserved[23] */
 };
 static const ProtobufCFieldDescriptor google__protobuf__file_descriptor_proto__field_descriptors[13] =
@@ -1366,7 +1357,7 @@ const ProtobufCMessageDescriptor google__protobuf__file_descriptor_proto__descri
   google__protobuf__file_descriptor_proto__field_indices_by_name,
   2,  google__protobuf__file_descriptor_proto__number_ranges,
   (ProtobufCMessageInit) google__protobuf__file_descriptor_proto__init,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL    /* reserved[23] */
 };
 static const ProtobufCFieldDescriptor google__protobuf__descriptor_proto__extension_range__field_descriptors[3] =
@@ -1431,7 +1422,7 @@ const ProtobufCMessageDescriptor google__protobuf__descriptor_proto__extension_r
   google__protobuf__descriptor_proto__extension_range__field_indices_by_name,
   1,  google__protobuf__descriptor_proto__extension_range__number_ranges,
   (ProtobufCMessageInit) google__protobuf__descriptor_proto__extension_range__init,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL    /* reserved[23] */
 };
 static const ProtobufCFieldDescriptor google__protobuf__descriptor_proto__reserved_range__field_descriptors[2] =
@@ -1483,7 +1474,7 @@ const ProtobufCMessageDescriptor google__protobuf__descriptor_proto__reserved_ra
   google__protobuf__descriptor_proto__reserved_range__field_indices_by_name,
   1,  google__protobuf__descriptor_proto__reserved_range__number_ranges,
   (ProtobufCMessageInit) google__protobuf__descriptor_proto__reserved_range__init,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL    /* reserved[23] */
 };
 static const ProtobufCFieldDescriptor google__protobuf__descriptor_proto__field_descriptors[10] =
@@ -1639,7 +1630,7 @@ const ProtobufCMessageDescriptor google__protobuf__descriptor_proto__descriptor 
   google__protobuf__descriptor_proto__field_indices_by_name,
   1,  google__protobuf__descriptor_proto__number_ranges,
   (ProtobufCMessageInit) google__protobuf__descriptor_proto__init,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL    /* reserved[23] */
 };
 static const ProtobufCFieldDescriptor google__protobuf__extension_range_options__declaration__field_descriptors[5] =
@@ -1731,7 +1722,7 @@ const ProtobufCMessageDescriptor google__protobuf__extension_range_options__decl
   google__protobuf__extension_range_options__declaration__field_indices_by_name,
   2,  google__protobuf__extension_range_options__declaration__number_ranges,
   (ProtobufCMessageInit) google__protobuf__extension_range_options__declaration__init,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL    /* reserved[23] */
 };
 static const ProtobufCEnumValue google__protobuf__extension_range_options__verification_state__enum_values_by_number[2] =
@@ -1760,7 +1751,7 @@ const ProtobufCEnumDescriptor google__protobuf__extension_range_options__verific
   google__protobuf__extension_range_options__verification_state__enum_values_by_name,
   1,
   google__protobuf__extension_range_options__verification_state__value_ranges,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL,NULL   /* reserved[234] */
 };
 static const Google__Protobuf__ExtensionRangeOptions__VerificationState google__protobuf__extension_range_options__verification__default_value = GOOGLE__PROTOBUF__EXTENSION_RANGE_OPTIONS__VERIFICATION_STATE__UNVERIFIED;
@@ -1841,7 +1832,7 @@ const ProtobufCMessageDescriptor google__protobuf__extension_range_options__desc
   google__protobuf__extension_range_options__field_indices_by_name,
   3,  google__protobuf__extension_range_options__number_ranges,
   (ProtobufCMessageInit) google__protobuf__extension_range_options__init,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL    /* reserved[23] */
 };
 static const ProtobufCEnumValue google__protobuf__field_descriptor_proto__type__enum_values_by_number[18] =
@@ -1902,7 +1893,7 @@ const ProtobufCEnumDescriptor google__protobuf__field_descriptor_proto__type__de
   google__protobuf__field_descriptor_proto__type__enum_values_by_name,
   1,
   google__protobuf__field_descriptor_proto__type__value_ranges,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL,NULL   /* reserved[234] */
 };
 static const ProtobufCEnumValue google__protobuf__field_descriptor_proto__label__enum_values_by_number[3] =
@@ -1933,7 +1924,7 @@ const ProtobufCEnumDescriptor google__protobuf__field_descriptor_proto__label__d
   google__protobuf__field_descriptor_proto__label__enum_values_by_name,
   1,
   google__protobuf__field_descriptor_proto__label__value_ranges,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL,NULL   /* reserved[234] */
 };
 static const ProtobufCFieldDescriptor google__protobuf__field_descriptor_proto__field_descriptors[11] =
@@ -2103,7 +2094,7 @@ const ProtobufCMessageDescriptor google__protobuf__field_descriptor_proto__descr
   google__protobuf__field_descriptor_proto__field_indices_by_name,
   2,  google__protobuf__field_descriptor_proto__number_ranges,
   (ProtobufCMessageInit) google__protobuf__field_descriptor_proto__init,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL    /* reserved[23] */
 };
 static const ProtobufCFieldDescriptor google__protobuf__oneof_descriptor_proto__field_descriptors[2] =
@@ -2155,7 +2146,7 @@ const ProtobufCMessageDescriptor google__protobuf__oneof_descriptor_proto__descr
   google__protobuf__oneof_descriptor_proto__field_indices_by_name,
   1,  google__protobuf__oneof_descriptor_proto__number_ranges,
   (ProtobufCMessageInit) google__protobuf__oneof_descriptor_proto__init,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL    /* reserved[23] */
 };
 static const ProtobufCFieldDescriptor google__protobuf__enum_descriptor_proto__enum_reserved_range__field_descriptors[2] =
@@ -2207,7 +2198,7 @@ const ProtobufCMessageDescriptor google__protobuf__enum_descriptor_proto__enum_r
   google__protobuf__enum_descriptor_proto__enum_reserved_range__field_indices_by_name,
   1,  google__protobuf__enum_descriptor_proto__enum_reserved_range__number_ranges,
   (ProtobufCMessageInit) google__protobuf__enum_descriptor_proto__enum_reserved_range__init,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL    /* reserved[23] */
 };
 static const ProtobufCFieldDescriptor google__protobuf__enum_descriptor_proto__field_descriptors[5] =
@@ -2298,7 +2289,7 @@ const ProtobufCMessageDescriptor google__protobuf__enum_descriptor_proto__descri
   google__protobuf__enum_descriptor_proto__field_indices_by_name,
   1,  google__protobuf__enum_descriptor_proto__number_ranges,
   (ProtobufCMessageInit) google__protobuf__enum_descriptor_proto__init,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL    /* reserved[23] */
 };
 static const ProtobufCFieldDescriptor google__protobuf__enum_value_descriptor_proto__field_descriptors[3] =
@@ -2363,7 +2354,7 @@ const ProtobufCMessageDescriptor google__protobuf__enum_value_descriptor_proto__
   google__protobuf__enum_value_descriptor_proto__field_indices_by_name,
   1,  google__protobuf__enum_value_descriptor_proto__number_ranges,
   (ProtobufCMessageInit) google__protobuf__enum_value_descriptor_proto__init,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL    /* reserved[23] */
 };
 static const ProtobufCFieldDescriptor google__protobuf__service_descriptor_proto__field_descriptors[3] =
@@ -2428,7 +2419,7 @@ const ProtobufCMessageDescriptor google__protobuf__service_descriptor_proto__des
   google__protobuf__service_descriptor_proto__field_indices_by_name,
   1,  google__protobuf__service_descriptor_proto__number_ranges,
   (ProtobufCMessageInit) google__protobuf__service_descriptor_proto__init,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL    /* reserved[23] */
 };
 static const protobuf_c_boolean google__protobuf__method_descriptor_proto__client_streaming__default_value = 0;
@@ -2534,7 +2525,7 @@ const ProtobufCMessageDescriptor google__protobuf__method_descriptor_proto__desc
   google__protobuf__method_descriptor_proto__field_indices_by_name,
   1,  google__protobuf__method_descriptor_proto__number_ranges,
   (ProtobufCMessageInit) google__protobuf__method_descriptor_proto__init,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL    /* reserved[23] */
 };
 static const ProtobufCEnumValue google__protobuf__file_options__optimize_mode__enum_values_by_number[3] =
@@ -2565,7 +2556,7 @@ const ProtobufCEnumDescriptor google__protobuf__file_options__optimize_mode__des
   google__protobuf__file_options__optimize_mode__enum_values_by_name,
   1,
   google__protobuf__file_options__optimize_mode__value_ranges,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL,NULL   /* reserved[234] */
 };
 static const protobuf_c_boolean google__protobuf__file_options__java_multiple_files__default_value = 0;
@@ -2883,7 +2874,7 @@ const ProtobufCMessageDescriptor google__protobuf__file_options__descriptor =
   google__protobuf__file_options__field_indices_by_name,
   12,  google__protobuf__file_options__number_ranges,
   (ProtobufCMessageInit) google__protobuf__file_options__init,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL    /* reserved[23] */
 };
 static const protobuf_c_boolean google__protobuf__message_options__message_set_wire_format__default_value = 0;
@@ -3006,7 +2997,7 @@ const ProtobufCMessageDescriptor google__protobuf__message_options__descriptor =
   google__protobuf__message_options__field_indices_by_name,
   4,  google__protobuf__message_options__number_ranges,
   (ProtobufCMessageInit) google__protobuf__message_options__init,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL    /* reserved[23] */
 };
 static const ProtobufCFieldDescriptor google__protobuf__field_options__edition_default__field_descriptors[2] =
@@ -3058,7 +3049,7 @@ const ProtobufCMessageDescriptor google__protobuf__field_options__edition_defaul
   google__protobuf__field_options__edition_default__field_indices_by_name,
   1,  google__protobuf__field_options__edition_default__number_ranges,
   (ProtobufCMessageInit) google__protobuf__field_options__edition_default__init,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL    /* reserved[23] */
 };
 static const ProtobufCFieldDescriptor google__protobuf__field_options__feature_support__field_descriptors[4] =
@@ -3136,7 +3127,7 @@ const ProtobufCMessageDescriptor google__protobuf__field_options__feature_suppor
   google__protobuf__field_options__feature_support__field_indices_by_name,
   1,  google__protobuf__field_options__feature_support__number_ranges,
   (ProtobufCMessageInit) google__protobuf__field_options__feature_support__init,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL    /* reserved[23] */
 };
 static const ProtobufCEnumValue google__protobuf__field_options__ctype__enum_values_by_number[3] =
@@ -3167,7 +3158,7 @@ const ProtobufCEnumDescriptor google__protobuf__field_options__ctype__descriptor
   google__protobuf__field_options__ctype__enum_values_by_name,
   1,
   google__protobuf__field_options__ctype__value_ranges,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL,NULL   /* reserved[234] */
 };
 static const ProtobufCEnumValue google__protobuf__field_options__jstype__enum_values_by_number[3] =
@@ -3198,7 +3189,7 @@ const ProtobufCEnumDescriptor google__protobuf__field_options__jstype__descripto
   google__protobuf__field_options__jstype__enum_values_by_name,
   1,
   google__protobuf__field_options__jstype__value_ranges,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL,NULL   /* reserved[234] */
 };
 static const ProtobufCEnumValue google__protobuf__field_options__option_retention__enum_values_by_number[3] =
@@ -3229,7 +3220,7 @@ const ProtobufCEnumDescriptor google__protobuf__field_options__option_retention_
   google__protobuf__field_options__option_retention__enum_values_by_name,
   1,
   google__protobuf__field_options__option_retention__value_ranges,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL,NULL   /* reserved[234] */
 };
 static const ProtobufCEnumValue google__protobuf__field_options__option_target_type__enum_values_by_number[10] =
@@ -3274,7 +3265,7 @@ const ProtobufCEnumDescriptor google__protobuf__field_options__option_target_typ
   google__protobuf__field_options__option_target_type__enum_values_by_name,
   1,
   google__protobuf__field_options__option_target_type__value_ranges,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL,NULL   /* reserved[234] */
 };
 static const Google__Protobuf__FieldOptions__CType google__protobuf__field_options__ctype__default_value = GOOGLE__PROTOBUF__FIELD_OPTIONS__CTYPE__STRING;
@@ -3494,7 +3485,7 @@ const ProtobufCMessageDescriptor google__protobuf__field_options__descriptor =
   google__protobuf__field_options__field_indices_by_name,
   6,  google__protobuf__field_options__number_ranges,
   (ProtobufCMessageInit) google__protobuf__field_options__init,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL    /* reserved[23] */
 };
 static const ProtobufCFieldDescriptor google__protobuf__oneof_options__field_descriptors[2] =
@@ -3547,7 +3538,7 @@ const ProtobufCMessageDescriptor google__protobuf__oneof_options__descriptor =
   google__protobuf__oneof_options__field_indices_by_name,
   2,  google__protobuf__oneof_options__number_ranges,
   (ProtobufCMessageInit) google__protobuf__oneof_options__init,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL    /* reserved[23] */
 };
 static const protobuf_c_boolean google__protobuf__enum_options__deprecated__default_value = 0;
@@ -3641,7 +3632,7 @@ const ProtobufCMessageDescriptor google__protobuf__enum_options__descriptor =
   google__protobuf__enum_options__field_indices_by_name,
   3,  google__protobuf__enum_options__number_ranges,
   (ProtobufCMessageInit) google__protobuf__enum_options__init,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL    /* reserved[23] */
 };
 static const protobuf_c_boolean google__protobuf__enum_value_options__deprecated__default_value = 0;
@@ -3735,7 +3726,7 @@ const ProtobufCMessageDescriptor google__protobuf__enum_value_options__descripto
   google__protobuf__enum_value_options__field_indices_by_name,
   2,  google__protobuf__enum_value_options__number_ranges,
   (ProtobufCMessageInit) google__protobuf__enum_value_options__init,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL    /* reserved[23] */
 };
 static const protobuf_c_boolean google__protobuf__service_options__deprecated__default_value = 0;
@@ -3802,7 +3793,7 @@ const ProtobufCMessageDescriptor google__protobuf__service_options__descriptor =
   google__protobuf__service_options__field_indices_by_name,
   2,  google__protobuf__service_options__number_ranges,
   (ProtobufCMessageInit) google__protobuf__service_options__init,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL    /* reserved[23] */
 };
 static const ProtobufCEnumValue google__protobuf__method_options__idempotency_level__enum_values_by_number[3] =
@@ -3833,7 +3824,7 @@ const ProtobufCEnumDescriptor google__protobuf__method_options__idempotency_leve
   google__protobuf__method_options__idempotency_level__enum_values_by_name,
   1,
   google__protobuf__method_options__idempotency_level__value_ranges,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL,NULL   /* reserved[234] */
 };
 static const protobuf_c_boolean google__protobuf__method_options__deprecated__default_value = 0;
@@ -3914,7 +3905,7 @@ const ProtobufCMessageDescriptor google__protobuf__method_options__descriptor =
   google__protobuf__method_options__field_indices_by_name,
   2,  google__protobuf__method_options__number_ranges,
   (ProtobufCMessageInit) google__protobuf__method_options__init,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL    /* reserved[23] */
 };
 static const ProtobufCFieldDescriptor google__protobuf__uninterpreted_option__name_part__field_descriptors[2] =
@@ -3966,7 +3957,7 @@ const ProtobufCMessageDescriptor google__protobuf__uninterpreted_option__name_pa
   google__protobuf__uninterpreted_option__name_part__field_indices_by_name,
   1,  google__protobuf__uninterpreted_option__name_part__number_ranges,
   (ProtobufCMessageInit) google__protobuf__uninterpreted_option__name_part__init,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL    /* reserved[23] */
 };
 static const ProtobufCFieldDescriptor google__protobuf__uninterpreted_option__field_descriptors[7] =
@@ -4083,7 +4074,7 @@ const ProtobufCMessageDescriptor google__protobuf__uninterpreted_option__descrip
   google__protobuf__uninterpreted_option__field_indices_by_name,
   1,  google__protobuf__uninterpreted_option__number_ranges,
   (ProtobufCMessageInit) google__protobuf__uninterpreted_option__init,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL    /* reserved[23] */
 };
 static const ProtobufCEnumValue google__protobuf__feature_set__field_presence__enum_values_by_number[4] =
@@ -4116,7 +4107,7 @@ const ProtobufCEnumDescriptor google__protobuf__feature_set__field_presence__des
   google__protobuf__feature_set__field_presence__enum_values_by_name,
   1,
   google__protobuf__feature_set__field_presence__value_ranges,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL,NULL   /* reserved[234] */
 };
 static const ProtobufCEnumValue google__protobuf__feature_set__enum_type__enum_values_by_number[3] =
@@ -4147,7 +4138,7 @@ const ProtobufCEnumDescriptor google__protobuf__feature_set__enum_type__descript
   google__protobuf__feature_set__enum_type__enum_values_by_name,
   1,
   google__protobuf__feature_set__enum_type__value_ranges,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL,NULL   /* reserved[234] */
 };
 static const ProtobufCEnumValue google__protobuf__feature_set__repeated_field_encoding__enum_values_by_number[3] =
@@ -4178,7 +4169,7 @@ const ProtobufCEnumDescriptor google__protobuf__feature_set__repeated_field_enco
   google__protobuf__feature_set__repeated_field_encoding__enum_values_by_name,
   1,
   google__protobuf__feature_set__repeated_field_encoding__value_ranges,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL,NULL   /* reserved[234] */
 };
 static const ProtobufCEnumValue google__protobuf__feature_set__utf8_validation__enum_values_by_number[3] =
@@ -4209,7 +4200,7 @@ const ProtobufCEnumDescriptor google__protobuf__feature_set__utf8_validation__de
   google__protobuf__feature_set__utf8_validation__enum_values_by_name,
   2,
   google__protobuf__feature_set__utf8_validation__value_ranges,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL,NULL   /* reserved[234] */
 };
 static const ProtobufCEnumValue google__protobuf__feature_set__message_encoding__enum_values_by_number[3] =
@@ -4240,7 +4231,7 @@ const ProtobufCEnumDescriptor google__protobuf__feature_set__message_encoding__d
   google__protobuf__feature_set__message_encoding__enum_values_by_name,
   1,
   google__protobuf__feature_set__message_encoding__value_ranges,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL,NULL   /* reserved[234] */
 };
 static const ProtobufCEnumValue google__protobuf__feature_set__json_format__enum_values_by_number[3] =
@@ -4271,7 +4262,7 @@ const ProtobufCEnumDescriptor google__protobuf__feature_set__json_format__descri
   google__protobuf__feature_set__json_format__enum_values_by_name,
   1,
   google__protobuf__feature_set__json_format__value_ranges,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL,NULL   /* reserved[234] */
 };
 static const ProtobufCFieldDescriptor google__protobuf__feature_set__field_descriptors[6] =
@@ -4375,7 +4366,7 @@ const ProtobufCMessageDescriptor google__protobuf__feature_set__descriptor =
   google__protobuf__feature_set__field_indices_by_name,
   1,  google__protobuf__feature_set__number_ranges,
   (ProtobufCMessageInit) google__protobuf__feature_set__init,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL    /* reserved[23] */
 };
 static const ProtobufCFieldDescriptor google__protobuf__feature_set_defaults__feature_set_edition_default__field_descriptors[3] =
@@ -4440,7 +4431,7 @@ const ProtobufCMessageDescriptor google__protobuf__feature_set_defaults__feature
   google__protobuf__feature_set_defaults__feature_set_edition_default__field_indices_by_name,
   1,  google__protobuf__feature_set_defaults__feature_set_edition_default__number_ranges,
   (ProtobufCMessageInit) google__protobuf__feature_set_defaults__feature_set_edition_default__init,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL    /* reserved[23] */
 };
 static const ProtobufCFieldDescriptor google__protobuf__feature_set_defaults__field_descriptors[3] =
@@ -4506,7 +4497,7 @@ const ProtobufCMessageDescriptor google__protobuf__feature_set_defaults__descrip
   google__protobuf__feature_set_defaults__field_indices_by_name,
   2,  google__protobuf__feature_set_defaults__number_ranges,
   (ProtobufCMessageInit) google__protobuf__feature_set_defaults__init,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL    /* reserved[23] */
 };
 static const ProtobufCFieldDescriptor google__protobuf__source_code_info__location__field_descriptors[5] =
@@ -4598,7 +4589,7 @@ const ProtobufCMessageDescriptor google__protobuf__source_code_info__location__d
   google__protobuf__source_code_info__location__field_indices_by_name,
   2,  google__protobuf__source_code_info__location__number_ranges,
   (ProtobufCMessageInit) google__protobuf__source_code_info__location__init,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL    /* reserved[23] */
 };
 static const ProtobufCFieldDescriptor google__protobuf__source_code_info__field_descriptors[1] =
@@ -4637,7 +4628,7 @@ const ProtobufCMessageDescriptor google__protobuf__source_code_info__descriptor 
   google__protobuf__source_code_info__field_indices_by_name,
   1,  google__protobuf__source_code_info__number_ranges,
   (ProtobufCMessageInit) google__protobuf__source_code_info__init,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL    /* reserved[23] */
 };
 static const ProtobufCEnumValue google__protobuf__generated_code_info__annotation__semantic__enum_values_by_number[3] =
@@ -4668,7 +4659,7 @@ const ProtobufCEnumDescriptor google__protobuf__generated_code_info__annotation_
   google__protobuf__generated_code_info__annotation__semantic__enum_values_by_name,
   1,
   google__protobuf__generated_code_info__annotation__semantic__value_ranges,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL,NULL   /* reserved[234] */
 };
 static const ProtobufCFieldDescriptor google__protobuf__generated_code_info__annotation__field_descriptors[5] =
@@ -4759,7 +4750,7 @@ const ProtobufCMessageDescriptor google__protobuf__generated_code_info__annotati
   google__protobuf__generated_code_info__annotation__field_indices_by_name,
   1,  google__protobuf__generated_code_info__annotation__number_ranges,
   (ProtobufCMessageInit) google__protobuf__generated_code_info__annotation__init,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL    /* reserved[23] */
 };
 static const ProtobufCFieldDescriptor google__protobuf__generated_code_info__field_descriptors[1] =
@@ -4798,7 +4789,7 @@ const ProtobufCMessageDescriptor google__protobuf__generated_code_info__descript
   google__protobuf__generated_code_info__field_indices_by_name,
   1,  google__protobuf__generated_code_info__number_ranges,
   (ProtobufCMessageInit) google__protobuf__generated_code_info__init,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL    /* reserved[23] */
 };
 static const ProtobufCEnumValue google__protobuf__edition__enum_values_by_number[12] =
@@ -4847,6 +4838,6 @@ const ProtobufCEnumDescriptor google__protobuf__edition__descriptor =
   google__protobuf__edition__enum_values_by_name,
   5,
   google__protobuf__edition__value_ranges,
-  &google_2fprotobuf_2fdescriptor_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL,NULL   /* reserved[234] */
 };

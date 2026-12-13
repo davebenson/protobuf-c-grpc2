@@ -7,18 +7,6 @@
 #endif
 
 #include "grpc2-reflection.pb-c.h"
-/* Resolved edition features, shared by the descriptors below. */
-static const ProtobufCFeatures grpc2_2dreflection_2eproto__features_2_1_1_2_1_1 =
-{
-  sizeof(ProtobufCFeatures),
-  2, /* field_presence */
-  1, /* enum_type */
-  1, /* repeated_field_encoding */
-  2, /* utf8_validation */
-  1, /* message_encoding */
-  1 /* json_format */
-};
-
 void   pbc_grpc2__reflection__server_reflection_request__init
                      (PbcGrpc2__Reflection__ServerReflectionRequest         *message)
 {
@@ -481,7 +469,7 @@ const ProtobufCMessageDescriptor pbc_grpc2__reflection__server_reflection_reques
   pbc_grpc2__reflection__server_reflection_request__field_indices_by_name,
   2,  pbc_grpc2__reflection__server_reflection_request__number_ranges,
   (ProtobufCMessageInit) pbc_grpc2__reflection__server_reflection_request__init,
-  &grpc2_2dreflection_2eproto__features_2_1_1_2_1_1,
+  &protobuf_c_features_v3,
   NULL,NULL    /* reserved[23] */
 };
 static const ProtobufCFieldDescriptor pbc_grpc2__reflection__extension_request__field_descriptors[2] =
@@ -533,7 +521,7 @@ const ProtobufCMessageDescriptor pbc_grpc2__reflection__extension_request__descr
   pbc_grpc2__reflection__extension_request__field_indices_by_name,
   1,  pbc_grpc2__reflection__extension_request__number_ranges,
   (ProtobufCMessageInit) pbc_grpc2__reflection__extension_request__init,
-  &grpc2_2dreflection_2eproto__features_2_1_1_2_1_1,
+  &protobuf_c_features_v3,
   NULL,NULL    /* reserved[23] */
 };
 static const ProtobufCFieldDescriptor pbc_grpc2__reflection__server_reflection_response__field_descriptors[6] =
@@ -638,7 +626,7 @@ const ProtobufCMessageDescriptor pbc_grpc2__reflection__server_reflection_respon
   pbc_grpc2__reflection__server_reflection_response__field_indices_by_name,
   2,  pbc_grpc2__reflection__server_reflection_response__number_ranges,
   (ProtobufCMessageInit) pbc_grpc2__reflection__server_reflection_response__init,
-  &grpc2_2dreflection_2eproto__features_2_1_1_2_1_1,
+  &protobuf_c_features_v3,
   NULL,NULL    /* reserved[23] */
 };
 static const ProtobufCFieldDescriptor pbc_grpc2__reflection__file_descriptor_response__field_descriptors[1] =
@@ -677,7 +665,7 @@ const ProtobufCMessageDescriptor pbc_grpc2__reflection__file_descriptor_response
   pbc_grpc2__reflection__file_descriptor_response__field_indices_by_name,
   1,  pbc_grpc2__reflection__file_descriptor_response__number_ranges,
   (ProtobufCMessageInit) pbc_grpc2__reflection__file_descriptor_response__init,
-  &grpc2_2dreflection_2eproto__features_2_1_1_2_1_1,
+  &protobuf_c_features_v3,
   NULL,NULL    /* reserved[23] */
 };
 static const ProtobufCFieldDescriptor pbc_grpc2__reflection__extension_number_response__field_descriptors[2] =
@@ -729,7 +717,7 @@ const ProtobufCMessageDescriptor pbc_grpc2__reflection__extension_number_respons
   pbc_grpc2__reflection__extension_number_response__field_indices_by_name,
   1,  pbc_grpc2__reflection__extension_number_response__number_ranges,
   (ProtobufCMessageInit) pbc_grpc2__reflection__extension_number_response__init,
-  &grpc2_2dreflection_2eproto__features_2_1_1_2_1_1,
+  &protobuf_c_features_v3,
   NULL,NULL    /* reserved[23] */
 };
 static const ProtobufCFieldDescriptor pbc_grpc2__reflection__list_service_response__field_descriptors[1] =
@@ -768,7 +756,7 @@ const ProtobufCMessageDescriptor pbc_grpc2__reflection__list_service_response__d
   pbc_grpc2__reflection__list_service_response__field_indices_by_name,
   1,  pbc_grpc2__reflection__list_service_response__number_ranges,
   (ProtobufCMessageInit) pbc_grpc2__reflection__list_service_response__init,
-  &grpc2_2dreflection_2eproto__features_2_1_1_2_1_1,
+  &protobuf_c_features_v3,
   NULL,NULL    /* reserved[23] */
 };
 static const ProtobufCFieldDescriptor pbc_grpc2__reflection__service_response__field_descriptors[1] =
@@ -807,7 +795,7 @@ const ProtobufCMessageDescriptor pbc_grpc2__reflection__service_response__descri
   pbc_grpc2__reflection__service_response__field_indices_by_name,
   1,  pbc_grpc2__reflection__service_response__number_ranges,
   (ProtobufCMessageInit) pbc_grpc2__reflection__service_response__init,
-  &grpc2_2dreflection_2eproto__features_2_1_1_2_1_1,
+  &protobuf_c_features_v3,
   NULL,NULL    /* reserved[23] */
 };
 static const ProtobufCFieldDescriptor pbc_grpc2__reflection__error_response__field_descriptors[2] =
@@ -859,7 +847,7 @@ const ProtobufCMessageDescriptor pbc_grpc2__reflection__error_response__descript
   pbc_grpc2__reflection__error_response__field_indices_by_name,
   1,  pbc_grpc2__reflection__error_response__number_ranges,
   (ProtobufCMessageInit) pbc_grpc2__reflection__error_response__init,
-  &grpc2_2dreflection_2eproto__features_2_1_1_2_1_1,
+  &protobuf_c_features_v3,
   NULL,NULL    /* reserved[23] */
 };
 static const ProtobufCMethodDescriptor pbc_grpc2__reflection__server_reflection__method_descriptors[1] =

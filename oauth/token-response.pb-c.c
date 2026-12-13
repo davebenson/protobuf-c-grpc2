@@ -7,18 +7,6 @@
 #endif
 
 #include "token-response.pb-c.h"
-/* Resolved edition features, shared by the descriptors below. */
-static const ProtobufCFeatures token_2dresponse_2eproto__features_1_2_2_3_1_2 =
-{
-  sizeof(ProtobufCFeatures),
-  1, /* field_presence */
-  2, /* enum_type */
-  2, /* repeated_field_encoding */
-  3, /* utf8_validation */
-  1, /* message_encoding */
-  2 /* json_format */
-};
-
 void   grpc2__oauth__token_response__init
                      (Grpc2__Oauth__TokenResponse         *message)
 {
@@ -178,6 +166,6 @@ const ProtobufCMessageDescriptor grpc2__oauth__token_response__descriptor =
   grpc2__oauth__token_response__field_indices_by_name,
   1,  grpc2__oauth__token_response__number_ranges,
   (ProtobufCMessageInit) grpc2__oauth__token_response__init,
-  &token_2dresponse_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL    /* reserved[23] */
 };

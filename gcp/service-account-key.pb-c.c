@@ -7,18 +7,6 @@
 #endif
 
 #include "service-account-key.pb-c.h"
-/* Resolved edition features, shared by the descriptors below. */
-static const ProtobufCFeatures service_2daccount_2dkey_2eproto__features_1_2_2_3_1_2 =
-{
-  sizeof(ProtobufCFeatures),
-  1, /* field_presence */
-  2, /* enum_type */
-  2, /* repeated_field_encoding */
-  3, /* utf8_validation */
-  1, /* message_encoding */
-  2 /* json_format */
-};
-
 void   grpc2__gcp__service_account_key__init
                      (Grpc2__Gcp__ServiceAccountKey         *message)
 {
@@ -165,6 +153,6 @@ const ProtobufCMessageDescriptor grpc2__gcp__service_account_key__descriptor =
   grpc2__gcp__service_account_key__field_indices_by_name,
   1,  grpc2__gcp__service_account_key__number_ranges,
   (ProtobufCMessageInit) grpc2__gcp__service_account_key__init,
-  &service_2daccount_2dkey_2eproto__features_1_2_2_3_1_2,
+  &protobuf_c_features_v2,
   NULL,NULL    /* reserved[23] */
 };
