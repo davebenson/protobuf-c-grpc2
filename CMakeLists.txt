@@ -198,6 +198,7 @@ add_library(protobuf-c-grpc2
   protobuf-c-grpc2/protobuf-c-grpc2-svc.c
   protobuf-c-grpc2/protobuf-c-grpc2-copy.c
   protobuf-c-grpc2/protobuf-c-grpc2-describe.c
+  protobuf-c-grpc2/protobuf-c-message-unpack.c
   ${DESCRIPTOR_PBC}
   json/protobuf-c-json-parser.c
   json/protobuf-c-text-parser.c
@@ -246,6 +247,7 @@ install(FILES
   protobuf-c-grpc2/protobuf-c-grpc2-streams.h
   protobuf-c-grpc2/protobuf-c-grpc2-svc.h
   protobuf-c-grpc2/protobuf-c-grpc2-describe.h
+  protobuf-c-grpc2/protobuf-c-message-unpack.h
   protobuf-c-grpc2/protobuf-c-json.h
   protobuf-c-grpc2/protobuf-c-text.h
   protobuf-c-grpc2/protobuf-c-yaml.h
@@ -786,6 +788,14 @@ if(BUILD_TESTS)
   add_format_test(manifest t/manifest/manifest.c ${MANIFEST_GEN})
 
   endif()   # PROTOBUF_C_HAS_FEATURES
+
+  grpc2_protoc(t unpack)
+  add_executable(test-unpack t/unpack.c
+    ${CMAKE_CURRENT_BINARY_DIR}/t/unpack.pb-c.c)
+  target_include_directories(test-unpack PRIVATE
+    ${CMAKE_CURRENT_BINARY_DIR}/t ${CMAKE_CURRENT_SOURCE_DIR})
+  target_link_libraries(test-unpack protobuf-c-grpc2)
+  add_test(NAME unpack COMMAND test-unpack)
 
   grpc2_protoc(t loopback)
   add_executable(test-loopback t/loopback.c

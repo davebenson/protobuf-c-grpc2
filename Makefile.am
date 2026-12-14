@@ -67,7 +67,7 @@ EXTRA_DIST = CMakeLists.txt $(EXTRA_DIST_TOOLS) \
 	t/reflection/b2.proto t/reflection/main.proto \
 	protobuf-c-grpc2/protobuf-c-grpc2-internal.h \
 	protobuf-c-grpc2/protobuf-c-grpc2-idmap.h \
-	t/loopback.proto t/loopback.c t/endpoints.c t/client.c t/protocol.c \
+	t/unpack.proto t/unpack.c t/loopback.proto t/loopback.c t/endpoints.c t/client.c t/protocol.c \
 	t/bulk.c t/poll.c t/dispatch.c t/loop-backend.h t/loop-backend-uv.c t/loop-backend-poll.c t/uring.c t/loop-backend-uring.c t/epoll.c t/loop-backend-epoll.c t/password.c t/oauth.c t/oauth-curl.c t/http1.c oauth/token-response.proto \
 	t/loop-backend-dispatch.c t/loop-backend-dispatch-embed.c \
 	t/threads.c t/threads-server.c t/idmap.c t/sync.c t/syncclient.c t/flow-threads.c t/pipe.c t/file.c t/cancel.c t/keepalive.c t/auth.c t/stats.c t/basic-auth.c t/mtls.c t/glib.c t/glib-iterate.h t/loop-backend-glib.c \
@@ -105,6 +105,7 @@ libprotobuf_c_grpc2_la_SOURCES = \
 	protobuf-c-grpc2/protobuf-c-grpc2-svc.c \
 	protobuf-c-grpc2/protobuf-c-grpc2-copy.c \
 	protobuf-c-grpc2/protobuf-c-grpc2-describe.c \
+	protobuf-c-grpc2/protobuf-c-message-unpack.c \
 	$(descriptor_pbc) \
 	json/protobuf-c-json-parser.c \
 	registry/protobuf-c-registry-build.h \
@@ -148,6 +149,7 @@ grpc2include_HEADERS += \
 	protobuf-c-grpc2/protobuf-c-grpc2-streams.h \
 	protobuf-c-grpc2/protobuf-c-grpc2-svc.h \
 	protobuf-c-grpc2/protobuf-c-grpc2-describe.h \
+	protobuf-c-grpc2/protobuf-c-message-unpack.h \
 	protobuf-c-grpc2/protobuf-c-json.h \
 	protobuf-c-grpc2/protobuf-c-grpc2-features.h \
 	protobuf-c-grpc2/protobuf-c-text.h \
@@ -311,6 +313,16 @@ endif
 
 # ---- tests ----
 if BUILD_TESTS
+check_PROGRAMS += t/test-unpack
+TESTS += t/test-unpack
+t_test_unpack_SOURCES = t/unpack.c
+nodist_t_test_unpack_SOURCES = t/unpack.pb-c.c t/unpack.pb-c.h
+t_test_unpack_CPPFLAGS = $(AM_CPPFLAGS) -I$(srcdir) -I$(builddir)/t
+t_test_unpack_LDADD = libprotobuf-c-grpc2.la $(PROTOBUF_C_LIBS)
+t/unpack.pb-c.c t/unpack.pb-c.h: $(top_srcdir)/t/unpack.proto
+	$(AM_V_GEN)$(MKDIR_P) t && $(PROTOC) --plugin=protoc-gen-c=$(PROTOC_GEN_C) -I$(top_srcdir)/t --c_out=$(top_builddir)/t $(top_srcdir)/t/unpack.proto
+BUILT_SOURCES += t/unpack.pb-c.c t/unpack.pb-c.h
+CLEANFILES += t/unpack.pb-c.c t/unpack.pb-c.h
 check_PROGRAMS += t/test-loopback
 TESTS += t/test-loopback
 t_test_loopback_SOURCES = t/loopback.c t/loopback.pb-c.c t/loopback.svc.pb-c.c
