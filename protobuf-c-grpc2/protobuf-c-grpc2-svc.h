@@ -137,10 +137,13 @@ protobuf_c_svc_descriptor_method_flags(const ProtobufCSvcDescriptor *descriptor,
 
 /**
  * The services of the .proto files of a protoc run, as a list: what
- * protoc-gen-c-svc makes with its generator option `manifest-tag=<tag>`
- * (`protoc --c-svc_out=manifest-tag=acme:dir a.proto b.proto`), as
- * `extern const ProtobufCSvcManifest <tag>__svc_manifest;` in
- * `<tag>-svc-manifest.pb-c.[ch]`. It is the companion of protobuf-c's
+ * protoc-gen-c-svc makes with its generator option `manifest-tag=TAG`
+ * (`protoc --c-svc_out=manifest-tag=acme:dir a.proto b.proto`), in the files
+ * `TAG-svc-manifest.pb-c.c` and `.h`, as
+ * @code
+ * extern const ProtobufCSvcManifest TAG__svc_manifest;
+ * @endcode
+ * It is the companion of protobuf-c's
  * ProtobufCManifest (made by protoc-gen-c with the same option), which lists
  * the messages and enums: together they are everything that the files define,
  * the services with the streaming of their methods. The structure only grows

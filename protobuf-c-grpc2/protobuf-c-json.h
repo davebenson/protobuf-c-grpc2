@@ -101,7 +101,7 @@ protobuf_c_json_parser_free(r);
  * type), and repeated fields take arrays. A field given twice is an error, as
  * is more than one member of a oneof, or a missing `required` field. Strings
  * are checked with protobuf_c_validate_utf8 for fields that ask for it (see
- * \ref utf8), and must not hold a NUL.
+ * the UTF-8 notes), and must not hold a NUL.
  *
  * **Well-known types** have their own JSON forms, and are recognized by the
  * name of their descriptor (so you use the code generated from the .proto files
