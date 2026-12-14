@@ -1,0 +1,38 @@
+var protobuf_c_registry_8h =
+[
+    [ "ProtobufCRegistryParseOptions", "group__registryparse.html#ga01494655c66a998ec5486f86b49c78cc", null ],
+    [ "ProtobufCRegistryResult", "group__registryparse.html#ga460b342b8135e90c3f2300604974c97d", null ],
+    [ "ProtobufCRegistryErrorCode", "group__registryparse.html#ga266331a7e6c5d68334bdd7cdf9ab4281", [
+      [ "PROTOBUF_C_REGISTRY_OK", "group__registryparse.html#gga266331a7e6c5d68334bdd7cdf9ab4281ad728d1d4cb4de4bb23a687ccabce92fd", null ],
+      [ "PROTOBUF_C_REGISTRY_ERROR_SYNTAX", "group__registryparse.html#gga266331a7e6c5d68334bdd7cdf9ab4281a8a8437d066f2c31befa5fd8d5bc5fe86", null ],
+      [ "PROTOBUF_C_REGISTRY_ERROR_UNSUPPORTED", "group__registryparse.html#gga266331a7e6c5d68334bdd7cdf9ab4281a3236296bcf5217c8ba022dd85bf41217", null ],
+      [ "PROTOBUF_C_REGISTRY_ERROR_DUPLICATE", "group__registryparse.html#gga266331a7e6c5d68334bdd7cdf9ab4281aee2b82305a00801f1314fcd8441b9b69", null ],
+      [ "PROTOBUF_C_REGISTRY_ERROR_FIELD_NUMBER", "group__registryparse.html#gga266331a7e6c5d68334bdd7cdf9ab4281a0ed0a3ec772b86c06adbc6c9e2d932e4", null ],
+      [ "PROTOBUF_C_REGISTRY_ERROR_UNRESOLVED", "group__registryparse.html#gga266331a7e6c5d68334bdd7cdf9ab4281a22467c08aa08b41f15b3c499c3e5e68c", null ],
+      [ "PROTOBUF_C_REGISTRY_ERROR_OPTION", "group__registryparse.html#gga266331a7e6c5d68334bdd7cdf9ab4281ae597b4c0beddf47fd8106baff5406dc1", null ],
+      [ "PROTOBUF_C_REGISTRY_ERROR_SEMANTIC", "group__registryparse.html#gga266331a7e6c5d68334bdd7cdf9ab4281a3d13bb76bf361671c644adaecfb0460a", null ],
+      [ "PROTOBUF_C_REGISTRY_ERROR_CONFLICT", "group__registryparse.html#gga266331a7e6c5d68334bdd7cdf9ab4281aea0de6dd0f8ddc927430f57b1544e29f", null ],
+      [ "PROTOBUF_C_REGISTRY_ERROR_NOMEM", "group__registryparse.html#gga266331a7e6c5d68334bdd7cdf9ab4281ad62a145fff618aa87b238fa82cdc2650", null ],
+      [ "PROTOBUF_C_REGISTRY_ERROR_IMPORT", "group__registryparse.html#gga266331a7e6c5d68334bdd7cdf9ab4281aa9c3284342ea98b278f05ca2ffc4e516", null ]
+    ] ],
+    [ "protobuf_c_registry_add_file_descriptor_set_data", "group__registrydescriptors.html#ga54ae5449b0772bc66fbf0613ec7b00a8", null ],
+    [ "protobuf_c_registry_add_manifest", "group__registry.html#ga40eb474d48ad1ffd8576d890d66fdc05", null ],
+    [ "protobuf_c_registry_add_manifests", "group__registry.html#gaf3dd136ba5243a2d7cc01a7af19d2c81", null ],
+    [ "protobuf_c_registry_add_message", "group__registry.html#gaf916ba11d8885f095ac8e79c6e73dc45", null ],
+    [ "protobuf_c_registry_add_message_deep", "group__registry.html#ga5f2a74a2aede2857e9731e9f2a4b6a0e", null ],
+    [ "protobuf_c_registry_add_service_deep", "group__registry.html#gab437db7548fa0960763c61d692349310", null ],
+    [ "protobuf_c_registry_error", "group__registry.html#ga4fe66c6a9b0008aaaf565553df601981", null ],
+    [ "protobuf_c_registry_find_namespace", "group__registry.html#gafd36525dbfabe5055b3598d266cd2d02", null ],
+    [ "protobuf_c_registry_free", "group__registry.html#ga3dc87244feffce3d2a1abbbcfd418eed", null ],
+    [ "protobuf_c_registry_json_resolve", "group__registry.html#ga16bfe4b846f16587db30c225398e7f9d", null ],
+    [ "protobuf_c_registry_message_init", "protobuf-c-registry_8h.html#ad263cdc6bb05bbcb80e9ec0eb7329ff0", null ],
+    [ "protobuf_c_registry_namespace_find_namespace", "group__registry.html#ga38ba4c82823af20ba47157a598bc705e", null ],
+    [ "protobuf_c_registry_namespace_full_name", "group__registry.html#ga738a0c54711f77c9a627c3eb54d5f6c7", null ],
+    [ "protobuf_c_registry_namespace_name", "group__registry.html#gaf088f717da1f9851d88a7a5b555195ac", null ],
+    [ "protobuf_c_registry_namespace_parent", "group__registry.html#ga483e7df08d20530d1ea3fc1cb64f1217", null ],
+    [ "protobuf_c_registry_new", "group__registry.html#gac8b4e57f44159783fa3d9a1bbde849ab", null ],
+    [ "protobuf_c_registry_parse_proto_file", "group__registryparse.html#gaea44e651e907d500b48078e16fbfccba", null ],
+    [ "protobuf_c_registry_parse_proto_string", "group__registryparse.html#ga9e97958d0c02e0472ebb1db70cb4486d", null ],
+    [ "protobuf_c_registry_result_clear", "group__registryparse.html#ga670f6362fe0d578b863d34604ec42be9", null ],
+    [ "protobuf_c_registry_root", "group__registry.html#ga435f140ae75e7161cd916fc95d9bfa7b", null ]
+];

@@ -1,0 +1,24 @@
+var searchData=
+[
+  ['read_5fciphertext_0',['read_ciphertext',['../structProtobufCGrpc2SecureTransportVTable.html#a1d6035c3ef38bb36114c4c9b901ca5d7',1,'ProtobufCGrpc2SecureTransportVTable']]],
+  ['read_5fplaintext_1',['read_plaintext',['../structProtobufCGrpc2SecureTransportVTable.html#ad1a9316d895f35b10ad1e6d18cb98c7a',1,'ProtobufCGrpc2SecureTransportVTable']]],
+  ['ready_2',['ready',['../structProtobufCPullStream.html#a831a394412efbafd131d7caf43fb6eab',1,'ProtobufCPullStream']]],
+  ['received_3',['received',['../structProtobufCGrpc2IoHandler.html#ada6281279bb359f60bcccc2715891414',1,'ProtobufCGrpc2IoHandler']]],
+  ['ref_4',['ref',['../structProtobufCGrpc2CallCredentials.html#ac81f50c9af7cfc96ec1869d0a4b3e762',1,'ProtobufCGrpc2CallCredentials::ref'],['../structProtobufCGrpc2ServerAuth.html#aefb5f9c2b9a07db2fc88b5c729196ae2',1,'ProtobufCGrpc2ServerAuth::ref'],['../structProtobufCGrpc2IoSystem.html#a5abe2a7640f36bfaab075126ed75d7e8',1,'ProtobufCGrpc2IoSystem::ref'],['../structProtobufCGrpc2SecureTransportSystem.html#a40452e1acef1630537a7a20ed068dfbb',1,'ProtobufCGrpc2SecureTransportSystem::ref']]],
+  ['reflection_5',['reflection',['../structProtobufCGrpc2ServerOptions.html#a8802cd102cf09896e1f5bf0c64cf13de',1,'ProtobufCGrpc2ServerOptions']]],
+  ['refresh_5fleeway_5fs_6',['refresh_leeway_s',['../structProtobufCGrpc2GcpOptions.html#a5d3b6a7db5a68e0f40c9fe1663f376d0',1,'ProtobufCGrpc2GcpOptions::refresh_leeway_s'],['../structProtobufCGrpc2OAuthOptions.html#a7a06db4052db1c596145dacddf2fa6ad',1,'ProtobufCGrpc2OAuthOptions::refresh_leeway_s']]],
+  ['refresh_5ftoken_7',['refresh_token',['../structProtobufCGrpc2OAuthOptions.html#ac1c216fd3f1454afec39093d4d40c27d',1,'ProtobufCGrpc2OAuthOptions']]],
+  ['request_5fheaders_8',['request_headers',['../structProtobufCGrpc2OAuthOptions.html#acf485d89eefebf215d4df2f9dbe9312d',1,'ProtobufCGrpc2OAuthOptions']]],
+  ['requests_9',['requests',['../structProtobufCSyncInvokeData.html#a4d040c391a4d7ef4e1b240d2edb3f101',1,'ProtobufCSyncInvokeData']]],
+  ['reserved_10',['reserved',['../structProtobufCUnpackOptions.html#acc9325066f0af261e1ad6d6c44a8f2c6',1,'ProtobufCUnpackOptions::reserved'],['../structProtobufCError.html#a35a336757492538a1dca6b48328940ea',1,'ProtobufCError::reserved'],['../structProtobufCErrorDetailKey.html#a4ef81d96d5c0e4c36102d5e661c30fda',1,'ProtobufCErrorDetailKey::reserved'],['../structProtobufCErrorDetail.html#a03d89fc44132566469e03cce38cee658',1,'ProtobufCErrorDetail::reserved']]],
+  ['reserved1_11',['reserved1',['../structProtobufCSvcMethodDescriptor.html#adb809457766f21d4225788c6d6431df3',1,'ProtobufCSvcMethodDescriptor::reserved1'],['../structProtobufCSvcDescriptor.html#aebec6ee14492f469ea976004457ce915',1,'ProtobufCSvcDescriptor::reserved1']]],
+  ['reserved2_12',['reserved2',['../structProtobufCSvcMethodDescriptor.html#aebc67ace040ae70556cd114d32242b04',1,'ProtobufCSvcMethodDescriptor::reserved2'],['../structProtobufCSvcDescriptor.html#a17119369cc336641941a8d14fbe483a7',1,'ProtobufCSvcDescriptor::reserved2']]],
+  ['reserved3_13',['reserved3',['../structProtobufCSvcDescriptor.html#a7e32aa104ac69974e33adb5735eb656c',1,'ProtobufCSvcDescriptor']]],
+  ['reserved_5fbits_14',['reserved_bits',['../structProtobufCUnpackOptions.html#a2113b53e096cefdcddbf8c87a8a079b2',1,'ProtobufCUnpackOptions']]],
+  ['reserved_5fflags_15',['reserved_flags',['../structProtobufCSvcMethodDescriptor.html#a6c5cad275d2ca82cf16de8ea74a4cd63',1,'ProtobufCSvcMethodDescriptor']]],
+  ['reset_16',['reset',['../structProtobufCJsonColors.html#a99c52040d603f0a6ee16c7dd0ec947e8',1,'ProtobufCJsonColors']]],
+  ['resolve_17',['resolve',['../structProtobufCJsonParserOptions.html#a8f596345d79e50ed154905f8bb06569f',1,'ProtobufCJsonParserOptions::resolve'],['../structProtobufCJsonPrintOptions.html#af29ef675b8e2157c6043c728aa1d630d',1,'ProtobufCJsonPrintOptions::resolve'],['../structProtobufCTextParserOptions.html#ad8f21f71cb1ecf76f89e6bcbd55c9655',1,'ProtobufCTextParserOptions::resolve'],['../structProtobufCTextPrintOptions.html#a6e6f6c18b0599f167f5ea963207cc246',1,'ProtobufCTextPrintOptions::resolve'],['../structProtobufCYamlPrintOptions.html#a76d6ff4dae1159c9c27c076c928081b1',1,'ProtobufCYamlPrintOptions::resolve']]],
+  ['retry_5fbackoff_5fms_18',['retry_backoff_ms',['../structProtobufCGrpc2OAuthOptions.html#ab78c6c9becde86cb3126ea1df8b87df4',1,'ProtobufCGrpc2OAuthOptions']]],
+  ['run_5fin_5fbackground_19',['run_in_background',['../structProtobufCGrpc2IoSystem.html#a8f62d10196724250af03e6a3d90fe714',1,'ProtobufCGrpc2IoSystem']]],
+  ['run_5fonce_20',['run_once',['../structProtobufCGrpc2IoSystem.html#af5dc7a7d9151df5af8229c9ef946f5cb',1,'ProtobufCGrpc2IoSystem']]]
+];

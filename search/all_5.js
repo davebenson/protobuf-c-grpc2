@@ -1,0 +1,23 @@
+var searchData=
+[
+  ['data_0',['data',['../structProtobufCGrpc2Compressor.html#acd595a9e973d1d474df0e9abbecf504d',1,'ProtobufCGrpc2Compressor']]],
+  ['deadlines_1',['Deadlines',['../md_GUIDES__FOR__C.html#autotoc_md74',1,'']]],
+  ['debugging_2',['Debugging',['../md_GUIDES__FOR__C.html#autotoc_md75',1,'']]],
+  ['decompress_3',['decompress',['../structProtobufCGrpc2Compressor.html#a3348a6903d596cf544b20f600633b53a',1,'ProtobufCGrpc2Compressor']]],
+  ['default_5flifetime_5fs_4',['default_lifetime_s',['../structProtobufCGrpc2OAuthOptions.html#a83913ad13b86060b4005e612ddd7fde3',1,'ProtobufCGrpc2OAuthOptions']]],
+  ['default_5ftimeout_5fms_5',['default_timeout_ms',['../structProtobufCGrpc2ServerOptions.html#a875d486019ea0aa6cd934a381ac097d6',1,'ProtobufCGrpc2ServerOptions::default_timeout_ms'],['../structProtobufCGrpc2ConnOptions.html#ab144cf5f9e94264bb3c28855470d636e',1,'ProtobufCGrpc2ConnOptions::default_timeout_ms'],['../structProtobufCGrpc2SyncClientOptions.html#ad97e2b47945a7b0b879de717f24d428a',1,'ProtobufCGrpc2SyncClientOptions::default_timeout_ms'],['../structProtobufCGrpc2ClientOptions.html#aae089076f8594c5b3c0a7209910a48b4',1,'ProtobufCGrpc2ClientOptions::default_timeout_ms']]],
+  ['defer_6',['defer',['../structProtobufCGrpc2IoSystem.html#a0ad51406447adc15489ec8f037293b14',1,'ProtobufCGrpc2IoSystem']]],
+  ['deferring_20work_20and_20blocking_20work_7',['Deferring work, and blocking work',['../md_THREADS.html#autotoc_md38',1,'']]],
+  ['describe_5ferror_8',['describe_error',['../structProtobufCGrpc2IoSystem.html#a1a319292fbd5b25dda7cbe6642933800',1,'ProtobufCGrpc2IoSystem']]],
+  ['descriptor_9',['descriptor',['../structProtobufCJsonParserOptions.html#ad041777375b42d44eafe3f98bfb9b40e',1,'ProtobufCJsonParserOptions::descriptor'],['../structProtobufCPushStream.html#a120de77a54532af88d7a02dc96e5a948',1,'ProtobufCPushStream::descriptor'],['../structProtobufCPullStream.html#a9ee7a951def45e48f15260ef393bea8e',1,'ProtobufCPullStream::descriptor'],['../structProtobufCAsyncSvc.html#a97ffef69f8f92b56b69ac435eec6e4c5',1,'ProtobufCAsyncSvc::descriptor'],['../structProtobufCSyncSvc.html#ad9635461c17d21328c807fe518faea76',1,'ProtobufCSyncSvc::descriptor'],['../structProtobufCTextParserOptions.html#adef1b85fc86fb65a3b936dc96366d9b8',1,'ProtobufCTextParserOptions::descriptor']]],
+  ['descriptor_20proto_20messages_10',['Adding descriptor.proto messages',['../group__registrydescriptors.html',1,'']]],
+  ['descriptor_20proto_20messages_20from_20descriptors_11',['Making descriptor.proto messages from descriptors',['../group__describing.html',1,'']]],
+  ['descriptors_12',['Making descriptor.proto messages from descriptors',['../group__describing.html',1,'']]],
+  ['destroy_13',['destroy',['../structProtobufCGrpc2PasswordChecker.html#a85adbe7809e6522a089a01b1ebdf85c0',1,'ProtobufCGrpc2PasswordChecker::destroy'],['../structProtobufCGrpc2CallCredentials.html#a8056f6c3d080e6b74fa5372ac2625a1b',1,'ProtobufCGrpc2CallCredentials::destroy'],['../structProtobufCSyncSvc.html#a76805e77fe9c40252b6d38117f8304d3',1,'ProtobufCSyncSvc::destroy'],['../structProtobufCAsyncSvc.html#a6808798b16029f3a196a2bc97f7ed1b3',1,'ProtobufCAsyncSvc::destroy'],['../structProtobufCGrpc2StatsUpdater.html#a85e188cbd700e5b0e6e727e77264affa',1,'ProtobufCGrpc2StatsUpdater::destroy'],['../structProtobufCGrpc2TokenTransport.html#a995d85d27d35809300cf43418f8d3be1',1,'ProtobufCGrpc2TokenTransport::destroy'],['../structProtobufCGrpc2SecureTransportSystem.html#ad30498a931836c9e20492678d6512a82',1,'ProtobufCGrpc2SecureTransportSystem::destroy'],['../structProtobufCGrpc2IoSystem.html#ab34dc015f763d632cc9ab0ad3f3c2c93',1,'ProtobufCGrpc2IoSystem::destroy'],['../structProtobufCErrorDetailKey.html#a50766ddfc19e194389ccb74f96e4c583',1,'ProtobufCErrorDetailKey::destroy'],['../structProtobufCGrpc2ServerAuth.html#a7bf8c4dcc441f8182428610c8542e1ea',1,'ProtobufCGrpc2ServerAuth::destroy']]],
+  ['destroy_5fauthorizer_5fdata_14',['destroy_authorizer_data',['../structProtobufCGrpc2BasicAuthUser.html#a2c9987f9775975764919289c90097849',1,'ProtobufCGrpc2BasicAuthUser']]],
+  ['details_15',['details',['../structProtobufCError.html#a98ab75e35d1551e2489f682525f09fb0',1,'ProtobufCError::details'],['../md_BENCHMARKS.html#autotoc_md51',1,'Details']]],
+  ['disk_16',['Size on disk',['../md_COMPARISONS.html#autotoc_md58',1,'']]],
+  ['dispatch_17',['dispatch',['../structProtobufCGrpc2DispatchOptions.html#ad4c46fcdb583648b57a59537b1e78ec3',1,'ProtobufCGrpc2DispatchOptions']]],
+  ['dispatch_20adapter_18',['With protobuf-c-rpc: the dispatch adapter',['../md_TRANSPORTS.html#autotoc_md34',1,'']]],
+  ['during_5fhandshake_19',['during_handshake',['../structProtobufCGrpc2TlsFailure.html#ab05e1854f3e50832ee088f5d6910b3eb',1,'ProtobufCGrpc2TlsFailure']]]
+];
